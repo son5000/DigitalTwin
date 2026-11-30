@@ -1,4 +1,5 @@
 import { updateEnclosureDoors } from "../generators/EnclosureGenerator";
+import { applyScanAppearance } from "./scanAppearance.js";
 import EnclosureDoorControls from "../components/EnclosureDoorControls";
 import { advanceEnclosureDoors, captureEnclosureDoorState, enclosureDoorOverride, enclosureDoorOverrideFromState, getEnclosure, getEnclosureScanSlot, getEnclosureSurfaces, getSensorMountPose, projectSensorMount, withDoorOverrides } from "../model/equipmentEnclosure";
 import { modelToScanSlot, scanSlotForModelPosition, scanSlotToModel } from "../model/equipmentCoordinateFrame.js";
@@ -33,6 +34,7 @@ import { createSiteEnvironmentObject } from "../world/SiteEnvironmentFactory";
 import { focusEquipmentInWorld, updateViewerCameraRange } from "./viewerEquipmentFocus";
 import { bindCameraFocusCancellation, updateCameraFocus } from "./cameraFocus";
 import { setScanLoadState } from "./scanLoadState";
+import { createWebGLRendererLifecycle } from "./webglRendererLifecycle.js";
 import { bindSurfaceRoiInteraction } from "./surfaceRoiInteraction";
 import InteractionGuide from "../components/InteractionGuide";
 import { captureViewerCamera, restoreEquipmentCamera, rememberViewerCamera, restoreViewerCamera } from "./viewerCameraMemory";
@@ -100,7 +102,7 @@ function scanSourceSignature(binding) {
 }
 
 function scanAlignmentSignature(binding, equipment) {
-  const slot = binding.scanSlot ? getEnclosureScanSlot(equipment, binding.scanSlot.index, binding.scanSlot.side) : null;
+  const slot = binding.scanSlot ? getEnclosureScanSlot(equipment, binding.scanSlot.index, binding.scanSlot.side, binding.scanSlot.kind) : null;
   return JSON.stringify([binding.alignmentTransform, slot, equipment.dimensions]);
 }
 
@@ -188,6 +190,8 @@ export default function EquipmentObservationScene({
   useEffect(() => { equipmentViewsRef.current = viewerPreset?.equipmentViews; }, [viewerPreset?.equipmentViews]);
   const representationKey = JSON.stringify(viewerPreset?.equipmentRepresentation ?? {});
   const mountRef = useRef(null);
+  const [renderError, setRenderError] = useState(null);
+  const [renderAttempt, setRenderAttempt] = useState(0);
   const localCameraMemoryRef = useRef(new Map());
   const focusRequestRef = useRef(null);
   const roiFocusRequestRef = useRef(null);
@@ -206,6 +210,7 @@ export default function EquipmentObservationScene({
   const structureKey = JSON.stringify((equipmentList.length ? equipmentList : equipment ? [equipment] : []).map((item) => item.id));
 
   useEffect(() => {
+    if (renderError) return undefined;
     const { equipment, equipmentList, assetBindings } = sceneInputsRef.current;
     const onEquipmentSelect = sceneInputsRef.current.onEquipmentSelect ? (...args) => sceneInputsRef.current.onEquipmentSelect?.(...args) : null;
     const mount = mountRef.current;
@@ -222,20 +227,39 @@ export default function EquipmentObservationScene({
     const origin = focusEquipment?.position ?? { x: 0, y: 0, z: 0 };
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(theme === "light" ? 0xe8eef1 : 0x0b1217);
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
-    let pixelRatio = Math.min(window.devicePixelRatio, 1.5);
+    const renderedEquipment = new Map();
+    const rendererLifecycle = createWebGLRendererLifecycle(
+      () => new THREE.WebGLRenderer({ antialias: renderAttempt === 0 }),
+      (error) => {
+        disposed = true;
+        cancelAnimationFrame(frameId);
+        renderedEquipment.forEach((entry) => {
+          entry.controller?.abort();
+          entry.pendingScans.forEach((job) => job.controller.abort());
+        });
+        console.warn("[설비 3D 화면] 그래픽 화면을 중단했습니다.", error);
+        setModelLayers((current) => {
+          const next = { ...current };
+          entries.forEach((item) => { next[item.id] = { ...next[item.id], ACTUAL: { ...next[item.id]?.ACTUAL, visible: false }, PROXY: { ...next[item.id]?.PROXY, visible: true } }; });
+          return next;
+        });
+        setRenderError(error.message);
+      },
+    );
+    if (!rendererLifecycle) return undefined;
+    const { renderer } = rendererLifecycle;
+    let pixelRatio = Math.min(window.devicePixelRatio, renderAttempt ? 1 : 1.5);
     renderer.setPixelRatio(pixelRatio);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.shadowMap.enabled = true;
     // The viewer's light is fixed. Camera orbiting does not change its shadow map.
-    const cacheViewerShadows = !defaultOverlayVisible;
+    const cacheViewerShadows = true;
     renderer.shadowMap.autoUpdate = !cacheViewerShadows;
     if (cacheViewerShadows) renderer.shadowMap.needsUpdate = true;
     renderer.domElement.setAttribute("role", "img");
     renderer.domElement.setAttribute("aria-label", "설비와 센서를 탐색하는 3D 화면. 드래그하여 회전하고 스크롤하여 확대하거나 축소합니다.");
     mount.appendChild(renderer.domElement);
     const camera = new THREE.PerspectiveCamera(60, 1, 0.01, 500);
-    const renderedEquipment = new Map();
     const isDetailedLoading = () => [...renderedEquipment.values()].some((entry) => entry.loading);
     const blockInputWhileLoading = (event) => {
       if (!isDetailedLoading()) return;
@@ -305,7 +329,7 @@ export default function EquipmentObservationScene({
       equipmentRoot.add(logicalRoot);
       const labelKey = JSON.stringify([item.name, item.showNameLabel, item.enclosure?.height ?? item.dimensions?.height]);
       renderedEquipment.set(item.id, { item, object: logicalRoot, proxy, label, labelKey, proxyKey: proxySignature(item), actual: null, loading: null,
-        actualScans: null, pendingScans: new Map(), scanAlignmentKeys: new Map(), position: logicalRoot.position.clone() });
+        actualScans: null, pendingScans: new Map(), failedScans: new Map(), scanAlignmentKeys: new Map(), position: logicalRoot.position.clone() });
     });
     const detailedBindings = new Map();
     entries.forEach((item) => detailedBindings.set(item.id, equipmentScanBindings(item, assetBindings)));
@@ -323,9 +347,20 @@ export default function EquipmentObservationScene({
     }
 
     function syncDetailedScans(entry, scanBindings) {
+      if (disposed) return;
       if (entry.loading) { entry.needsScanSync = true; return; }
-      if (!entry.actual || !entry.actualScans) return;
       const current = new Map(scanBindings.map((binding) => [binding.id, binding]));
+      let failedSourceChanged = false;
+      for (const [id, signature] of entry.failedScans) {
+        if (!current.has(id) || scanSourceSignature(current.get(id)) !== signature) {
+          entry.failedScans.delete(id);
+          failedSourceChanged = true;
+        }
+      }
+      if (!entry.actual || !entry.actualScans) {
+        if (failedSourceChanged) entry.attempted = false;
+        return;
+      }
       let changed = false;
       let boundsChanged = false;
       for (const [id, scan] of entry.actualScans) {
@@ -347,7 +382,7 @@ export default function EquipmentObservationScene({
         return;
       }
       for (const binding of scanBindings) {
-        if (entry.actualScans.has(binding.id) || entry.pendingScans.has(binding.id)) continue;
+        if (entry.actualScans.has(binding.id) || entry.pendingScans.has(binding.id) || entry.failedScans.has(binding.id)) continue;
         changed = true;
         const controller = new AbortController();
         const job = { controller, sourceSignature: scanSourceSignature(binding) };
@@ -370,7 +405,10 @@ export default function EquipmentObservationScene({
           invalidateWorldSnapshot(snapshotRequest);
           requestSnapshot();
         }).catch((error) => {
-          if (!controller.signal.aborted) console.warn(`[설비 표현] ${entry.item.name ?? entry.item.id} 스캔 파일만 갱신하지 못했습니다.`, error);
+          if (!controller.signal.aborted) {
+            entry.failedScans.set(binding.id, job.sourceSignature);
+            console.warn(`[설비 표현] ${entry.item.name ?? entry.item.id} 스캔 파일만 갱신하지 못했습니다.`, error);
+          }
         }).finally(() => {
           if (entry.pendingScans.get(binding.id) !== job) return;
           entry.pendingScans.delete(binding.id);
@@ -389,7 +427,7 @@ export default function EquipmentObservationScene({
     }
 
     async function ensureDetailed(entry, scanBindings) {
-      if (entry.actual || entry.loading || entry.attempted || !scanBindings?.length) return entry.loading;
+      if (disposed || entry.actual || entry.loading || entry.attempted || !scanBindings?.length) return entry.loading;
       entry.attempted = true;
       const controller = new AbortController();
       entry.controller = controller;
@@ -410,6 +448,8 @@ export default function EquipmentObservationScene({
             if (!applyAssetAlignment({ actualObject: loaded.object, aligned }, binding, entry.item)) {
               disposeObject3D(aligned); loaded.revoke(); throw new Error("EMPTY_MODEL");
             }
+            const latest = (detailedBindings.get(entry.item.id) ?? []).find((item) => item.id === binding.id);
+            applyScanAppearance(loaded.object, latest?.scanAppearance ?? binding.scanAppearance);
             if (!entry.actual) {
               entry.object.add(actual);
               entry.actual = actual;
@@ -429,6 +469,7 @@ export default function EquipmentObservationScene({
             if (scans.size < scanBindings.length) await new Promise((resolve) => setTimeout(resolve, 0));
           } catch (error) {
             if (disposed || controller.signal.aborted) return;
+            entry.failedScans.set(binding.id, scanSourceSignature(binding));
             firstError ??= error;
           }
         }
@@ -462,6 +503,7 @@ export default function EquipmentObservationScene({
     }
 
     function syncEquipmentRepresentations() {
+      if (disposed) return;
       renderedEquipment.forEach((entry, equipmentId) => {
         const selected = equipmentId === selectedScanRef.current;
         if (!selected) {
@@ -478,6 +520,7 @@ export default function EquipmentObservationScene({
               entry.scanAlignmentKeys.clear();
             }
             entry.attempted = false;
+            entry.failedScans.clear();
             setScanLoadState(equipmentId, "");
           }
           entry.proxy.visible = true;
@@ -671,7 +714,7 @@ export default function EquipmentObservationScene({
       const sensor = sensorStateRef.current.sensors.find((item) => item.id === selectedMarker.userData.sensorId);
       if (sensor?.scanSlotMount) {
         const host = renderedEquipment.get(sensor.equipmentIds?.[0]);
-        const slot = getEnclosureScanSlot(host?.item, sensor.scanSlotMount.index, sensor.scanSlotMount.side);
+        const slot = getEnclosureScanSlot(host?.item, sensor.scanSlotMount.index, sensor.scanSlotMount.side, sensor.scanSlotMount.kind);
         if (!slot) return;
         const candidate = modelToScanSlot(selectedMarker.position, slot);
         const local = { x: THREE.MathUtils.clamp(candidate.x, 0, slot.dimensions.width),
@@ -1183,6 +1226,7 @@ export default function EquipmentObservationScene({
         scanBindings.forEach((binding) => {
           const scan = entry.actualScans?.get(binding.id);
           if (!scan) return;
+          applyScanAppearance(scan.object, binding.scanAppearance);
           scan.aligned.userData.scanSlot = binding.scanSlot ?? null;
           const alignmentKey = scanAlignmentSignature(binding, item);
           if (entry.scanAlignmentKeys.get(binding.id) !== alignmentKey) {
@@ -1196,14 +1240,15 @@ export default function EquipmentObservationScene({
       if (equipmentChanged) sensorState = null;
       if (equipmentChanged || scanAlignmentChanged) worldBounds.copy(new THREE.Box3().setFromObject(root)).union(new THREE.Box3().setFromObject(floor));
     }
-    function render() {
+    function renderFrame() {
+      if (disposed) return;
       const now = performance.now();
       const loadedScans = [...renderedEquipment.values()].reduce((count, entry) => count + (entry.actualScans?.size ?? 0), 0);
       const scanVertices = [...renderedEquipment.values()].reduce((count, entry) => count
         + [...(entry.actualScans?.values() ?? [])].reduce((sum, scan) => sum + scan.vertices, 0), 0);
       const thermalVisible = sensorStateRef.current?.sensors?.some((sensor) => sensor.textureProjection?.kind === "THERMAL"
         && sensor.textureProjection.enabled && projectionLayer.isVisible(sensor.id));
-      const denseScene = loadedScans > 1 || scanVertices > 500000 || thermalVisible;
+      const denseScene = renderAttempt > 0 || isDetailedLoading() || [...renderedEquipment.values()].some((entry) => entry.pendingScans.size) || loadedScans > 1 || scanVertices > 500000 || thermalVisible;
       const cameraMoving = cameraInteractionActive || now - lastCameraInteraction < 400 || Boolean(focusRuntime.cameraFocus);
       if (document.hidden || (denseScene && !cameraMoving && now - previousFrame < 1000 / 30)) {
         frameId = requestAnimationFrame(render);
@@ -1262,6 +1307,10 @@ export default function EquipmentObservationScene({
       if (elapsed >= 1000) { if (!document.hidden) monitoringOptionsRef.current?.onFps?.(Math.round(sampleFrames * 1000 / elapsed)); sampleStart = performance.now(); sampleFrames = 0; }
       frameId = requestAnimationFrame(render);
     }
+    function render() {
+      try { renderFrame(); }
+      catch (error) { rendererLifecycle.fail(error); }
+    }
     render();
     let cancelSnapshot = () => {};
     function requestSnapshot() {
@@ -1281,6 +1330,8 @@ export default function EquipmentObservationScene({
     }
     requestSnapshot();
     return () => {
+      disposed = true;
+      cancelAnimationFrame(frameId);
       if (cameraControllerRef?.current === cameraApi) cameraControllerRef.current = null;
       rememberViewerCamera(cameraMemory, cameraKey, camera, controls);
       cancelSnapshot();
@@ -1291,14 +1342,12 @@ export default function EquipmentObservationScene({
       projectionLayer.dispose();
       disconnectFocus();
       focusRuntimeRef.current = null;
-      disposed = true;
       renderedEquipment.forEach((entry) => {
         entry.controller?.abort();
         entry.pendingScans.forEach((job) => job.controller.abort());
         entry.pendingScans.clear();
         setScanLoadState(entry.item.id, "");
       });
-      cancelAnimationFrame(frameId);
       observer.disconnect();
       renderer.domElement.removeEventListener("pointerup", handlePointerUp);
       renderer.domElement.removeEventListener("pointermove", handlePointerMove);
@@ -1323,10 +1372,10 @@ export default function EquipmentObservationScene({
       disposeObject3D(root);
       disposeObject3D(floor);
       disposeObject3D(grid);
-      renderer.dispose();
-      renderer.domElement.remove();
+      light.shadow.dispose();
+      rendererLifecycle.dispose();
     };
-  }, [snapshotRequest, onSnapshot, structureKey, sceneFocusId, scenePartId, animateEquipmentFocus, overview, terrainEnvironment, gridSettings, groundViewMode, theme, sharedCameraMemory, cameraResetVersion, cameraScope, cameraControllerRef, defaultOverlayVisible]);
+  }, [snapshotRequest, onSnapshot, structureKey, sceneFocusId, scenePartId, animateEquipmentFocus, overview, terrainEnvironment, gridSettings, groundViewMode, theme, sharedCameraMemory, cameraResetVersion, cameraScope, cameraControllerRef, defaultOverlayVisible, renderError, renderAttempt]);
 
   useEffect(() => {
     if (!preserveWorldOnSelection) return;
@@ -1343,6 +1392,13 @@ export default function EquipmentObservationScene({
 
   return <section className={styles.viewer} aria-label="설비와 센서 위치·화각">
     <div ref={mountRef} className={styles.canvas} />
+    {renderError && <div className={styles.recovery} role="alert" data-camera-safe-ui>
+      <p>3D 화면을 표시하지 못했습니다.</p>
+      <p>등록된 파일과 설정은 유지됩니다. 다시 열면 스캔을 숨긴 상태로 복구합니다.</p>
+      <button type="button" onClick={() => { setRenderError(null); setRenderAttempt((value) => value + 1); }}>3D 화면 다시 열기</button>
+    </div>}
+    {!renderError && <>
+    {!renderError && renderAttempt > 0 && doorBinding && modelLayers[doorEquipment?.id]?.ACTUAL?.visible === false && <div className={styles.status} role="status">스캔 표시를 일시 중지했습니다. ‘설비 화면 구성’에서 다시 켤 수 있습니다.</div>}
     {!overview && doorEquipment && <ModelLayerControls value={modelLayers[doorEquipment.id]} hasScan={Boolean(doorBinding)} scanDefault={Boolean(doorBinding && doorBinding.displayMode !== "PROXY")} shapeDefault={!doorBinding || ["PROXY", "COMPARE"].includes(doorBinding.displayMode) || doorBinding.includeProxy || hasCombinedDoorVision(sensors, doorEquipment.id)} shapeOpacity={doorEquipment.enclosure?.enabled ? getEnclosure(doorEquipment).opacity : doorEquipment.appearance?.opacity ?? 1} shapeLabel={doorEquipment.enclosure?.enabled ? "설비 함체" : "설비 외형"} showSceneOverlays={!onSensorChange} onChange={(value) => setModelLayers((current) => ({ ...current, [doorEquipment.id]: value }))} />}
     {onSensorChange && (!editorStage || editorStage === "SENSOR") && selectedSensorId && !sensorViewId && <div className={styles.surfacePlacement} data-camera-safe-ui>
       {hasVisibleEnclosure && <button type="button" aria-pressed={placingSensorId === selectedSensorId} onClick={() => { setPlacingSensorId(placingSensorId === selectedSensorId ? null : selectedSensorId); setProjectionPicking(null); setPlacementNotice(""); }}>{placingSensorId === selectedSensorId ? "부착 취소" : "외관에 센서 부착"}</button>}
@@ -1353,5 +1409,6 @@ export default function EquipmentObservationScene({
     {pointOptions?.editing && !pointOptions.placing && placementNotice && <div className={styles.surfacePlacement} data-camera-safe-ui role="status">{placementNotice}</div>}
     {(placingSensorId === selectedSensorId || projectionPicking === selectedSensorId) && selectedSensorId && <InteractionGuide key={projectionPicking ? "projection" : "sensor"} message={projectionPicking ? "영상이 표시될 모델 표면을 클릭하세요." : "센서를 부착할 모델 표면을 클릭하세요."} />}
     {!overview && hasVisibleEnclosure && <EnclosureDoorControls equipment={displayedDoorEquipment} onToggle={(index, open, side) => setDoorOverrides((current) => ({ ...current, [doorEquipment.id]: enclosureDoorOverride(doorEquipment, displayedDoorEquipment, index, open, side) }))} />}
+    </>}
   </section>;
 }

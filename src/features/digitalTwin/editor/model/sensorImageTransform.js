@@ -1,4 +1,5 @@
 import { IMAGE_PLANES, normalizeImageSurface } from "./textureSurfaceMapping.js";
+import { isVisionSampleUrl } from "./visionSamples.js";
 import { activeThermalSample, THERMAL_PALETTES } from "./thermalFrame.js";
 import { DEFAULT_PERSPECTIVE, IDENTITY_3, UNIT_QUAD, homographyFromQuads, inverse3, multiply3, normalizePerspective, projectPoint } from "./imageHomography.js";
 
@@ -45,7 +46,7 @@ export function normalizeSensorProjection(source = {}) {
 
 export function activeVisionSample(sensor) {
   const sample = sensor.projectionSample;
-  return sample?.enabled === true && sample.url === VISION_SAMPLE_URL ? sample : null;
+  return sample?.enabled === true && (sample.url === VISION_SAMPLE_URL || isVisionSampleUrl(sample.url)) ? sample : null;
 }
 
 // All matrices are row-major, multiplying column vectors [u, v, 1].

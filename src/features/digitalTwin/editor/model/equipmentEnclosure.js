@@ -15,13 +15,20 @@ function doorSet(source, width, height, defaultCount) {
   return {
     doorCount,
     doorLayout,
+    doorControlMode: source.doorControlMode === "GROUPED" ? "GROUPED" : "INDIVIDUAL",
     interiorLayout: doorLayout === "SIDE_BY_SIDE" && source.interiorLayout === "SHARED" ? "SHARED" : "PARTITIONED",
+    // An absent override keeps the original door-driven partitions and scan frames.
+    interiorPartition: ["SIDE_BY_SIDE", "STACKED", "SHARED"].includes(source.interiorPartition?.layout) ? {
+      layout: source.interiorPartition.layout,
+      count: source.interiorPartition.layout === "SHARED" ? 1 : Math.round(clamp(source.interiorPartition.count, 2, 5, Math.max(2, doorCount))),
+    } : null,
     doorRatios: safe.map((value) => value / total),
     stackOrder: source.stackOrder === "TOP_DOWN" || source.stackOrder === "BOTTOM_UP" ? source.stackOrder : "BOTTOM_UP",
     upperDoorRatio: clamp(source.upperDoorRatio, .001 / height, 1 - .001 / height, .5),
     leftDoorRatio: clamp(source.leftDoorRatio, .001 / width, 1 - .001 / width, .5),
     doors: Array.from({ length: 5 }, (_, index) => ({
-      hinge: ["LEFT", "RIGHT", "TOP", "BOTTOM"].includes(source.doors?.[index]?.hinge) ? source.doors[index].hinge : "RIGHT",
+      hinge: ["LEFT", "RIGHT", "TOP", "BOTTOM"].includes(source.doors?.[index]?.hinge) ? source.doors[index].hinge
+        : doorLayout === "SIDE_BY_SIDE" && index < Math.floor(doorCount / 2) ? "LEFT" : "RIGHT",
       swing: source.doors?.[index]?.swing === "INWARD" ? "INWARD" : "OUTWARD",
       open: source.doors?.[index]?.open === true,
       angle: clamp(source.doors?.[index]?.angle, 0, 180, 150),
@@ -86,17 +93,74 @@ export function getEnclosureDoorLabel(enclosure, index) {
 export function getEnclosureDoorCell(equipment, index, side = "FRONT") {
   const c = getEnclosure(equipment), set = side === "REAR" ? c.rear : c;
   if (!Number.isInteger(index) || index < 0 || index >= set.doorCount) return null;
+  return getCell(c, set.doorLayout, set.doorRatios, index, set.stackOrder);
+}
+
+function getCell(c, layout, ratios, index, stackOrder) {
   const innerWidth = c.width - 2 * c.thickness, innerHeight = c.height - 2 * c.thickness;
-  const ratios = set.doorRatios;
-  if (set.doorLayout === "STACKED") {
+  if (layout === "STACKED") {
     const height = innerHeight * ratios[index];
     const before = ratios.slice(0, index).reduce((sum, value) => sum + value, 0) * innerHeight;
-    const bottom = c.thickness + (set.stackOrder === "BOTTOM_UP" ? before : innerHeight - before - height);
+    const bottom = c.thickness + (stackOrder === "BOTTOM_UP" ? before : innerHeight - before - height);
     return { left: -c.width / 2 + c.thickness, bottom, width: innerWidth, height };
   }
   const before = ratios.slice(0, index).reduce((sum, value) => sum + value, 0) * innerWidth;
   return { left: -c.width / 2 + c.thickness + before, bottom: c.thickness,
     width: innerWidth * ratios[index], height: innerHeight };
+}
+
+export function getEnclosureInterior(equipment, side = "FRONT") {
+  const c = getEnclosure(equipment), set = side === "REAR" ? c.rear : c;
+  const override = set.interiorPartition;
+  const layout = override?.layout ?? (set.interiorLayout === "SHARED" ? "SHARED" : set.doorLayout);
+  const count = layout === "SHARED" ? 1 : override?.count ?? set.doorCount;
+  const ratios = override ? Array(count).fill(1 / count) : set.doorRatios;
+  const depth = c.bodyLayout === "BACK_TO_BACK"
+    ? (c.depth - 3 * c.thickness) * (side === "FRONT" ? c.frontDepthRatio : 1 - c.frontDepthRatio)
+    : c.depth - 2 * c.thickness;
+  return { layout, depth,
+    centerZ: side === "FRONT" ? c.depth / 2 - c.thickness - depth / 2 : -c.depth / 2 + c.thickness + depth / 2,
+    stackOrder: override ? "BOTTOM_UP" : set.stackOrder,
+    cells: layout === "SHARED" ? [] : Array.from({ length: count }, (_, index) => getCell(c, layout, ratios, index, override ? "BOTTOM_UP" : set.stackOrder)),
+  };
+}
+
+// Physical scan spaces are independent of door IDs. In a single cavity, front
+// and rear dividers intersect; enumerate the resulting spaces only once.
+export function getEnclosureInteriorScanEntries(equipment) {
+  const c = getEnclosure(equipment);
+  if (!c.enabled) return [];
+  const primarySide = c.doorCount || c.interiorPartition || !c.rear.doorCount ? "FRONT" : "REAR";
+  const sides = c.bodyLayout === "BACK_TO_BACK" ? ["FRONT", "REAR"] : [primarySide];
+  return sides.flatMap((side) => {
+    const interior = getEnclosureInterior(equipment, side);
+    const left = -c.width / 2 + c.thickness, right = c.width / 2 - c.thickness;
+    const bottom = c.thickness, top = c.height - c.thickness;
+    const xCuts = [left, right], yCuts = [bottom, top];
+    for (const sourceSide of c.bodyLayout === "BACK_TO_BACK" ? [side] : ["FRONT", "REAR"]) {
+      const partitions = getEnclosureInterior(equipment, sourceSide);
+      for (const cell of partitions.cells.slice(0, -1)) {
+        if (partitions.layout === "STACKED") yCuts.push(partitions.stackOrder === "BOTTOM_UP" ? cell.bottom + cell.height : cell.bottom);
+        else xCuts.push((sourceSide === side ? 1 : -1) * (cell.left + cell.width));
+      }
+    }
+    const unique = (values) => values.sort((a, b) => a - b).filter((value, index, sorted) => !index || value - sorted[index - 1] > 1e-8);
+    const xs = unique(xCuts), ys = unique(yCuts), columns = xs.length - 1, rows = ys.length - 1;
+    return Array.from({ length: rows * columns }, (_, index) => {
+      const column = index % columns, row = Math.floor(index / columns);
+      const x = xs[column] + (column ? c.thickness / 2 : 0);
+      const y = ys[row] + (row ? c.thickness / 2 : 0);
+      const width = xs[column + 1] - x - (column < columns - 1 ? c.thickness / 2 : 0);
+      const height = ys[row + 1] - y - (row < rows - 1 ? c.thickness / 2 : 0);
+      const label = rows > 1 && columns > 1 ? `${row + 1}행 · ${column + 1}열 공간`
+        : rows > 1 ? rows === 2 ? row ? "위 공간" : "아래 공간" : `아래에서 ${row + 1}번 공간`
+          : columns > 1 ? columns === 2 ? column ? "오른쪽 공간" : "왼쪽 공간" : `왼쪽에서 ${column + 1}번 공간` : "내부 공간";
+      const front = side === "FRONT";
+      return { kind: "INTERIOR", side, index, id: `INTERIOR:${side}:${index}`, label: `${front ? "앞" : "뒤"} · ${label}`,
+        origin: { x: front ? x : -x, y, z: front ? c.depth / 2 - c.thickness : -c.depth / 2 + c.thickness },
+        dimensions: { width, height, depth: interior.depth }, centerZ: interior.centerZ, rotationY: front ? 0 : Math.PI };
+    });
+  });
 }
 
 export function resizeEnclosureDoor(equipment, side, index, value) {
@@ -107,11 +171,11 @@ export function resizeEnclosureDoor(equipment, side, index, value) {
     const heights = set.doorRatios.map((ratio) => ratio * innerHeight);
     const lowerNeighbor = set.stackOrder === "BOTTOM_UP" ? index > 0 : index < set.doorCount - 1;
     const upperNeighbor = set.stackOrder === "BOTTOM_UP" ? index < set.doorCount - 1 : index > 0;
-    heights[index] = value + (Number(lowerNeighbor) + Number(upperNeighbor)) * enclosure.thickness / 2;
+    heights[index] = value + (set.interiorPartition ? 0 : (Number(lowerNeighbor) + Number(upperNeighbor)) * enclosure.thickness / 2);
     const total = heights.reduce((sum, height) => sum + height, 0);
     if (total + 2 * enclosure.thickness > 100) return null;
     const doorRatios = heights.map((height) => height / total);
-    return side === "REAR" ? { height: total + 2 * enclosure.thickness, rear: { ...enclosure.rear, doorRatios } }
+    return side === "REAR" ? { height: total + 2 * enclosure.thickness, rear: { ...equipment.enclosure?.rear, doorRatios } }
       : { height: total + 2 * enclosure.thickness, doorRatios };
   }
   const span = enclosure.width - 2 * enclosure.thickness;
@@ -119,25 +183,32 @@ export function resizeEnclosureDoor(equipment, side, index, value) {
   const combined = set.doorRatios[index] + set.doorRatios[neighbor];
   const ratio = Math.max(.01 / span, Math.min(combined - .01 / span, value / span));
   const doorRatios = set.doorRatios.map((entry, i) => i === index ? ratio : i === neighbor ? combined - ratio : entry);
-  return side === "REAR" ? { rear: { ...enclosure.rear, doorRatios } } : { doorRatios };
+  return side === "REAR" ? { rear: { ...equipment.enclosure?.rear, doorRatios } } : { doorRatios };
 }
 
 // The local origin is the lower-left corner of the interior seen from this side.
-// Side-by-side doors without partitions share the full interior and its origin.
+// Independent partitions do not redefine door-indexed scan IDs. Those scans use
+// the whole side's interior frame, since a door can open onto several cells.
 // +X follows the door width, +Y is up, and -Z points into that compartment.
-export function getEnclosureScanSlot(equipment, index, side = "FRONT") {
+export function getEnclosureScanSlot(equipment, index, side = "FRONT", kind = "DOOR") {
   if (side !== "FRONT" && side !== "REAR") return null;
+  if (kind === "INTERIOR") {
+    const slot = getEnclosureInteriorScanEntries(equipment).find((entry) => entry.side === side && entry.index === index);
+    return slot && Object.values(slot.dimensions).every((value) => value > .001) ? slot : null;
+  }
+  if (kind !== "DOOR") return null;
   const c = getEnclosure(equipment), doorCell = getEnclosureDoorCell(equipment, index, side);
   if (!c.enabled || !doorCell) return null;
   const set = side === "REAR" ? c.rear : c;
-  const shared = set.interiorLayout === "SHARED";
-  const cell = shared ? { ...doorCell, left: -c.width / 2 + c.thickness, width: c.width - 2 * c.thickness } : doorCell;
+  const shared = set.interiorLayout === "SHARED" || set.interiorPartition !== null;
+  const cell = shared ? { left: -c.width / 2 + c.thickness, bottom: c.thickness,
+    width: c.width - 2 * c.thickness, height: c.height - 2 * c.thickness } : doorCell;
   const lowerNeighbor = set.stackOrder === "BOTTOM_UP" ? index > 0 : index < set.doorCount - 1;
   const upperNeighbor = set.stackOrder === "BOTTOM_UP" ? index < set.doorCount - 1 : index > 0;
   const leftInset = !shared && set.doorLayout === "SIDE_BY_SIDE" && index > 0 ? c.thickness / 2 : 0;
   const rightInset = !shared && set.doorLayout === "SIDE_BY_SIDE" && index < set.doorCount - 1 ? c.thickness / 2 : 0;
-  const bottomInset = set.doorLayout === "STACKED" && lowerNeighbor ? c.thickness / 2 : 0;
-  const topInset = set.doorLayout === "STACKED" && upperNeighbor ? c.thickness / 2 : 0;
+  const bottomInset = !shared && set.doorLayout === "STACKED" && lowerNeighbor ? c.thickness / 2 : 0;
+  const topInset = !shared && set.doorLayout === "STACKED" && upperNeighbor ? c.thickness / 2 : 0;
   const innerDepth = c.depth - 2 * c.thickness;
   const usableDepth = c.bodyLayout === "BACK_TO_BACK" ? innerDepth - c.thickness : innerDepth;
   const depth = c.bodyLayout === "BACK_TO_BACK"
@@ -176,6 +247,18 @@ export function getEnclosureDoorEntries(equipment) {
       id: `${side === "REAR" ? "rear-door" : "door"}-${index}`,
       label: `${side === "REAR" ? "뒤" : "앞"} · ${getEnclosureDoorLabel(set, index)}`,
     }));
+  });
+}
+
+export function getEnclosureDoorControlEntries(equipment) {
+  const c = getEnclosure(equipment), doors = getEnclosureDoorEntries(equipment);
+  return ["FRONT", "REAR"].flatMap((side) => {
+    const set = side === "REAR" ? c.rear : c, entries = doors.filter((door) => door.side === side);
+    if (!entries.length) return [];
+    if (set.doorControlMode !== "GROUPED") return entries;
+    const open = entries.every((door) => door.open);
+    return [{ id: `${side}-all`, side, index: null, label: side === "FRONT" ? "앞문" : "뒷문", grouped: true,
+      open, partial: !open && entries.some((door) => door.open) }];
   });
 }
 
@@ -241,7 +324,7 @@ export function getSensorMountPose(sensor, equipment) {
   const slotMount = sensor?.scanSlotMount;
   if (slotMount) {
     if (slotMount.equipmentId && slotMount.equipmentId !== equipment?.id) return null;
-    const slot = getEnclosureScanSlot(equipment, slotMount.index, slotMount.side);
+    const slot = getEnclosureScanSlot(equipment, slotMount.index, slotMount.side, slotMount.kind);
     if (!slot) return null;
     const local = slotMount.position;
     if (!local || ![local.x, local.y, local.z].every(Number.isFinite)) return null;
@@ -283,8 +366,8 @@ export function withDoorOverrides(equipment, override) {
 export function enclosureDoorOverride(original, displayed, index, open, side = "FRONT") {
   const c = getEnclosure(displayed);
   return { key: JSON.stringify(original.enclosure),
-    open: c.doors.map((door, i) => side === "FRONT" && i === index ? open : door.open),
-    rearOpen: c.rear.doors.map((door, i) => side === "REAR" && i === index ? open : door.open),
+    open: c.doors.map((door, i) => side === "FRONT" && (i === index || index === null && i < c.doorCount) ? open : door.open),
+    rearOpen: c.rear.doors.map((door, i) => side === "REAR" && (i === index || index === null && i < c.rear.doorCount) ? open : door.open),
   };
 }
 

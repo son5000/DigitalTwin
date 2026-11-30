@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { focusCameraOnObject } from "./cameraFocus.js";
+import { copyScanAppearance } from "./scanAppearance.js";
 
 const completed = new WeakMap();
 const WIDTH = 640;
@@ -59,6 +60,7 @@ export function createSnapshotScene({ scene, roots, selectionColors = [] }) {
           for (const [name, uniform] of textures) source.uniforms[name] = { ...uniform, value: null };
         }
         const next = material.clone.call(source);
+        copyScanAppearance(material, next);
         for (const [name, uniform] of textures) next.uniforms[name].value = uniform.value;
         materials.add(next);
         if (colors.some((color) => next.emissive?.equals(color))) next.emissive.set(0);

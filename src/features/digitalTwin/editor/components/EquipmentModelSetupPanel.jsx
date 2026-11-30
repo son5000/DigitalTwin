@@ -4,10 +4,13 @@ import { useState } from "react";
 import EquipmentEnvironmentFields from "./EquipmentEnvironmentFields";
 import NumericField from "./NumericField";
 import EquipmentCoordinateFrameFields from "./EquipmentCoordinateFrameFields";
+import EquipmentAssetFilesPanel from "./EquipmentAssetFilesPanel.jsx";
+import { fileExtension } from "../model/equipmentAssetFiles.js";
+import { DEFAULT_SCAN_APPEARANCE, normalizeScanAppearance } from "../model/scanAppearance.js";
 import { getEquipmentModelMode, invalidateEquipmentModelSetup } from "../model/equipmentSetup.js";
 import { DEFAULT_SCAN_LIGHTING, normalizeScanLighting } from "../model/viewerPreset";
-import { getEnclosure, getEnclosureDoorEntries, getEnclosureScanSlot } from "../model/equipmentEnclosure.js";
-import { scanBindingForDoor } from "../model/equipmentScanBindings.js";
+import { getEnclosure, getEnclosureDoorEntries, getEnclosureInteriorScanEntries, getEnclosureScanSlot } from "../model/equipmentEnclosure.js";
+import { scanBindingForSlot, scanSlotKey } from "../model/equipmentScanBindings.js";
 import { UNIFIED_EQUIPMENT_TEMPLATE_MAP } from "../constants/unifiedEquipmentCatalog.js";
 import { createTemplateInstanceDefaults } from "../utils/templateParameters.js";
 import styles from "./MonitoringSettingsPanel.module.css";
@@ -16,35 +19,51 @@ export default function EquipmentModelSetupPanel({ phase = "ASSET", equipment, b
   const [notice, setNotice] = useState("");
   const [selectedBindingId, setSelectedBindingId] = useState(null);
   const [uploadingSlot, setUploadingSlot] = useState("");
+  const [pendingFiles, setPendingFiles] = useState(null);
   const scans = bindings.filter((item) => ["OBJ", "PLY", "GLTF", "GLB"].includes(item.assetType));
   const mode = getEquipmentModelMode(equipment, scans);
   const wholeScan = scans.filter((item) => !item.scanSlot).at(-1);
   const showScanSettings = phase === "SCAN" || mode === "SCAN";
   const activeBinding = scans.find((item) => item.id === selectedBindingId) ?? binding;
   const alignment = activeBinding?.alignmentTransform;
-  const activeSlot = activeBinding?.scanSlot ? getEnclosureScanSlot(equipment, activeBinding.scanSlot.index, activeBinding.scanSlot.side) : null;
+  const scanAppearance = normalizeScanAppearance(activeBinding?.scanAppearance);
+  const activeSlot = activeBinding?.scanSlot ? getEnclosureScanSlot(equipment, activeBinding.scanSlot.index, activeBinding.scanSlot.side, activeBinding.scanSlot.kind) : null;
   const defaultDimensions = activeSlot?.dimensions ?? equipment.dimensions;
   const cabinet = getEnclosure(equipment);
   const selectedExteriorId = equipment.metadata?.exteriorSelected === false ? null : cabinet.enabled && UNIFIED_EQUIPMENT_TEMPLATE_MAP[equipment.shapeTemplateId]?.floorCategory !== "CABINET"
     ? "CABINET_SINGLE" : !cabinet.enabled && equipment.shapeTemplateId === "CABINET_SINGLE" ? null : equipment.shapeTemplateId;
-  const doors = cabinet.enabled && (mode === "BOTH" || scans.some((item) => item.scanSlot)) ? getEnclosureDoorEntries(equipment) : [];
-  const doorScansOnly = mode === "BOTH" && doors.length > 0;
-  const scanSlots = [...(!doorScansOnly || wholeScan ? [{ side: null, index: null, id: "WHOLE", label: "설비 전체" }] : []), ...doors];
-  const activeDoorLabel = activeBinding?.scanSlot
-    ? doors.find((door) => door.side === activeBinding.scanSlot.side && door.index === activeBinding.scanSlot.index)?.label
-      ?? `${activeBinding.scanSlot.side === "REAR" ? "뒤" : "앞"} · ${activeBinding.scanSlot.index + 1}번 문`
+  const spaces = cabinet.enabled && (mode === "BOTH" || scans.some((item) => item.scanSlot)) ? getEnclosureInteriorScanEntries(equipment) : [];
+  const interiorScansOnly = mode === "BOTH" && spaces.length > 0;
+  const legacySlots = getEnclosureDoorEntries(equipment).filter((door) => scanBindingForSlot(scans, equipment.id, door))
+    .map((door) => ({ ...door, label: `기존 · ${door.label}` }));
+  const scanSlots = [...(!interiorScansOnly || wholeScan ? [{ side: null, index: null, id: "WHOLE", label: "설비 전체" }] : []), ...spaces, ...legacySlots];
+  const activeSlotLabel = activeBinding?.scanSlot
+    ? scanSlots.find((slot) => scanSlotKey(slot) === scanSlotKey(activeBinding.scanSlot))?.label
+      ?? `${activeBinding.scanSlot.side === "REAR" ? "뒤" : "앞"} · ${activeBinding.scanSlot.index + 1}번 공간`
     : "설비 전체";
   const lighting = normalizeScanLighting(viewerPreset?.lighting);
   function align(changes) { if (activeBinding) onUpdateAsset(activeBinding.id, { alignmentTransform: changes }); }
-  async function uploadScan(event, scanSlot) {
+  async function connectFiles(files, scanSlot, existingBinding, primaryFilePath) {
+    const key = scanSlotKey(scanSlot);
+    setUploadingSlot(key); setNotice("");
+    try {
+      const result = await onUploadAssetFiles?.(equipment.id, files, { preserveExterior: mode === "BOTH", scanSlot, bindingId: existingBinding?.id, primaryFilePath });
+      const id = typeof result === "string" ? result : result?.id;
+      if (id) setSelectedBindingId(id);
+      setNotice(result?.message || (id ? "스캔을 연결했습니다. 아래에서 크기와 위치를 확인하세요." : "파일을 등록하지 못했습니다."));
+    } catch (error) {
+      setNotice(error.message || "파일을 등록하지 못했습니다.");
+    } finally { setUploadingSlot(""); }
+  }
+  function uploadScan(event, scanSlot, existingBinding) {
     const files = [...(event.target.files ?? [])]; event.target.value = "";
     if (!files.length) return;
-    const key = scanSlot ? `${scanSlot.side}:${scanSlot.index}` : "WHOLE";
-    setUploadingSlot(key);
-    try {
-      const id = await onUploadAssetFiles?.(equipment.id, files, { preserveExterior: mode === "BOTH", scanSlot });
-      if (id) { setSelectedBindingId(id); setNotice("스캔을 연결했습니다. 아래에서 크기와 위치를 확인하세요."); }
-    } finally { setUploadingSlot(""); }
+    const models = files.filter((file) => ["OBJ", "PLY"].includes(fileExtension(file.name)));
+    if (models.length > 1) {
+      setPendingFiles({ files, scanSlot, existingBinding, primaryFilePath: models[0].webkitRelativePath || models[0].name });
+      return;
+    }
+    void connectFiles(files, scanSlot, existingBinding);
   }
   function cameraAction(action, value) {
     const controller = cameraController?.current;
@@ -77,30 +96,52 @@ export default function EquipmentModelSetupPanel({ phase = "ASSET", equipment, b
     {showScanSettings && <>
     <p className={styles.help}>파일 연결 → 방향·크기 → 설치 위치 → 기준좌표 순서로 확인하세요.</p>
     <fieldset className={styles.settingsGroup} data-setup-field="model-files"><legend>설비 스캔 파일</legend>
-      <p className={styles.help}>{doorScansOnly ? "각 문의 내부 스캔을 등록하세요. 모든 문에 파일이 필요합니다." : doors.length ? "설비 전체 스캔을 사용하거나 각 문에 내부 스캔을 연결하세요. 문별 연결을 시작하면 모든 문에 파일이 필요합니다." : "설비 전체를 보여줄 OBJ 또는 PLY 스캔 파일을 등록하세요."}</p>
-      <div className={styles.scanSlotList}>{scanSlots.map((door) => {
-        const slot = door.side ? getEnclosureScanSlot(equipment, door.index, door.side) : null;
-        const item = door.side ? scanBindingForDoor(scans, equipment.id, door.side, door.index) : wholeScan;
-        const key = door.side ? `${door.side}:${door.index}` : "WHOLE";
+      <p className={styles.help}>{spaces.length ? "칸막이로 나뉜 내부 공간마다 스캔 파일을 등록하세요. 문 개수와 관계없이 공간별로 연결됩니다." : "설비 전체를 보여줄 OBJ 또는 PLY 스캔 파일을 등록하세요."}</p>
+      <p className={styles.help}>모델만 등록하거나 MTL·PNG·JPG·WebP를 함께 선택할 수 있습니다. 관련 파일은 아래 ‘모델·재질·텍스처 파일’에서 나중에 추가할 수 있습니다.</p>
+      {legacySlots.length > 0 && <p className={styles.help}>기존 문 기준 스캔은 유지됩니다. 공간별 스캔을 등록하면 공간별 연결이 우선 적용됩니다.</p>}
+      <div className={styles.scanSlotList}>{scanSlots.map((space) => {
+        const slot = space.side ? getEnclosureScanSlot(equipment, space.index, space.side, space.kind) : null;
+        const item = space.side ? scanBindingForSlot(scans, equipment.id, space) : wholeScan;
+        const key = space.side ? scanSlotKey(space) : "WHOLE";
         const selected = Boolean(item && activeBinding?.id === item.id);
-        return <div className={styles.scanSlotItem} key={door.id} data-selected={selected || undefined} data-setup-field={`scan-slot-${key}`} role="group" aria-label={`${door.label} 스캔`}>
-          <div className={styles.scanSlotHeader}><strong>{door.label}</strong><span title={item?.name ?? "연결된 파일 없음"}>{item?.name ?? "파일 없음"}</span></div>
-          {door.side && !slot && <p className={styles.help} role="alert">문에 비해 공간이 좁습니다. 외관 크기 또는 문 크기를 늘리세요.</p>}
+        return <div className={styles.scanSlotItem} key={space.id} data-selected={selected || undefined} data-setup-field={`scan-slot-${key}`} role="group" aria-label={`${space.label} 스캔`}>
+          <div className={styles.scanSlotHeader}><strong>{space.label}</strong><span title={item?.name ?? "연결된 파일 없음"}>{item?.name ?? "파일 없음"}</span></div>
+          {space.side && !slot && <p className={styles.help} role="alert">칸막이에 비해 공간이 좁습니다. 외관 크기나 내부 칸 수를 조정하세요.</p>}
           <div className={styles.scanSlotActions}>{item && <button type="button" aria-pressed={selected} onClick={() => setSelectedBindingId(item.id)}>{selected ? "편집 중" : "편집"}</button>}
-            {(!doorScansOnly || door.side) && <label className={styles.uploadButton}>{uploadingSlot === key ? "등록 중…" : item ? "교체" : "스캔 등록"}
-              <input type="file" multiple accept=".obj,.ply,.mtl,.jpg,.jpeg,.png,.webp" disabled={Boolean(uploadingSlot) || Boolean(door.side && !slot)} onChange={(event) => void uploadScan(event, door.side ? { side: door.side, index: door.index } : null)} />
+            {(!interiorScansOnly || space.kind === "INTERIOR") && <label className={styles.uploadButton}>{uploadingSlot === key ? "등록 중…" : item ? "교체" : "스캔 등록"}
+              <input type="file" multiple accept=".obj,.ply,.mtl,.jpg,.jpeg,.png,.webp" disabled={Boolean(uploadingSlot) || Boolean(pendingFiles) || Boolean(space.side && !slot)} onChange={(event) => uploadScan(event, space.side ? { side: space.side, index: space.index, ...(space.kind ? { kind: space.kind } : {}) } : null, item)} />
             </label>}
             {item && <button type="button" onClick={() => { onRemoveAsset?.(item.id); if (selectedBindingId === item.id) setSelectedBindingId(null); }}>해제</button>}</div>
         </div>;
       })}</div>
-      {scans.filter((item) => item.scanSlot && !getEnclosureScanSlot(equipment, item.scanSlot.index, item.scanSlot.side)).map((item) =>
-        <div className={styles.settingsGroup} key={item.id}><p role="alert">{item.name} · 연결한 문이 현재 외관에 없습니다.</p><button type="button" onClick={() => { onRemoveAsset?.(item.id); if (selectedBindingId === item.id) setSelectedBindingId(null); }}>연결 해제</button></div>)}
+      {pendingFiles && <div className={styles.settingsGroup} role="group" aria-label="등록할 모델 선택">
+        <label className={styles.field}><span>이 공간에 표시할 모델</span><select aria-label="이 공간에 표시할 모델" value={pendingFiles.primaryFilePath} onChange={(event) => setPendingFiles((current) => ({ ...current, primaryFilePath: event.target.value }))}>
+          {pendingFiles.files.filter((file) => ["OBJ", "PLY"].includes(fileExtension(file.name))).map((file) => <option key={file.webkitRelativePath || file.name} value={file.webkitRelativePath || file.name}>{file.name}</option>)}
+        </select></label>
+        <p className={styles.help}>선택한 모델과 함께 선택한 재질·이미지를 등록합니다. 다른 모델은 별도 공간에 등록하세요.</p>
+        <div className={styles.actionRow}><button type="button" onClick={() => { const pending = pendingFiles; setPendingFiles(null); void connectFiles(pending.files, pending.scanSlot, pending.existingBinding, pending.primaryFilePath); }}>등록</button><button type="button" onClick={() => setPendingFiles(null)}>취소</button></div>
+      </div>}
+      {notice && <p className={styles.help} role="status">{notice}</p>}
+      {scans.filter((item) => item.scanSlot && !getEnclosureScanSlot(equipment, item.scanSlot.index, item.scanSlot.side, item.scanSlot.kind)).map((item) =>
+        <div className={styles.settingsGroup} key={item.id}><p role="alert">{item.name} · 연결한 공간이 현재 외관에 없습니다.</p><button type="button" onClick={() => { onRemoveAsset?.(item.id); if (selectedBindingId === item.id) setSelectedBindingId(null); }}>연결 해제</button></div>)}
     </fieldset>
     {activeBinding && <div className={styles.scanEditingContext} role="status">
-      <span>조정 중</span><strong>{activeDoorLabel}</strong><small title={activeBinding.name}>{activeBinding.name}</small>
+      <span>조정 중</span><strong>{activeSlotLabel}</strong><small title={activeBinding.name}>{activeBinding.name}</small>
       {activeSlot && <small className={styles.scanEditingOrigin}>기준 (0, 0, 0) · 캐비넷 X {activeSlot.origin.x.toFixed(2)} / Y {activeSlot.origin.y.toFixed(2)} / Z {activeSlot.origin.z.toFixed(2)} m</small>}
     </div>}
-    <fieldset className={styles.settingsGroup}><legend>스캔 방향{activeBinding ? ` · ${activeDoorLabel}` : ""}</legend>
+    {activeBinding && <fieldset className={styles.settingsGroup}><legend>스캔 화면 보정</legend>
+      <p className={styles.help}>선택한 스캔에만 적용됩니다. 어두우면 밝기와 어두운 부분 보정을 높여보세요.</p>
+      {[["brightness", "밝기", 25, 300], ["shadowLift", "어두운 부분 보정", 0, 100], ["contrast", "대비", 0, 200], ["saturation", "채도", 0, 200]].map(([key, label, min, max]) =>
+        <label className={styles.field} key={key}><span>{label} · {Math.round(scanAppearance[key] * 100)}%</span>
+          <input type="range" aria-label={`스캔 ${label}`} min={min} max={max} step="1" value={Math.round(scanAppearance[key] * 100)} disabled={Boolean(uploadingSlot)} onChange={(event) => onUpdateAsset(activeBinding.id, { scanAppearance: { ...scanAppearance, [key]: Number(event.target.value) / 100 } })} />
+        </label>)}
+      <button type="button" disabled={Boolean(uploadingSlot)} onClick={() => onUpdateAsset(activeBinding.id, { scanAppearance: { ...DEFAULT_SCAN_APPEARANCE } })}>화면 보정 초기화</button>
+      <p className={styles.help}>원본 색상·텍스처와 정합 위치는 유지됩니다. 저장하면 뷰어에도 같은 보정이 적용됩니다.</p>
+    </fieldset>}
+    {activeBinding && <details className={styles.scanAdvanced}><summary>모델·재질·텍스처 파일</summary>
+      <EquipmentAssetFilesPanel key={activeBinding.id} binding={activeBinding} onUpdateAsset={onUpdateAsset} uploading={Boolean(uploadingSlot)} showUpload={false} />
+    </details>}
+    <fieldset className={styles.settingsGroup}><legend>스캔 방향{activeBinding ? ` · ${activeSlotLabel}` : ""}</legend>
       <p className={styles.help}>설비가 똑바로 보이도록 방향을 맞추세요.</p>
       {alignment ? <>
         <h4 className={styles.subsectionTitle}>회전</h4>
@@ -108,7 +149,7 @@ export default function EquipmentModelSetupPanel({ phase = "ASSET", equipment, b
         <div className={styles.actionRow}>{[["x", "앞뒤 기울이기"], ["y", "정면 돌리기"], ["z", "좌우 기울이기"]].map(([axis, label]) => <button key={axis} type="button" onClick={() => align({ rotation: { [axis]: alignment.rotation[axis] + Math.PI / 2 } })}>{label} 90°</button>)}<button type="button" onClick={() => align({ rotation: { x: 0, y: 0, z: 0 } })}>회전 초기화</button></div>
       </> : <p className={styles.help}>위에서 OBJ 또는 PLY 스캔 파일을 등록하세요.</p>}
     </fieldset>
-    <fieldset className={styles.settingsGroup} data-setup-field="model-size"><legend>실제 크기·배율 · 필수{activeBinding ? ` · ${activeDoorLabel}` : ""}</legend>
+    <fieldset className={styles.settingsGroup} data-setup-field="model-size"><legend>실제 크기·배율 · 필수{activeBinding ? ` · ${activeSlotLabel}` : ""}</legend>
       {alignment && <>
         <label className={styles.field}><span>원본 파일의 좌표 단위</span><select value={alignment.unit} onChange={(event) => align({ unit: event.target.value })}><option value="MM">mm</option><option value="CM">cm</option><option value="M">m</option></select></label>
         <h4 className={styles.subsectionTitle}>스캔 파일의 실제 크기</h4>
@@ -123,14 +164,13 @@ export default function EquipmentModelSetupPanel({ phase = "ASSET", equipment, b
       </>}
       {mode === "SCAN" && <details><summary>기준 설비 도형 크기</summary><div className={styles.axisGrid}>{[["width", "X축"], ["height", "Y축"], ["depth", "Z축"]].map(([key, label]) => <NumericField displayPrecision={2} key={key} label={label} unit="m" min={0.001} step={0.01} value={equipment.dimensions[key]} onChange={(value) => { if (value > 0) onUpdateEquipment({ dimensions: { ...equipment.dimensions, [key]: value } }); }} />)}</div></details>}
     </fieldset>
-    {alignment && <fieldset className={styles.settingsGroup} data-setup-field="model-alignment"><legend>설치 위치·정합 확인 · {activeDoorLabel}</legend>
+    {alignment && <fieldset className={styles.settingsGroup} data-setup-field="model-alignment"><legend>설치 위치·정합 확인 · {activeSlotLabel}</legend>
       <h4 className={styles.subsectionTitle}>위치</h4>
       <p className={styles.help}>위치 조정이 필요하지 않으면 기본값 (0, 0, 0)으로 진행하세요.</p>
-      {activeSlot && <p className={styles.help}>이 서랍의 왼쪽·바닥·정면 모서리가 (0, 0, 0)입니다. X는 오른쪽, Y는 위쪽, Z 음수는 서랍 안쪽입니다. 아래 위치는 이 기준점에서 스캔이 떨어진 거리입니다.</p>}
+      {activeSlot && <p className={styles.help}>이 공간의 왼쪽·바닥·정면 모서리가 (0, 0, 0)입니다. X는 오른쪽, Y는 위쪽, Z 음수는 공간 안쪽입니다. 아래 위치는 이 기준점에서 스캔이 떨어진 거리입니다.</p>}
       <div className={styles.axisGrid}>{["x", "y", "z"].map((axis) => <NumericField displayPrecision={2} key={axis} label={`${axis.toUpperCase()}축`} unit="m" step={0.01} value={alignment.position[axis]} onChange={(value) => align({ position: { [axis]: value } })} />)}</div>
       {!activeSlot && <div className={styles.checkGrid}>{[["autoCentered", "원본 중심 정렬"], ["floorAligned", "원본 바닥 정렬"]].map(([key, label]) => <label className={styles.check} key={key}><input type="checkbox" checked={alignment[key]} onChange={(event) => align({ [key]: event.target.checked })} />{label}</label>)}</div>}
         {!activeBinding?.scanSlot && <button type="button" onClick={() => cameraAction("floor")}>현재 방향으로 바닥에 놓기</button>}
-        {notice && <p role="status">{notice}</p>}
     </fieldset>}
     </>}
     {!equipment.metadata?.initialModelPending && (showScanSettings || mode === "SHAPE") && <EquipmentCoordinateFrameFields key={`${equipment.id}:${equipment.metadata?.coordinateFrame?.version ?? 0}`} equipment={equipment} binding={binding} cameraController={cameraController} onUpdateEquipment={onUpdateEquipment} onPendingChange={onCoordinateFramePendingChange} />}

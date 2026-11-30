@@ -252,6 +252,7 @@ details.settingsGroup[open] > :not(summary) + * { margin-top: 12px; }
 .measurementHeading { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 6px; }
 .measurementHeading > span { min-width: 0; color: var(--color-text-subtle); font-size: 12px; }
 .roiEditor .ruleAddAction { min-height: 28px; padding: 3px 7px; font-size: 12px; font-weight: 400; }
+.judgmentSettings strong, .judgmentSettings summary { font-weight: 400; }
 .ruleSection { display: grid; min-width: 0; gap: 8px; padding-top: 10px; border-top: 1px solid var(--color-border); }
 .ruleRow { display: grid; min-width: 0; gap: 8px; padding: 10px; border-left: 2px solid var(--color-border-strong); background: var(--color-input); }
 .ruleHeading button { flex: 0 0 auto; }

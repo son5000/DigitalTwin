@@ -122,7 +122,7 @@ JSON 위치: `equipmentByFloorId.{floorId}[].enclosure`, `roomScenes.{roomId}.eq
 
 ## DoorSet
 
-앞/뒤 동일 구조. 0~5개 문, doors 배열은 5개 상태. doorRatios 순서 유지.
+앞/뒤 동일 구조. 0~5개 문, doors 배열은 5개 상태. doorRatios 순서 유지. interiorPartition 누락/null은 기존 문별 칸막이 유지. 독립 분할은 layout=SIDE_BY_SIDE/STACKED, count=2~5 균등 분할; SHARED는 count=1. 신규 scanSlot.kind=INTERIOR는 문 수와 독립적인 실제 공간 기준. kind 없는 기존 문별 scanSlot은 원래 좌표를 유지한다.
 
 JSON 위치: `equipmentByFloorId.{floorId}[].enclosure`, `roomScenes.{roomId}.equipment[].enclosure`, `equipmentByFloorId.{floorId}[].enclosure.rear`, `roomScenes.{roomId}.equipment[].enclosure.rear`, `siteObjects[].enclosure`, `siteObjects[].enclosure.rear`.
 
@@ -132,13 +132,17 @@ JSON 위치: `equipmentByFloorId.{floorId}[].enclosure`, `roomScenes.{roomId}.eq
 |---|---|---|
 | `doorCount` | integer | doorCount |
 | `doorLayout` | string | doorLayout |
+| `doorControlMode` | string | source.doorControlMode === "GROUPED" ? "GROUPED" : "INDIVIDUAL" |
 | `interiorLayout` | string | doorLayout === "SIDE_BY_SIDE" && source.interiorLayout === "SHARED" ? "SHARED" : "PARTITIONED" |
+| `interiorPartition` | object&#124;null | ["SIDE_BY_SIDE", "STACKED", "SHARED"].includes(source.interiorPartition?.layout) ? { layout: source.interiorPartition.layout, count: source.interiorPartition.layout === "SHARED" ? 1 : Math.round(clamp(source.interiorPartition.count, 2, 5, Math.max(2, doorCount))), } : null |
+| `interiorPartition.layout` | string | source.interiorPartition.layout |
+| `interiorPartition.count` | integer | source.interiorPartition.layout === "SHARED" ? 1 : Math.round(clamp(source.interiorPartition.count, 2, 5, Math.max(2, doorCount))) |
 | `doorRatios` | array | safe.map((value) => value / total) |
 | `stackOrder` | string | source.stackOrder === "TOP_DOWN" &#124;&#124; source.stackOrder === "BOTTOM_UP" ? source.stackOrder : "BOTTOM_UP" |
 | `upperDoorRatio` | number | clamp(source.upperDoorRatio, .001 / height, 1 - .001 / height, .5) |
 | `leftDoorRatio` | number | clamp(source.leftDoorRatio, .001 / width, 1 - .001 / width, .5) |
-| `doors` | array | Array.from({ length: 5 }, (_, index) => ({ hinge: ["LEFT", "RIGHT", "TOP", "BOTTOM"].includes(source.doors?.[index]?.hinge) ? source.doors[index].hinge : "RIGHT", swing: source.doors?.[index]?.swing === "INWARD" ? "INWARD" : "OUTWARD", open: source.doors?.[index]?.open === true, angle: clamp(source.doors?.[index]?.angle, 0, 180, 150), hideWhenOpen: source.doors?.[index]?.hideWhenOpen === true, })) |
-| `doors[].hinge` | string | ["LEFT", "RIGHT", "TOP", "BOTTOM"].includes(source.doors?.[index]?.hinge) ? source.doors[index].hinge : "RIGHT" |
+| `doors` | array | Array.from({ length: 5 }, (_, index) => ({ hinge: ["LEFT", "RIGHT", "TOP", "BOTTOM"].includes(source.doors?.[index]?.hinge) ? source.doors[index].hinge : doorLayout === "SIDE_BY_SIDE" && index < Math.floor(doorCount / 2) ? "LEFT" : "RIGHT", swing: source.doors?.[index]?.swing === "INWARD" ? "INWARD" : "OUTWARD", open: source.doors?.[index]?.open === true, angle: clamp(source.doors?.[index]?.angle, 0, 180, 150), hideWhenOpen: source.doors?.[index]?.hideWhenOpen === true, })) |
+| `doors[].hinge` | string | ["LEFT", "RIGHT", "TOP", "BOTTOM"].includes(source.doors?.[index]?.hinge) ? source.doors[index].hinge : doorLayout === "SIDE_BY_SIDE" && index < Math.floor(doorCount / 2) ? "LEFT" : "RIGHT" |
 | `doors[].swing` | string | source.doors?.[index]?.swing === "INWARD" ? "INWARD" : "OUTWARD" |
 | `doors[].open` | boolean | source.doors?.[index]?.open === true |
 | `doors[].angle` | number | clamp(source.doors?.[index]?.angle, 0, 180, 150) |

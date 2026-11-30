@@ -3,12 +3,12 @@
 .profile input, .profile select { box-sizing: border-box; min-width: 0; width: 100%; min-height: 34px; padding: 6px; border: 1px solid var(--color-border); border-radius: 4px; color: var(--color-heading); background: var(--color-surface); font: inherit; }
 .profile button { justify-self: start; min-height: 32px; }
 .sectionTitle { display: grid; gap: 3px; }
-.sectionTitle strong { font-size: 13px; }
+.sectionTitle strong { font-size: 13px; font-weight: 400; }
 .sectionTitle small, .note { margin: 0; color: var(--color-text-subtle); font-size: 12px; line-height: 1.45; }
 .gaugeGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .ruleGroup, .frequencyBody { display: grid; min-width: 0; gap: 8px; }
 .groupHeading { display: flex; min-width: 0; justify-content: space-between; align-items: center; gap: 6px; }
-.groupHeading strong { font-size: 13px; color: var(--color-heading); }
+.groupHeading strong { font-size: 13px; font-weight: 400; color: var(--color-heading); }
 .profile .groupHeading > button { flex: none; min-height: 28px; padding: 3px 7px; font-size: 12px; font-weight: 400; }
 .frequencySettings { min-width: 0; border-top: 1px solid var(--color-border); padding-top: 8px; }
 .frequencySettings > summary { color: var(--color-text-subtle); font-size: 12px; cursor: pointer; }
@@ -16,7 +16,7 @@
 .band, .colorRow { display: grid; min-width: 0; gap: 6px; padding: 8px; border: 1px solid var(--color-border); border-radius: 4px; }
 .bandHeading { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: end; }
 .colorHeading { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; align-items: center; }
-.colorRow strong { font-size: 12px; }
+.colorRow strong { font-size: 12px; font-weight: 400; }
 .swatch { width: 16px; height: 16px; border: 1px solid #7c8994; border-radius: 50%; }
 @media (pointer: coarse) {
   .profile input, .profile select, .profile .groupHeading > button { min-height: 44px; }

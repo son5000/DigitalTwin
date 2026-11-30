@@ -1,4 +1,5 @@
 import { normalizeHeatmap } from "./sensorHeatmap.js";
+import { normalizeScanAppearance } from "./scanAppearance.js";
 
 export const EQUIPMENT_DETAIL_VERSION = 1;
 
@@ -64,7 +65,9 @@ export function createAlignmentTransform(source = {}) {
 
 export function createEquipmentAssetBinding(equipmentId, asset, source = {}) {
   const scanSlot = ["FRONT", "REAR"].includes(source.scanSlot?.side) && Number.isInteger(source.scanSlot?.index)
-    && source.scanSlot.index >= 0 && source.scanSlot.index < 5 ? { side: source.scanSlot.side, index: source.scanSlot.index } : null;
+    && [undefined, "DOOR", "INTERIOR"].includes(source.scanSlot.kind)
+    && source.scanSlot.index >= 0 && source.scanSlot.index < (source.scanSlot.kind === "INTERIOR" ? 25 : 5)
+    ? { side: source.scanSlot.side, index: source.scanSlot.index, ...(source.scanSlot.kind === "INTERIOR" ? { kind: "INTERIOR" } : {}) } : null;
   return {
     id: source.id ?? createId("EQUIPMENT_ASSET_BINDING"),
     equipmentId,
@@ -78,6 +81,7 @@ export function createEquipmentAssetBinding(equipmentId, asset, source = {}) {
     assetType: source.assetType ?? asset.assetType ?? ASSET_TYPES.OBJ,
     usageType: source.usageType ?? asset.usageType ?? ASSET_USAGE_TYPES.MODEL,
     scanSlot,
+    scanAppearance: normalizeScanAppearance(source.scanAppearance),
     alignmentTransform: createAlignmentTransform(scanSlot ? {
       fitToProxy: true, ...source.alignmentTransform,
       autoCentered: false, floorAligned: false, originMode: "DOOR_CORNER",

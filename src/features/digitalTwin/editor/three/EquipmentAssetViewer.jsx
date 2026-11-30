@@ -1,6 +1,7 @@
 import EnclosureDoorControls from "../components/EnclosureDoorControls";
 import ModelLayerControls from "../components/ModelLayerControls";
 import { applyModelLayerAppearance } from "./modelLayerAppearance";
+import { applyScanAppearance } from "./scanAppearance.js";
 import { enclosureDoorOverride, getEnclosureScanSlot, withDoorOverrides } from "../model/equipmentEnclosure";
 import { applyEquipmentEnvironment } from "./equipmentEnvironment";
 import { normalizeScanLighting } from "../model/viewerPreset";
@@ -24,6 +25,8 @@ import { disposeObject3D } from "@/features/digitalTwin/editor/three/disposeObje
 import styles from "./EquipmentAssetViewer.module.css";
 import { parseScanInWorker, restoreScanGeometry } from "./scanWorkerClient";
 import { restoreEquipmentCamera, captureViewerCamera, rememberViewerCamera, restoreViewerCamera } from "./viewerCameraMemory";
+import { findScanFile, inspectScanResources } from "../model/scanAssetResources.js";
+import { findScanMaterial, loadScanMaterialCreators, loadScanTexture, settleScanTextures, trackScanTextureLoading } from "./scanMaterials.js";
 
 function createProxy(equipment, translucent = false, theme = "dark") {
   return createEquipmentObject({
@@ -45,13 +48,7 @@ async function resolveBindingSources(binding) {
     blob: file.blob,
     url: URL.createObjectURL(file.blob),
   }));
-  const findObjectUrl = (reference = "") => {
-    const normalized = decodeURIComponent(reference).split(/[?#]/)[0].replace(/\\/g, "/").toLocaleLowerCase();
-    const fileName = normalized.split("/").pop();
-    return objectUrls.find((entry) => entry.path.toLocaleLowerCase() === normalized)?.url
-      ?? objectUrls.find((entry) => entry.name.toLocaleLowerCase() === fileName)?.url
-      ?? null;
-  };
+  const findObjectUrl = (reference = "", owner = "") => findScanFile(objectUrls, reference, owner)?.url ?? null;
   const manager = new THREE.LoadingManager();
   manager.setURLModifier((url) => {
     if (asset.assetType === "GLTF" || asset.assetType === "GLB") {
@@ -61,9 +58,19 @@ async function resolveBindingSources(binding) {
       if (!stored) throw new Error("모델이 자산 명세에 없는 외부 파일을 참조합니다.");
       return stored;
     }
-    return findObjectUrl(url) ?? url;
+    if (url.startsWith("blob:") || url.startsWith("data:")) return url;
+    const local = findObjectUrl(url);
+    if (!local) throw new Error("모델이 참조하는 관련 파일을 함께 등록하세요.");
+    return local;
   });
   const primaryUrl = findObjectUrl(asset.primaryFilePath ?? asset.primaryFileName) ?? findObjectUrl(binding.sourceKey);
+  let resources;
+  try {
+    const primary = objectUrls.find((entry) => entry.url === primaryUrl);
+    if (primary && ["OBJ", "PLY"].includes(binding.assetType)) resources = await inspectScanResources(objectUrls, primary, { materialReference: binding.relatedSourceKey, textureReference: binding.textureSourceKey });
+  } catch (error) {
+    objectUrls.forEach((entry) => URL.revokeObjectURL(entry.url)); throw error;
+  }
   return {
     // Pass the stored Blob directly: parsing must not depend on a temporary URL
     // surviving a scene change, reload, or the worker's fetch context.
@@ -71,6 +78,10 @@ async function resolveBindingSources(binding) {
     relatedSource: findObjectUrl(binding.relatedSourceKey),
     textureSource: findObjectUrl(binding.textureSourceKey),
     manager,
+    materialSources: resources?.materials,
+    hasUv: resources?.hasUv,
+    resolveLocalUrl: findObjectUrl,
+    warnings: resources?.warnings ?? [],
     displayMaterials: asset.displayMaterials ?? [],
     memberNames: objectUrls.flatMap((entry) => [entry.name, entry.path]),
     revoke: () => objectUrls.forEach((entry) => URL.revokeObjectURL(entry.url)),
@@ -92,6 +103,7 @@ let assetLoadQueue = Promise.resolve();
 
 async function loadBindingObjectNow(binding, { signal } = {}) {
   const sources = await resolveBindingSources(binding);
+  sources.manager ??= new THREE.LoadingManager();
   const { source, relatedSource, textureSource, manager, revoke } = sources;
   if (!source) { revoke(); throw new Error("MISSING_LOCAL_FILE"); }
   try {
@@ -101,15 +113,13 @@ async function loadBindingObjectNow(binding, { signal } = {}) {
       return { object, revoke, fallbackMaterial: false };
     }
     if (binding.assetType === ASSET_TYPES.OBJ) {
+      const waitForTextures = trackScanTextureLoading(manager);
       const parsed = await parseScanInWorker(source, "OBJ", signal);
-      let materialCreator;
-      let fallbackMaterial = false;
-      if (relatedSource) {
+      let materialCreators = [];
+      let fallbackMaterial = Boolean(sources.warnings?.length);
+      if (relatedSource || sources.materialSources?.length) {
         try {
-          const { MTLLoader } = await import("three/addons/loaders/MTLLoader.js");
-          const materials = await new MTLLoader(manager).loadAsync(relatedSource);
-          materials.preload();
-          materialCreator = materials;
+          materialCreators = await loadScanMaterialCreators(sources);
         } catch (error) {
           console.warn("[설비 상세 3D 뷰어] MTL 재질을 불러오지 못해 기본 재질을 사용합니다.", error);
           fallbackMaterial = true;
@@ -117,15 +127,28 @@ async function loadBindingObjectNow(binding, { signal } = {}) {
       }
       const object = new THREE.Group();
       const materialLoader = new THREE.MaterialLoader();
+      let directTexture = null;
+      const hasMaterialMaps = sources.materialSources
+        ? sources.materialSources.some(({ text }) => /^\s*(?:map_\w+|bump|norm|disp|decal)\s/im.test(text))
+        : materialCreators.some((creator) => Object.values(creator.materialsInfo).some((info) => Object.keys(info).some((key) => /^(?:map_\w+|bump|norm|disp|decal)$/i.test(key))));
+      if (!hasMaterialMaps && textureSource && parsed.some((data) => data.attributes.uv)) {
+        try { directTexture = await loadScanTexture(textureSource, manager); }
+        catch { fallbackMaterial = true; }
+      }
       parsed.forEach((data) => {
         const geometry = restoreScanGeometry(data);
         const materials = data.materials.map((description) => {
-          if (materialCreator && description.name && data.kind === "Mesh") {
-            const material = materialCreator.create(description.name).clone();
+          const linkedMaterial = data.kind === "Mesh" ? findScanMaterial(materialCreators, description.name) : null;
+          if (linkedMaterial) {
+            const material = linkedMaterial.clone();
+            if (directTexture && data.attributes.uv && !material.map) material.map = directTexture;
+            if (!data.attributes.uv) for (const [key, value] of Object.entries(material)) if (value?.isTexture) material[key] = null;
             material.vertexColors = Boolean(data.attributes.color);
             return material;
           }
-          return materialLoader.parse(description);
+          const material = materialLoader.parse(description);
+          if (directTexture && data.kind === "Mesh" && data.attributes.uv) { material.map = directTexture; material.color?.set(0xffffff); }
+          return material;
         });
         const Constructor = data.kind === "Points" ? THREE.Points : data.kind === "LineSegments" ? THREE.LineSegments : THREE.Mesh;
         object.add(new Constructor(geometry, materials.length === 1 ? materials[0] : materials));
@@ -140,17 +163,20 @@ async function loadBindingObjectNow(binding, { signal } = {}) {
         }
       });
       if (!meshCount) throw new Error("EMPTY_MODEL");
+      await waitForTextures(signal);
+      if (await settleScanTextures(object, signal)) fallbackMaterial = true;
+      for (const creator of materialCreators) Object.values(creator.materials).forEach((material) => material.dispose());
       return { object, revoke, fallbackMaterial };
     }
     if (binding.assetType === ASSET_TYPES.PLY) {
       const [data] = await parseScanInWorker(source, "PLY", signal);
       const geometry = restoreScanGeometry(data);
       if (!geometry.getAttribute("position")?.count) throw new Error("EMPTY_MODEL");
-      const hasFaces = Boolean(geometry.index?.count);
+      const hasFaces = data.kind === "Mesh";
       const hasVertexColors = geometry.hasAttribute("color");
       let texture = null;
       let fallbackMaterial = Boolean(textureSource && !geometry.hasAttribute("uv"));
-      if (textureSource && geometry.hasAttribute("uv")) {
+      if (hasFaces && textureSource && geometry.hasAttribute("uv")) {
         try {
           texture = await new THREE.TextureLoader(manager).loadAsync(textureSource);
           texture.colorSpace = THREE.SRGBColorSpace;
@@ -163,8 +189,9 @@ async function loadBindingObjectNow(binding, { signal } = {}) {
         const material = new THREE.MeshStandardMaterial({ map: texture, color: texture || hasVertexColors ? 0xffffff : 0x8fb3c2, roughness: 0.62, vertexColors: hasVertexColors, side: THREE.DoubleSide });
         return { object: new THREE.Mesh(geometry, material), revoke, fallbackMaterial };
       }
-      const pointSize = Math.max((geometry.boundingSphere?.radius ?? 1) / 220, 0.008);
-      return { object: new THREE.Points(geometry, new THREE.PointsMaterial({ size: pointSize, vertexColors: hasVertexColors, color: hasVertexColors ? 0xffffff : 0xaad8e8, sizeAttenuation: true })), revoke, fallbackMaterial };
+      // Point sprite sizes do not inherit the model's mm-to-m alignment scale.
+      // Keep real point clouds small on screen regardless of their source units.
+      return { object: new THREE.Points(geometry, new THREE.PointsMaterial({ size: 2, vertexColors: hasVertexColors, color: hasVertexColors ? 0xffffff : 0xaad8e8, sizeAttenuation: false })), revoke, fallbackMaterial };
     }
     throw new Error("UNSUPPORTED");
   } catch (error) {
@@ -210,6 +237,7 @@ export function applyAssetAlignment(runtime, binding, equipment) {
   if (!runtime?.actualObject || !runtime.aligned || !binding?.alignmentTransform) return false;
   const alignment = binding.alignmentTransform;
   const object = runtime.actualObject;
+  applyScanAppearance(object, binding.scanAppearance);
   object.position.set(0, 0, 0);
   object.rotation.set(0, 0, 0);
   const sourceUnit = unitScale(alignment.unit);
@@ -219,7 +247,7 @@ export function applyAssetAlignment(runtime, binding, equipment) {
   const center = bounds.getCenter(new THREE.Vector3());
   const size = bounds.getSize(new THREE.Vector3());
   if (![center.x, center.y, center.z, size.x, size.y, size.z, bounds.min.y].every(Number.isFinite)) return false;
-  const slot = binding.scanSlot ? getEnclosureScanSlot(equipment, binding.scanSlot.index, binding.scanSlot.side) : null;
+  const slot = binding.scanSlot ? getEnclosureScanSlot(equipment, binding.scanSlot.index, binding.scanSlot.side, binding.scanSlot.kind) : null;
   if (binding.scanSlot && !slot) return false;
   if (slot && alignment.originMode === "DOOR_CORNER") {
     // getAssetLocalBounds already includes object.scale (the source unit).
@@ -320,6 +348,7 @@ export default function EquipmentAssetViewer({ environment, cameraController, in
     JSON.stringify(equipment.userTexture),
   ].join("|") : "";
   const alignmentKey = binding?.alignmentTransform ? JSON.stringify(binding.alignmentTransform) : "";
+  const scanAppearanceKey = JSON.stringify(binding?.scanAppearance ?? {});
   const requestedDisplayMode = forcedDisplayMode ?? (binding && [ASSET_TYPES.OBJ, ASSET_TYPES.PLY, ASSET_TYPES.GLTF, ASSET_TYPES.GLB].includes(binding.assetType)
     ? binding.displayMode ?? EQUIPMENT_DISPLAY_MODES.ACTUAL
     : EQUIPMENT_DISPLAY_MODES.PROXY);
@@ -429,6 +458,7 @@ export default function EquipmentAssetViewer({ environment, cameraController, in
       grid.geometry.dispose();
       grid.material.dispose();
       renderer.dispose();
+      renderer.forceContextLoss();
       renderer.domElement.remove();
       if (runtimeRef.current === runtime) runtimeRef.current = null;
     };
@@ -567,6 +597,10 @@ export default function EquipmentAssetViewer({ environment, cameraController, in
     if (!runtime?.aligned) return;
     applyAssetAlignment(runtime, bindingRef.current, equipmentRef.current);
   }, [alignmentKey, equipmentDimensionsKey]);
+
+  useEffect(() => {
+    applyScanAppearance(runtimeRef.current?.actualObject, bindingRef.current?.scanAppearance);
+  }, [scanAppearanceKey]);
 
   useEffect(() => {
     if (runtimeRef.current) runtimeRef.current.modelLayers = layerSettings;

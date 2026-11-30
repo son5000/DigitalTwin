@@ -42001,7 +42001,7 @@
     },
     {
       "file": "src/features/digitalTwin/editor/model/equipmentDetailModel.js",
-      "sha256": "f11277e7bede9e856e95ba5c61befc456bd76d75a74d0cb12a9cd137d56e9904"
+      "sha256": "34ae32239b0fa7945d8860092476df8fdeca625572c5c211d8bc528fb6e0f2a2"
     },
     {
       "file": "src/features/digitalTwin/editor/model/floorSpatialModel.js",
@@ -42033,7 +42033,7 @@
     },
     {
       "file": "src/features/digitalTwin/editor/model/sensorHeatmap.js",
-      "sha256": "4c96ea46338217ed6e55a7e4fb322c2e5928f2b8d9aea749000482ca505f9bbb"
+      "sha256": "c0f11dbc70d844e71c91c734851550d4d5d58d4a5c2203f6fd145b84bba56bc3"
     },
     {
       "file": "src/features/digitalTwin/editor/model/thermalFrame.js",

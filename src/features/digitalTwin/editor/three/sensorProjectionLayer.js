@@ -261,7 +261,8 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
               if (kind === "ACTUAL" && p.meshPath !== null && p.meshPath !== path) continue;
               if (!surfaceMapped && kind === "ACTUAL" && sensor.scanSlotMount) {
                 const slot = scanSlotOf(object, root);
-                if (slot && (slot.side !== sensor.scanSlotMount.side || slot.index !== sensor.scanSlotMount.index)) continue;
+                if (slot && (slot.kind ?? "DOOR") === (sensor.scanSlotMount.kind ?? "DOOR")
+                  && (slot.side !== sensor.scanSlotMount.side || slot.index !== sensor.scanSlotMount.index)) continue;
               }
               if (kind === "PROXY" && p.surfaceId && !(p.surfaceId === panel || (panel && p.surfaceId.startsWith(`${panel}-`)) || isCombinedDoorSurface(p.surfaceId, panel))) continue;
               const sampleSource = !surfaceMapped && kind === "ACTUAL" && object.isMesh ? object.geometry : null;

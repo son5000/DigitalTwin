@@ -257,7 +257,8 @@ test("층 강조는 바닥·외곽선에만 적용하고 설비·내부 구조�
         assert.equal(entry.emissive.getHex(), material.emissive.getHex());
         assert.equal(entry.opacity, 0.65);
         assert.equal(entry.map, texture);
-        assert.equal(entry.depthWrite, material.depthWrite);
+        // Translucent equipment does not write depth while the floor view is active.
+        assert.equal(entry.depthWrite, false);
       }
       assert.equal(wall.material.color.getHex(), wallMaterial.color.getHex());
       assert.equal(wall.material.transparent, false);

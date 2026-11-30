@@ -88,6 +88,7 @@ export default function useMonitoringState({ equipment }) {
         || ![ASSET_TYPES.OBJ, ASSET_TYPES.PLY, ASSET_TYPES.GLTF, ASSET_TYPES.GLB].includes(item.assetType)) return true;
       if (binding.scanSlot) return item.scanSlot
         ? item.scanSlot.side !== binding.scanSlot.side || item.scanSlot.index !== binding.scanSlot.index
+          || (item.scanSlot.kind ?? "DOOR") !== (binding.scanSlot.kind ?? "DOOR")
         : !["CABINET_SCAN_OBJ", "CABINET_SCAN_PLY"].includes(item.assetId);
       return false;
     }), binding]);

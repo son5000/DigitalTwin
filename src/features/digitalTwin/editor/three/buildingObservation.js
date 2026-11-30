@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { copyScanAppearance } from "./scanAppearance.js";
 import { equipmentScanBindings } from "../model/equipmentScanBindings.js";
 import { SCENE_THEMES } from "../constants/sceneThemes";
 import { createFloorDisplayOffsets, resolveFloorOwnerId } from "../model/floorDisplay";
@@ -127,7 +128,7 @@ function bindFloorMaterials(entry) {
   entry.groups.forEach((group, floorId) => group.traverse((mesh) => {
     if (!mesh.material) return;
     const original = mesh.material;
-    const copies = (Array.isArray(original) ? original : [original]).map((material) => material.clone());
+    const copies = (Array.isArray(original) ? original : [original]).map((material) => copyScanAppearance(material, material.clone()));
     mesh.material = Array.isArray(original) ? copies : copies[0];
     entry.materials.push({ floorId, mesh, original, copies, opacity: 1 });
   }));
@@ -302,7 +303,7 @@ export function createBuildingObservation(runtime, { labelRoot, labelClass, onSe
       }
       if (!mesh.material) return;
       const original = mesh.material;
-      const copies = (Array.isArray(original) ? original : [original]).map((material) => material.clone());
+      const copies = (Array.isArray(original) ? original : [original]).map((material) => copyScanAppearance(material, material.clone()));
       mesh.material = Array.isArray(original) ? copies : copies[0];
       shellMaterials.push({ mesh, original, copies });
     });

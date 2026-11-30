@@ -7,6 +7,14 @@ function createStorage() {
   return { entries, getItem: (key) => entries.get(key) ?? null, setItem: (key, value) => entries.set(key, value) };
 }
 
+test("로컬 개발 뷰어는 일반 진입에서도 테스트 도구를 표시하고 명시적으로 끌 수 있다", () => {
+  const options = { development: true, storage: createStorage() };
+  assert.equal(isDeveloperViewer("?project=demo", options), true);
+  assert.equal(isDeveloperViewer("?project=demo&developer=1", options), true);
+  assert.equal(isDeveloperViewer("?project=demo&developer=0", options), false);
+  assert.equal(isDeveloperViewer("?project=demo", { ...options, development: false }), false);
+});
+
 test("production dev login enables the list and developer URL after session restoration without storing password", () => {
   const storage = createStorage();
   const options = { development: false, storage };

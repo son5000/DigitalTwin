@@ -89,7 +89,7 @@ export default function ObservationRoiFields({ equipment, points = [], selectedP
           <p className={styles.help}>화면에는 영역 번호가 표시됩니다. 선택하거나 마우스를 올리면 이름과 상태가 보입니다.</p>
         </details>
       </section>
-      <section className={styles.roiEditor} aria-label="측정·감지 항목">
+      <section className={`${styles.roiEditor} ${styles.judgmentSettings}`} aria-label="측정·감지 항목">
         <div className={styles.sectionHeading}><strong>{virtualCameraOnly ? "경보 기준" : "3. 관측 항목·경보 기준"}</strong><span>{selectedPoint.measurements.length}개 항목</span></div>
         {!virtualCameraOnly && <p className={styles.help}>일반 관측은 이 영역의 소리와 온도를 보여줍니다. 게이지·스위치·LED·밸브는 카메라 사진에서 지정한 부분을 읽습니다.</p>}
         {!selectedPoint.measurements.length && <p className={styles.requirements}>관측 항목을 하나 이상 추가하세요.</p>}

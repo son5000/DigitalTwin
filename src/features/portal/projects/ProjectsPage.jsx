@@ -14,6 +14,7 @@ import ProjectThumbnail from "./ProjectThumbnail";
 import ProjectDeleteDialog from "./ProjectDeleteDialog";
 import ProjectViewerLinksDialog from "./ProjectViewerLinksDialog";
 import { persistImportedProject } from "./projectPersistence.js";
+import { canUseDeveloperViewer } from "../portalSession.js";
 
 const PROJECT_VIEW_STORAGE_KEY = "digital-twin-projects-view-v1";
 
@@ -264,6 +265,7 @@ export default function ProjectsPage() {
                   </div>
                   <div id={toolsId} className={styles.secondaryActions} hidden={!expanded} onKeyDown={(event) => { if (event.key === "Escape") { setExpandedProjectKey(null); event.currentTarget.previousElementSibling?.querySelector('[aria-expanded]')?.focus(); } }}>
                     {canOpenViewer && <button type="button" disabled={Boolean(editingId)} onClick={() => setLinkTarget({ id: viewerProjectId, name: details.name, layout: localOnly ? project.layout : null, localOnly, draft: details.isDraft })}>뷰어 링크</button>}
+                    {canOpenViewer && canUseDeveloperViewer() && <button type="button" disabled={Boolean(editingId)} onClick={() => navigateTo(`/viewer?project=${encodeURIComponent(viewerProjectId)}&developer=1`)}>테스트 뷰어</button>}
                     {isLocal && <button type="button" disabled={bundleState.busy || Boolean(editingId)} onClick={() => exportBundle(project)}>ZIP 내보내기</button>}
                     {isLocal && project.pendingSave && projectApiBase && <button type="button" disabled={bundleState.busy || Boolean(editingId)} onClick={() => saveImportedProject(project.id)}>서버 저장 재시도</button>}
                     {isLocal && project.pendingSave && project.serverProjectId && <button type="button" disabled={bundleState.busy || Boolean(editingId)} onClick={() => enterProject({ projectId: project.serverProjectId })}>서버본 확인</button>}

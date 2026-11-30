@@ -18,6 +18,8 @@ export function canUseDeveloperViewer({ development = import.meta.env?.DEV === t
   } catch { return false; }
 }
 
-export function isDeveloperViewer(search, options) {
-  return new URLSearchParams(search).get("developer") === "1" && canUseDeveloperViewer(options);
+export function isDeveloperViewer(search, { development = import.meta.env?.DEV === true, storage } = {}) {
+  const requested = new URLSearchParams(search).get("developer");
+  if (development) return requested !== "0";
+  return requested === "1" && canUseDeveloperViewer({ development: false, storage });
 }

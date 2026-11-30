@@ -5,6 +5,19 @@ import styles from "./ViewerSimulationPanel.module.css";
 
 const STATUS_LABELS = { NORMAL: "정상", WARNING: "주의", DANGER: "이상", IDLE: "경보 기준 없음", EMPTY: "판정 대기" };
 
+export function ViewerSimulationLauncher({ equipment, onSelect }) {
+  const [expanded, setExpanded] = useState(false);
+  return <aside className={styles.dock} data-camera-safe-ui="left" aria-label="관제 시뮬레이션">
+    {!expanded && <button type="button" className={styles.trigger} aria-expanded="false" onClick={() => setExpanded(true)}>관제 시뮬레이션 <span>설비 선택</span></button>}
+    {expanded && <div className={styles.panel}>
+      <header><div><strong>관제 시뮬레이션</strong><small>테스트할 설비를 선택하세요.</small></div><button type="button" aria-label="관제 시뮬레이션 닫기" onClick={() => setExpanded(false)}>닫기</button></header>
+      {equipment.length ? <label className={styles.target}>테스트 설비<select aria-label="테스트 설비" value="" onChange={(event) => onSelect(event.target.value)}>
+        <option value="" disabled>설비 선택</option>{equipment.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}
+      </select></label> : <p>등록된 설비가 없습니다. 에디터에서 설비를 추가한 뒤 테스트하세요.</p>}
+    </div>}
+  </aside>;
+}
+
 export default function ViewerSimulationPanel({ simulation }) {
   const [expanded, setExpanded] = useState(false);
   const target = simulation.scoped.find((roi) => roi.id === simulation.targetId);

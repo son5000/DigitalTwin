@@ -35,6 +35,38 @@ test("PLY 메시 법선은 Worker에서 생성하고 점군은 Points로 유지�
   assert.equal(points.kind, "Points");
 });
 
+test("면별 텍스처 좌표가 있는 바이너리 PLY는 인덱스가 없어도 삼각형 메시다", () => {
+  const header = new TextEncoder().encode("ply\r\nformat binary_little_endian 1.0\r\ncomment TextureFile ColorMapping.png\r\nelement vertex 3\r\nproperty float x\r\nproperty float y\r\nproperty float z\r\nelement face 1\r\nproperty list uchar int32 vertex_indices\r\nproperty list uint8 float texcoord\r\nend_header\r\n");
+  const bytes = new Uint8Array(header.length + 36 + 13 + 25);
+  bytes.set(header);
+  const view = new DataView(bytes.buffer);
+  let offset = header.length;
+  for (const value of [0, 0, 0, 1000, 0, 0, 0, 1000, 0]) { view.setFloat32(offset, value, true); offset += 4; }
+  view.setUint8(offset++, 3);
+  for (const index of [0, 1, 2]) { view.setInt32(offset, index, true); offset += 4; }
+  view.setUint8(offset++, 6);
+  for (const uv of [0, 0, 1, 0, 0, 1]) { view.setFloat32(offset, uv, true); offset += 4; }
+  const data = parseScan("PLY", bytes.buffer).geometries[0];
+  assert.equal(data.index, undefined, "Three.js expands face UVs into non-indexed triangles");
+  assert.equal(data.kind, "Mesh");
+  assert.deepEqual([...data.attributes.uv.array], [0, 0, 1, 0, 0, 1]);
+  assert.equal(data.attributes.normal.array.length, 9);
+  assert.deepEqual(data.box.max, [1000, 1000, 0]);
+});
+
+test("면별 색상 PLY는 메시를 유지하고 법선·UV만 있는 실제 점군은 Points다", () => {
+  const header = "ply\nformat ascii 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\n";
+  const mesh = parseScan("PLY", buffer(header + "element face 1\nproperty list uchar int vertex_indices\nproperty uchar red\nproperty uchar green\nproperty uchar blue\nend_header\n0 0 0\n1 0 0\n0 1 0\n3 0 1 2 255 0 0\n")).geometries[0];
+  assert.equal(mesh.index, undefined);
+  assert.equal(mesh.kind, "Mesh");
+  assert.equal(mesh.attributes.color.array.length, 9);
+  for (const faces of ["", "element face 0\nproperty list uchar int vertex_indices\n"]) {
+    const points = parseScan("PLY", buffer(header + "property float nx\nproperty float ny\nproperty float nz\nproperty float s\nproperty float t\n" + faces + "end_header\n0 0 0 0 0 1 0 0\n1 0 0 0 0 1 1 0\n0 1 0 0 0 1 0 1\n")).geometries[0];
+    assert.equal(points.kind, "Points");
+    assert.equal(points.attributes.uv.array.length, 6);
+  }
+});
+
 test("빈 OBJ는 기존 형상으로 복구할 수 있는 오류를 반환한다", () => {
   assert.throws(() => parseScan("OBJ", buffer("")), /EMPTY_MODEL/);
 });

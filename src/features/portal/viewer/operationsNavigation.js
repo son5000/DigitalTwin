@@ -7,8 +7,12 @@ export function getOperationsSection(pathname) {
 }
 
 export function getViewerServicePath(section, search = "") {
-  const projectId = new URLSearchParams(search).get("project");
-  const query = projectId ? `?${new URLSearchParams({ project: projectId })}` : "";
+  const current = new URLSearchParams(search);
+  const projectId = current.get("project");
+  const params = new URLSearchParams(projectId ? { project: projectId } : {});
+  const developer = current.get("developer");
+  if (projectId && ["0", "1"].includes(developer)) params.set("developer", developer);
+  const query = params.size ? `?${params}` : "";
   const path = section && Object.hasOwn(SERVICE_TITLES, section)
     ? `/viewer/operations/${section}` : "/viewer";
   return path + query;

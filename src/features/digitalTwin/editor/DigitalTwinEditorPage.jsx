@@ -77,9 +77,8 @@ import {
   OBSERVATION_SCOPE_TYPES,
   resolveObservationEquipmentId,
 } from "@/features/digitalTwin/editor/model/observationWorkflow";
-import { equipmentAssetRepository } from "@/features/digitalTwin/editor/api/equipmentAssetRepository";
 import { createLocalEquipmentAssetRecord } from "@/features/digitalTwin/editor/model/equipmentAssetFiles";
-import { ASSET_SOURCE_TYPES } from "@/features/digitalTwin/editor/model/equipmentDetailModel";
+import { saveEquipmentScanFiles } from "./api/equipmentScanUpload.js";
 import { getEquipmentSetup, getEquipmentSetupSaveSummary, hasEquipmentModelPreview, updateEquipmentSetup } from "@/features/digitalTwin/editor/model/equipmentSetup";
 
 import styles from "./DigitalTwinEditorPage.module.css";
@@ -762,47 +761,44 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
     }
     updateFloorEquipment(equipmentId, { name: "", enclosure: { enabled: false }, metadata: { initialModelPending: true, exteriorSelected: false } });
   }, [editor.allMonitoringEquipment.length, editor.currentFloor?.id, editor.observationWorkflow.scopeType, handleMonitoringEquipmentAdd, updateFloorEquipment]);
-  const handleMonitoringAssetFiles = useCallback(async (equipmentId, files, { preserveExterior = true, scanSlot = null } = {}) => {
-    const prepared = createLocalEquipmentAssetRecord(files);
-    if (!prepared.ok) {
-      setMonitoringEquipmentNotice(prepared.message);
-      return null;
-    }
+  const handleMonitoringAssetFiles = useCallback(async (equipmentId, files, { preserveExterior = true, scanSlot = null, bindingId = null, primaryFilePath = null, relatedOnly = false } = {}) => {
     const equipment = editor.allMonitoringEquipment.find((item) => item.id === equipmentId);
     const composition = equipment?.metadata?.modelComposition;
     const showExterior = composition === "SHAPE" || composition === "BOTH" || !composition && preserveExterior;
     const showScan = composition !== "SHAPE";
     setPendingAssetUploads((count) => count + 1);
     try {
-      await equipmentAssetRepository.put(prepared.record);
-      const bindingId = addAssetBinding(equipmentId, {
-        assetId: prepared.record.id,
+      const existingBinding = editor.equipmentAssetBindings.find((item) => item.id === bindingId);
+      const prepared = await saveEquipmentScanFiles({ equipmentId, files, existingBinding, primaryFilePath, relatedOnly });
+      const id = prepared.append ? existingBinding.id : addAssetBinding(equipmentId, {
+        ...prepared.bindingChanges,
         name: prepared.primary.name,
         fileName: prepared.primary.name,
-        sourceKey: prepared.primary.name,
-        relatedSourceKey: prepared.relatedMaterial?.name ?? null,
-        textureSourceKey: prepared.relatedTexture?.name ?? null,
-        sourceType: ASSET_SOURCE_TYPES.UPLOAD,
-        assetType: prepared.assetType,
-        usageType: prepared.usageType,
-        displayMode: showScan ? showExterior ? "COMPARE" : prepared.displayMode : "PROXY",
+        displayMode: showScan ? showExterior ? "COMPARE" : "ACTUAL" : "PROXY",
         includeProxy: showExterior,
-        status: "READY",
         scanSlot,
       });
-      setMonitoringEquipmentNotice(`${prepared.primary.name} 파일을 이 브라우저에 저장하고 연결했습니다.`);
-      return bindingId;
-    } catch {
-      setMonitoringEquipmentNotice("로컬 설비 파일을 저장하지 못했습니다. 브라우저 저장소 권한을 확인하세요.");
-      return null;
+      if (prepared.append) updateAssetBinding(id, prepared.bindingChanges);
+      const message = `${prepared.append ? "관련 파일을 추가했습니다. 모델의 위치와 크기는 유지됩니다." : "스캔 파일을 연결했습니다."}${prepared.resources.warnings.length ? ` ${prepared.resources.warnings.join(" · ")}` : ""}`;
+      setMonitoringEquipmentNotice(message);
+      return { id, message };
+    } catch (error) {
+      const message = error.message || "파일을 저장하지 못했습니다. 브라우저 저장소 권한을 확인하세요.";
+      setMonitoringEquipmentNotice(message);
+      return { id: null, message };
     } finally {
       setPendingAssetUploads((count) => count - 1);
     }
-  }, [addAssetBinding, editor.allMonitoringEquipment]);
+  }, [addAssetBinding, updateAssetBinding, editor.allMonitoringEquipment, editor.equipmentAssetBindings]);
   const handleMonitoringNewAssetFiles = useCallback(async (files) => {
     const prepared = createLocalEquipmentAssetRecord(files);
     if (!prepared.ok) {
       setMonitoringEquipmentNotice(prepared.message);
+      return;
+    }
+    const models = Array.from(files).filter((file) => /\.(obj|ply)$/i.test(file.name));
+    if (models.length !== 1) {
+      setMonitoringEquipmentNotice("OBJ 또는 PLY 모델 한 개와 관련 MTL·이미지 파일을 선택하세요.");
       return;
     }
     const equipmentId = handleMonitoringEquipmentAdd("CABINET_SINGLE");

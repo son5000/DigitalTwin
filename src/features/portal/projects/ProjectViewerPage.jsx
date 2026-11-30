@@ -1,4 +1,6 @@
 import monitoringStyles from "../../digitalTwin/editor/components/MonitoringRoiWorkspace.module.css";
+import { isDeveloperViewer } from "../portalSession.js";
+import { ViewerSimulationLauncher } from "../../digitalTwin/editor/components/ViewerSimulationPanel.jsx";
 import ModelLayerControls from "../../digitalTwin/editor/components/ModelLayerControls";
 import { ViewerOverlayContext } from "../../digitalTwin/editor/components/viewerOverlayContext";
 import { sensorCapabilityLabel } from "@/features/digitalTwin/editor/model/equipmentDetailModel";
@@ -92,6 +94,7 @@ function SavedWorldViewer({ project, requestedEquipmentId, operationsSection, op
   const { layout } = project;
   const [preferences] = useState(() => readViewerPreferences(project.id));
   const tree = useMemo(() => createWorldTree(layout, getRuntimeCustomAsset), [layout]);
+  const simulationEquipment = useMemo(() => [...tree.nodes.values()].filter((node) => ["EQUIPMENT", "SITE_OBJECT"].includes(node.type) && getViewerEquipmentContext(tree, node)), [tree]);
   const linkedNode = requestedEquipmentId ? [...tree.nodes.values()].find((node) => node.id === requestedEquipmentId && getViewerEquipmentContext(tree, node)) : null;
   const monitoring = useRoiMonitoring(project.id);
   const live = useViewerLiveStatus(project.externalProjectId ?? project.id, project.revision,
@@ -398,6 +401,11 @@ function SavedWorldViewer({ project, requestedEquipmentId, operationsSection, op
               equipmentAssetBindings={layout.equipmentAssetBindings ?? EMPTY_ITEMS} viewerPreset={layout.viewerPreset} modelLayers={worldModelLayers}
               interactionMode={SITE_INTERACTION_MODES.NAVIGATE} allowWorldSelection={false} viewMode={viewMode} theme={theme} transformTools={DISABLED_TRANSFORM_TOOLS} gridSettings={DEFAULT_GRID_SETTINGS}
               onSelectBuilding={selectBuilding} onSelectEquipment={selectEquipment} onSelectFloor={selectFloor} onEnterBuilding={selectBuilding} onEnterFloor={selectFloor} />}
+          {isDeveloperViewer(window.location.search) && (equipmentOverview || !(showEquipment || equipmentDetail) || !detailEquipment.length) && <ViewerSimulationLauncher equipment={simulationEquipment} onSelect={(key) => {
+            const node = tree.nodes.get(key);
+            if (!node || !getViewerEquipmentContext(tree, node)) return;
+            selectTreeNode(node); setEquipmentDetail(true); setSidebarCollapsed(true); setRightPanel(null);
+          }} />}
           {(!equipmentScope || equipmentOverview || ((showEquipment || equipmentDetail) && detailEquipment.length > 0)) && snapshot?.request !== snapshotRequest
             && <ViewerLoadingScreen equipmentId={equipmentId} projectName={details.name} />}
         </div>

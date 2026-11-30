@@ -1,10 +1,9 @@
-import { DeleteIcon } from "@/components/icons";
 import styles from "./ObservationRuleFields.module.css";
 
 const OPERATORS = { gte: "이상", gt: "초과", lte: "이하", lt: "미만" };
 
 export function ObservationRemoveButton({ label, onClick }) {
-  return <button type="button" className={styles.removeButton} aria-label={label} title={label} onClick={onClick}><DeleteIcon size={16} /></button>;
+  return <button type="button" className={styles.removeButton} aria-label={label} title={label} onClick={onClick}>삭제</button>;
 }
 
 export default function ObservationRuleFields({ rule, index, unit, onChange, onRemove, target, children, validationTarget, label = "경보 조건", dangerLabel = "위험" }) {

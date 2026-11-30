@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getEnclosureSurfaces } from "../model/equipmentEnclosure";
 import { normalizeSensorProjection, sensorProjectionFrame } from "../model/sensorProjection";
-import { activeVisionSample, VISION_SAMPLE_URL } from "../model/sensorImageTransform";
+import { activeVisionSample } from "../model/sensorImageTransform";
 import { getSensorCapabilities } from "../model/equipmentDetailModel";
 import { calibrationPayload, imageProcessingPayload, downloadMonitoringJson, mediaUrl } from "../model/monitoringContract";
 import { IMAGE_PLANES, resolveImageSurface } from "../model/textureSurfaceMapping";
@@ -12,6 +12,7 @@ import useThermalImage from "../store/useThermalImage";
 import { activeThermalSample, loadThermalSample, temperatureSummary, THERMAL_SAMPLE_URL, THERMAL_PALETTES } from "../model/thermalFrame";
 import ThermalFramePreview from "./ThermalFramePreview";
 import ThermalCameraPlacement from "./ThermalCameraPlacement";
+import VisionSamplePicker from "./VisionSamplePicker";
 import styles from "./MonitoringSettingsPanel.module.css";
 
 export default function SensorProjectionFields({ sensor, equipment, assets = [], onChange, cameraController, workspaceController }) {
@@ -35,25 +36,13 @@ export default function SensorProjectionFields({ sensor, equipment, assets = [],
   const surfaces = getEnclosureSurfaces(equipment).filter((surface) => !surface.id.endsWith("-doors-outside") || (p.kind === "VISION" && p.target === "PROXY"));
   const imageSurface = resolveImageSurface(equipment, p);
   const update = (changes) => onChange(sensor.id, { textureProjection: normalizeSensorProjection({ ...p, equipmentId: equipment.id, ...changes }) });
-  async function loadSample() {
-    requestRef.current?.abort();
-    const request = new AbortController(); requestRef.current = request;
-    setBusy(true); setMessage("");
-    try {
-      const response = await fetch(VISION_SAMPLE_URL, { signal: request.signal, cache: "no-store" });
-      if (!response.ok) throw new Error(`샘플 요청 실패 (${response.status})`);
-      const bitmap = await createImageBitmap(await response.blob());
-      const width = bitmap.width, height = bitmap.height; bitmap.close();
-      if (request.signal.aborted) return;
-      const current = sensorRef.current;
-      onChange(sensor.id, {
-        projectionSample: { enabled: true, url: VISION_SAMPLE_URL, width, height, loadedAt: new Date().toISOString() },
-        textureProjection: normalizeSensorProjection({ ...current.textureProjection, enabled: true, kind: "VISION", equipmentId: equipment.id,
-          target: current.textureProjection?.target ?? (assets.some((asset) => ["OBJ", "PLY", "GLTF", "GLB"].includes(asset.assetType)) ? "ACTUAL" : "PROXY") }),
-      });
-      setMessage("샘플을 불러왔습니다. 오브젝트의 적용면을 선택하고 이미지를 조절하세요.");
-    } catch (error) { if (!request.signal.aborted) setMessage(error.message || "샘플 이미지를 읽지 못했습니다."); }
-    finally { if (!request.signal.aborted) setBusy(false); }
+  function applyVisionSample(projectionSample) {
+    const current = sensorRef.current;
+    onChange(sensor.id, {
+      projectionSample,
+      textureProjection: normalizeSensorProjection({ ...current.textureProjection, enabled: true, kind: "VISION", equipmentId: equipment.id,
+        target: current.textureProjection?.target ?? (assets.some((asset) => ["OBJ", "PLY", "GLTF", "GLB"].includes(asset.assetType)) ? "ACTUAL" : "PROXY") }),
+    });
   }
   async function loadTemperatureSample() {
     requestRef.current?.abort();
@@ -85,13 +74,7 @@ export default function SensorProjectionFields({ sensor, equipment, assets = [],
     <fieldset className={styles.settingsGroup}><legend>배치 확인용 참고 이미지</legend>
       {p.kind === "VISION" && <label className={styles.field}><span>참고 이미지 URL</span><input type="url" placeholder="https://…/reference.jpg" value={sensor.frameUrl ?? ""} onChange={(event) => onChange(sensor.id, { frameUrl: event.target.value })} /></label>}
       {!sample && !thermalSample && <p className={styles.help}>참고 이미지나 샘플로 배치를 맞추세요. 실제 센서 영상·측정값은 뷰어에서 조회합니다.</p>}
-    {vision && p.kind === "VISION" && <div className={styles.sampleSource}>
-      <div className={styles.actionRow}>
-        <button type="button" disabled={busy} onClick={loadSample}>{busy ? "샘플 불러오는 중…" : sample ? "샘플 다시 불러오기" : "샘플 불러오기"}</button>
-        {sample && <button type="button" onClick={() => { onChange(sensor.id, { projectionSample: null }); setMessage("샘플을 해제했습니다."); }}>샘플 해제</button>}
-      </div>
-      <p className={styles.help}>{sample ? `샘플 테스트 중 · ${sample.width} × ${sample.height}px · 실시간 수신 아님` : "첨부 사진을 서버 영상 대신 불러와 텍스처 맞춤을 시험합니다."}</p>
-    </div>}
+    {vision && p.kind === "VISION" && <VisionSamplePicker key={sensor.id} sample={sample} onApply={applyVisionSample} onClear={() => onChange(sensor.id, { projectionSample: null })} />}
     {(thermal || p.kind === "THERMAL") && <div className={styles.sampleSource}>
       <div className={styles.actionRow}><button type="button" disabled={busy} onClick={loadTemperatureSample}>{busy ? "샘플 불러오는 중…" : thermalSample ? "열화상 CSV 다시 불러오기" : "열화상 CSV 샘플 불러오기"}</button>
         {thermalSample && <button type="button" onClick={() => { onChange(sensor.id, { thermalSample: null }); setMessage("열화상 샘플을 해제했습니다."); }}>샘플 해제</button>}</div>

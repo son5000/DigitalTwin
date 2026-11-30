@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { equipmentAssetRepository } from "../api/equipmentAssetRepository";
 import { fileExtension } from "../model/equipmentAssetFiles";
+import { findScanFile, inspectScanResources, scanFilePath } from "../model/scanAssetResources.js";
+import { saveEquipmentScanFiles } from "../api/equipmentScanUpload.js";
 import styles from "./MonitoringSettingsPanel.module.css";
 
 const pathKey = (path) => String(path ?? "").replace(/\\/g, "/").toLowerCase();
@@ -10,6 +12,7 @@ const isImage = (file) => ["JPG", "JPEG", "PNG", "WEBP"].includes(fileExtension(
 export default function EquipmentAssetFilesPanel({ binding, onUpdateAsset, onUpload, uploading, uploadNotice, showUpload = true }) {
   const [loaded, setLoaded] = useState(null);
   const [references, setReferences] = useState([]);
+  const [resourceWarnings, setResourceWarnings] = useState([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -21,16 +24,13 @@ export default function EquipmentAssetFilesPanel({ binding, onUpdateAsset, onUpl
         const record = await equipmentAssetRepository.get(binding.assetId);
         if (!record) throw new Error("저장된 원본 파일을 찾을 수 없습니다. 파일 묶음을 다시 등록하세요.");
         if (active) setLoaded({ record, id: binding.assetId });
-        const refs = [];
-        const mtl = record.files.find((file) => matches(file, binding.relatedSourceKey));
-        if (binding.assetType === "OBJ" && mtl) {
-          const { MTLLoader } = await import("three/addons/loaders/MTLLoader.js");
-          const creator = new MTLLoader().parse(await mtl.blob.text(), "");
-          for (const info of Object.values(creator.materialsInfo)) for (const [key, value] of Object.entries(info)) {
-            if (key.startsWith("map_") || ["bump", "norm", "disp"].includes(key)) refs.push(creator.getTextureParams(value, {}).url);
-          }
-        } else if (binding.textureSourceKey) refs.push(binding.textureSourceKey);
-        if (active) { setLoaded({ record, id: binding.assetId }); setReferences([...new Set(refs)]); setError(""); }
+        const primary = findScanFile(record.files, record.primaryFilePath ?? record.primaryFileName);
+        const resources = primary && ["OBJ", "PLY"].includes(binding.assetType) ? await inspectScanResources(record.files, primary, { materialReference: binding.relatedSourceKey, textureReference: binding.textureSourceKey }) : null;
+        if (active) {
+          setLoaded({ record, id: binding.assetId });
+          setReferences([...new Set([...(resources?.usedImages ?? []).map(scanFilePath), ...(resources?.texture ? [scanFilePath(resources.texture)] : [])])]);
+          setResourceWarnings(resources?.warnings ?? []); setError("");
+        }
       } catch (issue) { if (active) setError(issue.message); }
     }
     void read();
@@ -40,9 +40,13 @@ export default function EquipmentAssetFilesPanel({ binding, onUpdateAsset, onUpl
   const disabled = busy || uploading;
   async function commit(files, changes = {}, primary = {}) {
     const next = { ...record, ...primary, id: `EQUIPMENT_ASSET_${crypto.randomUUID()}`, files, createdAt: new Date().toISOString() };
+    const model = findScanFile(files, next.primaryFilePath ?? next.primaryFileName);
+    const resources = await inspectScanResources(files, model);
     await equipmentAssetRepository.put(next);
-    onUpdateAsset(binding.id, { ...changes, assetId: next.id, status: "READY", errorMessage: "" });
-    setMessage("파일을 교체했습니다. 프로젝트를 저장하면 변경된 연결이 보관됩니다.");
+    onUpdateAsset(binding.id, { ...changes, assetId: next.id, status: "READY", errorMessage: resources.warnings.join(" · "),
+      relatedSourceKey: resources.materials[0] ? scanFilePath(resources.materials[0].file) : null,
+      textureSourceKey: resources.texture ? scanFilePath(resources.texture) : null });
+    setMessage("파일을 교체했습니다. 모델의 위치와 크기는 유지됩니다.");
   }
   async function replace(event, target) {
     const file = event.target.files?.[0]; event.target.value = "";
@@ -67,15 +71,9 @@ export default function EquipmentAssetFilesPanel({ binding, onUpdateAsset, onUpl
     if (!incoming.length || !record) return;
     setBusy(true); setError(""); setMessage("");
     try {
-      if (incoming.some((file) => !isImage(file) && fileExtension(file.name) !== "MTL")) throw new Error("MTL 또는 JPG·PNG·WebP 파일을 선택하세요.");
-      const files = [...record.files];
-      for (const file of incoming) {
-        const index = files.findIndex((entry) => matches(entry, file.name));
-        const entry = { name: file.name, path: file.name, type: file.type, size: file.size, blob: file };
-        if (index < 0) files.push(entry); else files[index] = entry;
-      }
-      await commit(files, { relatedSourceKey: binding.relatedSourceKey || incoming.find((file) => fileExtension(file.name) === "MTL")?.name || null,
-        textureSourceKey: binding.textureSourceKey || incoming.find(isImage)?.name || null });
+      const prepared = await saveEquipmentScanFiles({ equipmentId: binding.equipmentId, files: incoming, existingBinding: binding, relatedOnly: true });
+      onUpdateAsset(binding.id, prepared.bindingChanges);
+      setMessage("관련 파일을 추가했습니다. 모델의 위치와 크기는 유지됩니다.");
     } catch (issue) { setError(issue.message); }
     finally { setBusy(false); }
   }
@@ -95,13 +93,13 @@ export default function EquipmentAssetFilesPanel({ binding, onUpdateAsset, onUpl
         <label className={styles.uploadButton}>교체<input aria-label={`${file.originalName || file.name} 교체`} type="file" disabled={disabled} accept={model ? ".obj,.ply" : isImage(file) ? ".jpg,.jpeg,.png,.webp" : ".mtl"} onChange={(event) => replace(event, file)} /></label></div>;
     })}
     {record && <>
-      {binding.assetType === "OBJ" && <label className={styles.field}><span>사용할 재질 파일</span><select disabled={disabled} value={binding.relatedSourceKey ?? ""} onChange={(event) => onUpdateAsset(binding.id, { relatedSourceKey: event.target.value || null })}><option value="">재질 미사용</option>{record.files.filter((file) => fileExtension(file.name) === "MTL").map((file) => <option key={file.path || file.name} value={file.path || file.name}>{file.originalName || file.name}</option>)}</select></label>}
-      {binding.assetType === "PLY" && <label className={styles.field}><span>사용할 텍스처 (UV 필요)</span><select disabled={disabled} value={binding.textureSourceKey ?? ""} onChange={(event) => onUpdateAsset(binding.id, { textureSourceKey: event.target.value || null })}><option value="">이미지 미사용</option>{record.files.filter(isImage).map((file) => <option key={file.path || file.name} value={file.path || file.name}>{file.originalName || file.name}</option>)}</select></label>}
-      {references.filter((ref) => !record.files.some((file) => matches(file, ref))).map((ref) => <p className={styles.help} role="alert" key={ref}>참조 이미지 누락: {ref}</p>)}
+      {binding.assetType === "OBJ" && <label className={styles.field}><span>사용할 재질 파일</span><select disabled={disabled} value={binding.relatedSourceKey ?? ""} onChange={(event) => onUpdateAsset(binding.id, { relatedSourceKey: event.target.value || null, errorMessage: "" })}><option value="">재질 미사용</option>{record.files.filter((file) => fileExtension(file.name) === "MTL").map((file) => <option key={file.path || file.name} value={file.path || file.name}>{file.originalName || file.name}</option>)}</select></label>}
+      {["OBJ", "PLY"].includes(binding.assetType) && <label className={styles.field}><span>사용할 색상 이미지 (UV 필요)</span><select disabled={disabled} value={binding.textureSourceKey ?? ""} onChange={(event) => onUpdateAsset(binding.id, { textureSourceKey: event.target.value || null, errorMessage: "" })}><option value="">이미지 미사용</option>{record.files.filter(isImage).map((file) => <option key={file.path || file.name} value={file.path || file.name}>{file.originalName || file.name}</option>)}</select></label>}
+      {(resourceWarnings.length ? resourceWarnings : [binding.errorMessage].filter(Boolean)).map((warning) => <p className={styles.help} role="alert" key={warning}>{warning}</p>)}
       <label className={styles.uploadButton}>재질·텍스처 추가<input type="file" multiple disabled={disabled} accept=".mtl,.jpg,.jpeg,.png,.webp" onChange={append} /></label>
     </>}
     {showUpload && <label className={styles.uploadButton}>모델 파일 묶음 등록·교체<input type="file" multiple disabled={disabled} accept=".obj,.ply,.mtl,.jpg,.jpeg,.png,.webp" onChange={onUpload} /></label>}
-    <p className={styles.help}>모델의 색상과 무늬를 표시하려면 OBJ, MTL, 이미지 파일을 함께 등록하세요.</p>
+    <p className={styles.help}>OBJ·PLY만으로도 등록됩니다. 색상을 표시하려면 참조된 MTL·이미지를 함께 등록하거나 추가하세요. 원본 파일 이름을 유지하면 자동으로 연결됩니다. OBJ에 MTL이 없으면 선택한 색상 이미지를 사용합니다.</p>
     {disabled && <p role="status">파일 저장 중…</p>}
     {(message || uploadNotice) && <p className={styles.help} role="status">{message || uploadNotice}</p>}
     {error && <p role="alert">{error}</p>}

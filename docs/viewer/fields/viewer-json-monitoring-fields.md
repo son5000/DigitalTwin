@@ -29,6 +29,7 @@ JSON 위치: `equipmentAssetBindings[]`, `observationConfig.equipmentAssetBindin
 | `assetType` | string | source.assetType ?? asset.assetType ?? ASSET_TYPES.OBJ |
 | `usageType` | string | source.usageType ?? asset.usageType ?? ASSET_USAGE_TYPES.MODEL |
 | `scanSlot` | object&#124;null | scanSlot |
+| `scanAppearance` | object | normalizeScanAppearance(source.scanAppearance) |
 | `alignmentTransform` | object | createAlignmentTransform(scanSlot ? { fitToProxy: true, ...source.alignmentTransform, autoCentered: false, floorAligned: false, originMode: "DOOR_CORNER", } : source.alignmentTransform) |
 | `displayMode` | string | source.displayMode ?? EQUIPMENT_DISPLAY_MODES.PROXY |
 | `includeProxy` | boolean | source.includeProxy === true |
@@ -68,6 +69,21 @@ JSON 위치: `equipmentAssetBindings[].alignmentTransform`, `observationConfig.e
 | `targetDimensions` | object | Object.fromEntries(Object.entries(source.targetDimensions ?? {}).filter(([key, value]) => ["width", "height", "depth"].includes(key) && Number.isFinite(value) && value > 0)) |
 | `completed` | boolean | source.completed ?? false |
 | `originMode` | string | source.originMode === "DOOR_CORNER" ? "DOOR_CORNER" : "CENTER" |
+
+## ScanAppearance
+
+스캔별 RGB 표시 보정. brightness 0.25..3(기본 1), shadowLift 0..1(기본 0), contrast/saturation 0..2(기본 1). 원본·정합·기하 버전은 바뀌지 않는다.
+
+JSON 위치: `equipmentAssetBindings[].scanAppearance`, `observationConfig.equipmentAssetBindings[].scanAppearance`.
+
+원본 저장: `dt_project_revision.layout_json`. 검색용 복제: `dt_object_visual.binding_json`. 각 경로별 행 키와 컬럼 내부 경로는 [필드 색인](../data/viewer-json-field-index.json)의 `rowKey`, `dbJsonPointerTemplate`을 따른다. 근거: [src/features/digitalTwin/editor/model/scanAppearance.js](../../../src/features/digitalTwin/editor/model/scanAppearance.js).
+
+| 하위 필드 | 자료형 | 생성·정규화·허용값 근거 |
+|---|---|---|
+| `brightness` | number | bounded(source?.brightness, 1, 0.25, 3) |
+| `shadowLift` | number | bounded(source?.shadowLift, 0, 0, 1) |
+| `contrast` | number | bounded(source?.contrast, 1, 0, 2) |
+| `saturation` | number | bounded(source?.saturation, 1, 0, 2) |
 
 ## SensorBinding
 
@@ -495,11 +511,12 @@ JSON 위치: `$calibration`, `sensorBindings[].calibration.payload`, `observatio
 | `pose.rotation` | number[3] | vector(referencePose.rotation) |
 | `surfaceMount` | object | sensor.surfaceMount |
 | `mountingIssue` | string | mountingIssue |
-| `scanSlotMount` | object&#124;null | slot ? { coordinateSpace: "SCAN_SLOT", equipmentId: equipment.id, side: slot.side, index: slot.index, position: vector(sensor.scanSlotMount.position), slotFrame: scanSlotFrame(equipment, slot) } : null |
+| `scanSlotMount` | object&#124;null | slot ? { coordinateSpace: "SCAN_SLOT", equipmentId: equipment.id, side: slot.side, index: slot.index, ...(slot.kind ? { kind: slot.kind } : {}), position: vector(sensor.scanSlotMount.position), slotFrame: scanSlotFrame(equipment, slot) } : null |
 | `scanSlotMount.coordinateSpace` | string | "SCAN_SLOT" |
 | `scanSlotMount.equipmentId` | string | equipment.id |
 | `scanSlotMount.side` | string | slot.side |
 | `scanSlotMount.index` | integer | slot.index |
+| `scanSlotMount.kind` | string | slot.kind |
 | `scanSlotMount.position` | number[3] | vector(sensor.scanSlotMount.position) |
 | `scanSlotMount.slotFrame` | object | scanSlotFrame(equipment, slot) |
 | `textureProjection` | object | normalizeSensorProjection(sensor.textureProjection) |
@@ -563,7 +580,7 @@ JSON 위치: `$calibration.model`, `$imageProcessing.target.model`, `observation
 
 ## ScanSlotFrame
 
-FRONT/REAR, index 0..4; 문 앞에서 +X 오른쪽, +Y 위, -Z 내부.
+FRONT/REAR. kind=INTERIOR는 실제 내부 공간 index 0..24, ID equipmentId:INTERIOR:side:index. kind 누락은 기존 문 index 0..4. +X 오른쪽, +Y 위, -Z 내부.
 
 JSON 위치: `$calibration.scanSlotMount.slotFrame`, `observationPoints[].scanSlotFrame`, `observationConfig.observationPoints[].scanSlotFrame`.
 
@@ -575,6 +592,7 @@ JSON 위치: `$calibration.scanSlotMount.slotFrame`, `observationPoints[].scanSl
 | `equipmentId` | string | equipment.id |
 | `side` | string | slot.side |
 | `index` | integer | slot.index |
+| `kind` | string | slot.kind |
 | `origin` | array | [slot.origin.x, slot.origin.y, slot.origin.z] |
 | `rotationY` | number | slot.rotationY |
 | `dimensions` | object | slot.dimensions |
@@ -714,11 +732,25 @@ JSON 위치: `$calibration.model.scanAssets[]`, `$imageProcessing.target.model.s
 |---|---|---|
 | `assetId` | string | scan.assetId |
 | `scanSlot` | object&#124;null | scan.scanSlot |
-| `slotFrame` | object&#124;null | scan.scanSlot ? scanSlotFrame(equipment, getEnclosureScanSlot(equipment, scan.scanSlot.index, scan.scanSlot.side)) : null |
+| `slotFrame` | object&#124;null | scan.scanSlot ? scanSlotFrame(equipment, getEnclosureScanSlot(equipment, scan.scanSlot.index, scan.scanSlot.side, scan.scanSlot.kind)) : null |
 | `alignment` | object | scan.alignmentTransform |
 | `sourceType` | string | scan.sourceType |
 | `sourceKey` | string | scan.sourceKey |
 | `assetType` | string | scan.assetType |
+
+## ScanSlot
+
+공간별 스캔 식별자. kind를 포함한 키로 저장·교체하고 서버 응답에도 동일하게 전달한다.
+
+JSON 위치: `equipmentAssetBindings[].scanSlot`, `observationConfig.equipmentAssetBindings[].scanSlot`.
+
+원본 저장: `dt_project_revision.layout_json`. 검색용 복제: `dt_object_visual.binding_json`. 각 경로별 행 키와 컬럼 내부 경로는 [필드 색인](../data/viewer-json-field-index.json)의 `rowKey`, `dbJsonPointerTemplate`을 따른다. 근거: [src/features/digitalTwin/editor/model/equipmentDetailModel.js](../../../src/features/digitalTwin/editor/model/equipmentDetailModel.js).
+
+| 하위 필드 | 자료형 | 생성·정규화·허용값 근거 |
+|---|---|---|
+| `kind` | string | INTERIOR: 실제 내부 공간. 누락/DOOR: 기존 문 기준. |
+| `side` | string | FRONT/REAR |
+| `index` | integer | INTERIOR 0..24, 기존 문 0..4. 실제 생성된 공간인지 별도 검증. |
 
 ## ImportedRois
 
@@ -883,7 +915,7 @@ JSON 위치: `sensorBindings[]`, `observationConfig.sensorBindings[]`.
 | `reportedCapabilities[]` | string | 서버 조회 응답 기능 목록 |
 | `calibration` | object&#124;null | SavedCalibration |
 | `projectionSample.enabled` | boolean | 비전 샘플 활성화 |
-| `projectionSample.url` | string | 허용 샘플 VISION_SAMPLE_URL |
+| `projectionSample.url` | string | 선택한 /samples/sample_숫자.JPG·JPEG·PNG·WebP 경로; 기존 cabinet-vision.jpg 호환 |
 | `projectionSample.width` | number | px |
 | `projectionSample.height` | number | px |
 | `projectionSample.loadedAt` | string | ISO 시각 |

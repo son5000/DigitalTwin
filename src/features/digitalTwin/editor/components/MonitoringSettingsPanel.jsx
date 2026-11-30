@@ -171,7 +171,7 @@ export default function MonitoringSettingsPanel({
     if (!files.length) return;
     event.target.value = "";
     setUploading(true);
-    try { await onUploadAssetFiles?.(selectedEquipment.id, files); } finally { setUploading(false); }
+    try { await onUploadAssetFiles?.(selectedEquipment.id, files, { bindingId: modelAsset?.id, scanSlot: modelAsset?.scanSlot }); } finally { setUploading(false); }
   }
 
   return <section ref={panelRef} className={styles.panel} onChangeCapture={() => setStepError(null)}>

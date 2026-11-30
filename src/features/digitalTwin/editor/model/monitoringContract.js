@@ -26,7 +26,7 @@ export function modelReference(equipment, assets = []) {
   const identity = { equipmentId: equipment?.id, templateId: equipment?.shapeTemplateId, customAssetId: equipment?.customAssetId,
     dimensions: equipment?.dimensions, ...(equipment?.enclosure ? { enclosure: equipment.enclosure } : {}), parts: equipment?.parts,
     scans: scans.map((scan) => ({ assetId: scan.assetId, scanSlot: scan.scanSlot,
-      slotFrame: scan.scanSlot ? scanSlotFrame(equipment, getEnclosureScanSlot(equipment, scan.scanSlot.index, scan.scanSlot.side)) : null,
+      slotFrame: scan.scanSlot ? scanSlotFrame(equipment, getEnclosureScanSlot(equipment, scan.scanSlot.index, scan.scanSlot.side, scan.scanSlot.kind)) : null,
       alignment: scan.alignmentTransform,
       sourceType: scan.sourceType, sourceKey: scan.sourceKey, assetType: scan.assetType })), assetId: asset?.assetId ?? null, alignment: asset?.alignmentTransform ?? null,
     ...(asset?.includeProxy ? { includeProxy: true } : {}), sourceType: asset?.sourceType, sourceKey: asset?.sourceKey, assetType: asset?.assetType };
@@ -40,7 +40,7 @@ export function calibrationPayload(projectId, equipment, sensor, assets = []) {
   const mounted = getSensorMountPose(sensor, equipment);
   const coordinateFrame = getEquipmentCoordinateFrame(equipment);
   const referencePose = coordinateFrame ? sensorReferencePose(sensor, equipment, mounted) : { position: mounted?.position ?? sensor.position, rotation: mounted?.rotation ?? sensor.rotation };
-  const slot = sensor.scanSlotMount ? getEnclosureScanSlot(equipment, sensor.scanSlotMount.index, sensor.scanSlotMount.side) : null;
+  const slot = sensor.scanSlotMount ? getEnclosureScanSlot(equipment, sensor.scanSlotMount.index, sensor.scanSlotMount.side, sensor.scanSlotMount.kind) : null;
   const mountingIssue = (sensor.surfaceMount || sensor.scanSlotMount) && (!mounted || mounted.adjusted) ? "부착면·서랍과 센서 위치를 다시 확인하세요." : "";
   const payload = { schemaVersion: slot ? 3 : coordinateFrame ? 2 : 1, projectId, equipmentId: equipment.id, sensorId: sensor.serverSensorId,
     ...(coordinateFrame ? { coordinateFrame } : {}),
@@ -48,7 +48,7 @@ export function calibrationPayload(projectId, equipment, sensor, assets = []) {
     coordinateSystem: { unit: "m", handedness: "RIGHT", up: "+Y", rotationUnit: "rad", rotationOrder: "XYZ", sensorForward: "-Y", sensorUp: "-Z" },
     pose: { space: coordinateFrame || sensor.mountMode === "EQUIPMENT" ? "EQUIPMENT_LOCAL" : "WORLD", position: vector(referencePose.position), rotation: vector(referencePose.rotation) },
     ...(sensor.surfaceMount ? { surfaceMount: sensor.surfaceMount, mountingIssue } : {}),
-    ...(sensor.scanSlotMount ? { scanSlotMount: slot ? { coordinateSpace: "SCAN_SLOT", equipmentId: equipment.id, side: slot.side, index: slot.index,
+    ...(sensor.scanSlotMount ? { scanSlotMount: slot ? { coordinateSpace: "SCAN_SLOT", equipmentId: equipment.id, side: slot.side, index: slot.index, ...(slot.kind ? { kind: slot.kind } : {}),
       position: vector(sensor.scanSlotMount.position), slotFrame: scanSlotFrame(equipment, slot) } : null, mountingIssue } : {}),
     ...(sensor.textureProjection ? { textureProjection: normalizeSensorProjection(sensor.textureProjection), imageTransform: imageAnalysisTransform(sensor),
       ...(normalizeSensorProjection(sensor.textureProjection).kind === "VISION" ? { imageProcessing: imageProcessingPayload(projectId, equipment, sensor, assets) } : {}) } : {}),

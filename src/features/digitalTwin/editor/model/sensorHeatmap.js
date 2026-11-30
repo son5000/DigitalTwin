@@ -22,7 +22,7 @@ export function heatmapPreviewPosition(heatmap, equipment, sensor) {
   if (!heatmap.positionAutoZ) return heatmap.position;
   const mount = sensor?.scanSlotMount;
   const slot = mount && (!mount.equipmentId || mount.equipmentId === equipment?.id)
-    ? getEnclosureScanSlot(equipment, mount.index, mount.side) : null;
+    ? getEnclosureScanSlot(equipment, mount.index, mount.side, mount.kind) : null;
   const originZ = slot?.origin.z ?? equipment?.metadata?.coordinateFrame?.origin?.[2] ?? 0;
   return { ...heatmap.position, z: Number.isFinite(originZ) ? originZ : 0 };
 }

@@ -2,6 +2,22 @@ import { OBJLoader } from "three/addons/loaders/OBJLoader.js";
 import { PLYLoader } from "three/addons/loaders/PLYLoader.js";
 import { parseObjStream } from "./scanObjStream.js";
 
+function plyHasFaces(buffer) {
+  // Read only the ASCII header, never decode the binary body into a second copy.
+  const bytes = new Uint8Array(buffer);
+  const decoder = new TextDecoder();
+  let start = 0, hasFaces = false;
+  for (let end = 0; end < bytes.length; end++) {
+    if (bytes[end] !== 10 && bytes[end] !== 13) continue;
+    const line = decoder.decode(bytes.subarray(start, end)).trim();
+    start = end + 1;
+    if (line === "end_header") return hasFaces;
+    const face = /^element\s+face\s+(\d+)\s*$/.exec(line);
+    if (face) hasFaces = Number(face[1]) > 0;
+  }
+  return false;
+}
+
 // Only typed buffers cross the worker boundary; no large JSON geometry copies.
 export function parseScan(type, buffer, streamed = null) {
   const geometries = [];
@@ -31,7 +47,9 @@ export function parseScan(type, buffer, streamed = null) {
     });
   } else if (type === "PLY") {
     const geometry = new PLYLoader().parse(buffer);
-    pack(geometry, geometry.index?.count ? "Mesh" : "Points");
+    // Face UVs/colors make PLYLoader expand triangles and remove the index.
+    // An absent index therefore does not mean that a PLY is a point cloud.
+    pack(geometry, geometry.index?.count || plyHasFaces(buffer) ? "Mesh" : "Points");
   } else throw new Error("UNSUPPORTED");
   if (!geometries.some((g) => g.attributes.position?.array.length)) throw new Error("EMPTY_MODEL");
   return { geometries, transfers: [...transfers] };

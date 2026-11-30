@@ -43,11 +43,13 @@ function harness({ failAt, pauseAt } = {}) {
     setIsSaving: () => {}, setHasUnsavedChanges: () => calls.push("clean"),
     navigateToAppRoute: (route) => calls.push(route), projectApiBase: "/api",
     readProjects: () => ({ activeId: "local-id", projects: [] }),
-    uploadProjectAssets: (id, layout, signal) => remote("upload", signal, []),
-    createBackendProject: (id, layout, signal) => remote("create", signal, { id: "server-id" }),
-    linkProjectServerId: () => calls.push("link"),
-    saveProjectConfiguration: (id, layout, signal) => remote("save", signal, { revision: 1 }),
-    markProjectSavedRevision: () => calls.push("revision"),
+    persistImportedProject: async (id, dependencies, { signal, layout }) => {
+      assert.equal(id, "local-id");
+      assert.equal(layout, savedLayout);
+      await remote("persist", signal);
+      signal.throwIfAborted();
+      return { projectId: "server-id", revision: 1 };
+    },
     publishProjectConfiguration: (id, revision, signal) => remote("publish", signal),
     markProjectPublishedRevision: () => calls.push("published"), window: { localStorage: {} },
   };
@@ -56,7 +58,7 @@ function harness({ failAt, pauseAt } = {}) {
     resume: () => resume(), layout: () => savedLayout };
 }
 
-for (const failAt of [undefined, "upload", "create", "save"]) {
+for (const failAt of [undefined, "persist"]) {
   test(`unfinished setup saves a local draft and exits: ${failAt ?? "server success"}`, async () => {
     const h = harness({ failAt });
     await h.save();
@@ -73,12 +75,15 @@ test("local storage failure keeps the editor and does not offer an unsaved exit"
   assert.deepEqual(h.calls, ["local", "prompt"]);
 });
 
-for (const pauseAt of ["upload", "create", "save", "publish"]) {
+for (const pauseAt of ["persist", "publish"]) {
   test(`exit with local save immediately while ${pauseAt} is pending; ignore late completion`, async () => {
     const h = harness({ pauseAt });
     h.context.getCurrentSetupSummary = () => ({ equipmentCount: 0 });
     const pending = h.save("READY");
-    while (!h.calls.includes(pauseAt)) await new Promise((resolve) => setImmediate(resolve));
+    let finished = false;
+    void pending.finally(() => { finished = true; });
+    while (!h.calls.includes(pauseAt) && !finished) await new Promise((resolve) => setImmediate(resolve));
+    assert.ok(h.calls.includes(pauseAt), `Save completed without reaching ${pauseAt}`);
     await h.save();
     assert.equal(h.calls.filter((call) => call === "local").length, 1, "Repeated clicks must not start another save");
     const signal = h.context.projectSaveControllerRef.current.signal;

@@ -1,6 +1,6 @@
 import { getEquipmentCoordinateFrame } from "./equipmentCoordinateFrame.js";
-import { getEnclosure, getEnclosureDoorEntries, getEnclosureScanSlot, getSensorMountPose } from "./equipmentEnclosure.js";
-import { equipmentScanBindings, scanBindingForDoor } from "./equipmentScanBindings.js";
+import { getEnclosure, getEnclosureDoorEntries, getEnclosureInteriorScanEntries, getEnclosureScanSlot, getSensorMountPose } from "./equipmentEnclosure.js";
+import { equipmentScanBindings, scanBindingForSlot, scanSlotKey } from "./equipmentScanBindings.js";
 import { sensorHasImaging } from "./equipmentDetailModel.js";
 import { calibrationPayload } from "./monitoringContract.js";
 import { referenceFrameKey } from "./equipmentCoordinateFrame.js";
@@ -153,18 +153,20 @@ export function getSetupStepValidation(step, context) {
   if ((step === "ASSET" && modelMode !== "BOTH") || step === "SCAN") {
     const scans = assets.filter((asset) => asset.equipmentId === equipment?.id && ["OBJ", "PLY", "GLTF", "GLB"].includes(asset.assetType));
     const assigned = scans.filter((asset) => asset.scanSlot);
+    const interiorScans = assigned.filter((asset) => asset.scanSlot.kind === "INTERIOR");
     const wholeScan = scans.some((asset) => !asset.scanSlot);
-    const doors = modelMode === "BOTH" && getEnclosure(equipment).enabled ? getEnclosureDoorEntries(equipment) : [];
-    if (modelMode === "BOTH" && doors.length && !assigned.length && !wholeScan)
-      return issue("model-files", "각 문의 내부 스캔을 등록하세요.");
+    const spaces = getEnclosure(equipment).enabled ? getEnclosureInteriorScanEntries(equipment) : [];
+    if (modelMode === "BOTH" && spaces.length && !assigned.length && !wholeScan)
+      return issue("model-files", "내부 공간별 스캔을 등록하세요.");
     if (modelMode !== "SHAPE" && assigned.length) {
-      if (getEnclosure(equipment).bodyLayout !== "BACK_TO_BACK" && assigned.some((asset) => asset.scanSlot.side === "FRONT")
+      if (!interiorScans.length && getEnclosure(equipment).bodyLayout !== "BACK_TO_BACK" && assigned.some((asset) => asset.scanSlot.side === "FRONT")
         && assigned.some((asset) => asset.scanSlot.side === "REAR")) return issue("model-files", "앞뒤 문에 각각 스캔을 연결했다면 캐비넷 구조를 ‘앞뒤 두 공간’으로 설정하세요.");
-      for (const asset of assigned) {
-        if (!getEnclosureScanSlot(equipment, asset.scanSlot.index, asset.scanSlot.side)) return issue("model-files", `${asset.name}: 연결된 문이 없어 스캔 위치를 확인하세요.`);
+      for (const asset of interiorScans.length ? interiorScans : assigned) {
+        if (!getEnclosureScanSlot(equipment, asset.scanSlot.index, asset.scanSlot.side, asset.scanSlot.kind)) return issue("model-files", `${asset.name}: 연결된 공간이 없어 스캔 위치를 확인하세요.`);
       }
-      for (const door of doors) {
-        if (!scanBindingForDoor(scans, equipment.id, door.side, door.index)) return issue(`scan-slot-${door.side}:${door.index}`, `${door.label} 내부 스캔을 등록하세요.`);
+      const required = interiorScans.length ? spaces : modelMode === "BOTH" ? getEnclosureDoorEntries(equipment) : [];
+      for (const space of required) {
+        if (!scanBindingForSlot(scans, equipment.id, space)) return issue(`scan-slot-${scanSlotKey(space)}`, `${space.label} 스캔을 등록하세요.`);
       }
     }
     const models = modelMode === "SHAPE" ? [] : equipmentScanBindings(equipment, assets);

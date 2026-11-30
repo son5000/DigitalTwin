@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { equipmentBounds, frontLowerLeft, getEquipmentCoordinateFrame } from "../model/equipmentCoordinateFrame.js";
-import { getEnclosure, getEnclosureDoorEntries, getEnclosureScanSlot } from "../model/equipmentEnclosure.js";
+import { getEnclosureInteriorScanEntries, getEnclosureScanSlot } from "../model/equipmentEnclosure.js";
 import { disposeObject3D } from "./disposeObject3D.js";
 
 export function bindEquipmentCoordinateFrame({ renderer, camera, controls, renderedEquipment, getEquipment, getStage, getBinding, theme = "dark" }) {
@@ -149,9 +149,9 @@ export function bindEquipmentCoordinateFrame({ renderer, camera, controls, rende
         entry.object.add(helper);
       }
       helper.visible = true;
-      const slots = getEnclosure(equipment).enabled ? getEnclosureDoorEntries(equipment).map((door) => ({
-        door, slot: getEnclosureScanSlot(equipment, door.index, door.side),
-      })).filter(({ slot }) => slot) : [];
+      const slots = getEnclosureInteriorScanEntries(equipment).map((space) => ({
+        door: space, slot: getEnclosureScanSlot(equipment, space.index, space.side, space.kind),
+      })).filter(({ slot }) => slot);
       const slotKey = JSON.stringify([equipment.id, slots.map(({ door, slot }) => [door.label, slot.origin, slot.rotationY, slot.dimensions])]);
       if (slotKey !== previousSlotKey) {
         previousSlotKey = slotKey; clearSlots();

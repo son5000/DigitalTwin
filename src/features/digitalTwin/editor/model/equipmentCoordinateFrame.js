@@ -54,7 +54,7 @@ export function scanSlotForModelPosition(equipment, position) {
 }
 
 export function scanSlotFrame(equipment, slot) {
-  return { id: `${equipment.id}:${slot.id}`, equipmentId: equipment.id, side: slot.side, index: slot.index,
+  return { id: `${equipment.id}:${slot.id}`, equipmentId: equipment.id, side: slot.side, index: slot.index, ...(slot.kind ? { kind: slot.kind } : {}),
     origin: [slot.origin.x, slot.origin.y, slot.origin.z], rotationY: slot.rotationY,
     dimensions: slot.dimensions, unit: "m", axes: { right: "+X", up: "+Y", inward: "-Z" } };
 }
@@ -108,7 +108,7 @@ export function mapSurfaceCoordinates(surface, frame, toReference = true) {
 export function resultPositionToModel(record, equipment) {
   if (record.coordinateSpace === "SCAN_SLOT") {
     if (record.equipmentId !== equipment.id) throw new Error("다른 설비의 서랍 좌표입니다.");
-    const slot = getEnclosureScanSlot(equipment, record.scanSlot?.index, record.scanSlot?.side);
+    const slot = getEnclosureScanSlot(equipment, record.scanSlot?.index, record.scanSlot?.side, record.scanSlot?.kind);
     if (!slot || !Array.isArray(record.position) || record.position.length !== 3 || !record.position.every(Number.isFinite)) throw new Error("수신한 서랍 기준좌표를 확인하세요.");
     return Object.values(scanSlotToModel(record.position, slot));
   }

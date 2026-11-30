@@ -7,16 +7,29 @@ import styles from "./MonitoringSettingsPanel.module.css";
 function DoorSetFields({ equipment, side, onChange, onSizeChange }) {
   const enclosure = getEnclosure(equipment), c = side === "REAR" ? enclosure.rear : enclosure;
   const stacked = c.doorLayout === "STACKED";
-  function doorChange(index, changes) { onChange({ doors: c.doors.map((door, i) => i === index ? { ...door, ...changes } : door) }); }
+  function doorChange(index, changes) {
+    const source = side === "REAR" ? equipment.enclosure?.rear : equipment.enclosure;
+    // Save only chosen settings so automatic hinges still follow the door layout.
+    onChange({ doors: c.doors.map((_, i) => ({ ...source?.doors?.[i], ...(i === index ? changes : {}) })) });
+  }
   return <fieldset className={styles.settingsGroup}><legend>{side === "REAR" ? "뒷면 문" : "앞면 문"}</legend>
     <label className={styles.field}><span>문 수</span><select value={c.doorCount} onChange={(event) => { const doorCount = Number(event.target.value); onChange({ doorCount, doorRatios: null, ...(doorCount > 1 && c.doorCount <= 1 ? { doorLayout: "STACKED", stackOrder: "BOTTOM_UP" } : {}) }); }}>{Array.from({ length: 6 }, (_, count) => <option value={count} key={count}>{count === 0 ? "문 없음" : `${count}개`}</option>)}</select></label>
     {c.doorCount > 1 && <><label className={styles.field}><span>문 배치</span><select value={c.doorLayout} onChange={(event) => onChange({ doorLayout: event.target.value, doorRatios: null, stackOrder: event.target.value === "STACKED" ? "BOTTOM_UP" : c.stackOrder })}><option value="SIDE_BY_SIDE">좌우로 배치</option><option value="STACKED">아래에서 위로 배치</option></select></label><p className={styles.help}>{stacked ? "층별 높이를 바꾸면 다른 층 높이는 유지되고 외관 전체 높이가 맞춰집니다." : "문 가로폭을 바꾸면 이웃한 문의 폭이 맞춰집니다."}</p></>}
-    {!stacked && c.doorCount > 1 && <>
-      <label className={styles.field}><span>내부 공간</span><select value={c.interiorLayout} onChange={(event) => onChange({ interiorLayout: event.target.value })}><option value="SHARED">한 공간 · 칸막이 없음</option><option value="PARTITIONED">문별 공간 · 칸막이 있음</option></select></label>
-      <p className={styles.help}>한 공간을 선택하면 문만 좌우로 나뉘고, 스캔은 전체 내부 폭에 맞춰집니다.</p>
+    {c.doorCount > 1 && <>
+      <label className={styles.field}><span>뷰어 문 제어</span><select value={c.doorControlMode} onChange={(event) => onChange({ doorControlMode: event.target.value })}><option value="INDIVIDUAL">개별 제어 · 기본</option><option value="GROUPED">면별 일괄 제어</option></select></label>
+      <p className={styles.help}>{c.doorControlMode === "GROUPED" ? `뷰어의 ‘${side === "REAR" ? "뒷문" : "앞문"} 열기·닫기’ 버튼 하나로 이 면의 문을 모두 제어합니다.` : "뷰어에 문마다 열기·닫기 버튼을 표시합니다."}</p>
+    </>}
+    {c.doorCount > 0 && <>
+      <label className={styles.field}><span>내부 공간</span><select value={c.interiorPartition?.layout ?? c.interiorLayout} onChange={(event) => {
+        const layout = event.target.value;
+        onChange(layout === "PARTITIONED" ? { interiorLayout: "PARTITIONED", interiorPartition: null }
+          : { interiorPartition: { layout, count: layout === "SHARED" ? 1 : Math.max(2, c.interiorPartition?.count ?? c.doorCount) } });
+      }}><option value="PARTITIONED">문 배치에 맞춤 · 기본</option><option value="SIDE_BY_SIDE">좌우 분할</option><option value="STACKED">상하 분할</option><option value="SHARED">한 공간 · 칸막이 없음</option></select></label>
+      {c.interiorPartition && c.interiorPartition.layout !== "SHARED" && <label className={styles.field}><span>내부 칸 수</span><select value={c.interiorPartition.count} onChange={(event) => onChange({ interiorPartition: { ...c.interiorPartition, count: Number(event.target.value) } })}>{[2, 3, 4, 5].map((count) => <option key={count} value={count}>{count}칸</option>)}</select></label>}
+      <p className={styles.help}>{c.interiorPartition ? `${c.interiorPartition.layout === "SHARED" ? "내부 칸막이를 없앱니다." : "문 배치와 별개로 내부를 같은 크기로 나눕니다."} 스캔은 각 내부 공간에 등록합니다.` : c.interiorLayout === "SHARED" ? "문만 좌우로 나뉘고, 스캔은 하나의 내부 공간에 등록합니다." : "문 배치와 크기에 맞춰 내부 칸막이를 구성하고, 각 공간에 스캔을 등록합니다."}</p>
     </>}
     {stacked && c.doorCount > 1 && <div className={styles.drawerHeightGrid} role="group" aria-label={`${side === "REAR" ? "뒷면" : "앞면"} 층별 높이`}>
-      {c.doors.slice(0, c.doorCount).map((_, index) => <NumericField key={index} displayPrecision={1} label={`${getEnclosureDoorLabel(c, index)} 내부 높이`} unit="cm" value={(getEnclosureScanSlot(equipment, index, side)?.dimensions.height ?? 0) * 100} min={1} step={.1} onChange={(value) => onSizeChange(side, index, value / 100)} />)}
+      {c.doors.slice(0, c.doorCount).map((_, index) => <NumericField key={index} displayPrecision={1} label={`${getEnclosureDoorLabel(c, index)} ${c.interiorPartition ? "높이" : "내부 높이"}`} unit="cm" value={(c.interiorPartition ? getEnclosureDoor(equipment, index, side).height : getEnclosureScanSlot(equipment, index, side)?.dimensions.height ?? 0) * 100} min={1} step={.1} onChange={(value) => onSizeChange(side, index, value / 100)} />)}
     </div>}
     {c.doors.slice(0, c.doorCount).map((door, index) => <details className={styles.settingsGroup} key={index}><summary>{getEnclosureDoorLabel(c, index)} · {door.open ? "열림" : "닫힘"}</summary>
       {c.doorCount > 1 && !stacked && <NumericField displayPrecision={1} label="가로" unit="cm" value={getEnclosureDoor(equipment, index, side).width * 100} min={1} step={.1} onChange={(value) => onSizeChange(side, index, value / 100)} />}
@@ -54,7 +67,7 @@ export default function EquipmentEnclosureFields({ equipment, bindings = [], onU
     {!initialModelPending && ["BOTH", "SHAPE"].includes(mode) && c.enabled && <>
         <h4 className={styles.subsectionTitle}>캐비닛 구조와 크기</h4>
         <label className={styles.field}><span>캐비닛 구조</span><select value={c.bodyLayout} onChange={(event) => update({ bodyLayout: event.target.value,
-          ...(event.target.value === "BACK_TO_BACK" && !c.rear.doorCount ? { rear: { ...c.rear, doorCount: 1 } } : {}) })}><option value="SINGLE">한 공간 · 앞뒤 연결</option><option value="BACK_TO_BACK">앞뒤 두 공간 · 가운데 칸막이</option></select></label>
+          ...(event.target.value === "BACK_TO_BACK" && !c.rear.doorCount ? { rear: { ...equipment.enclosure?.rear, doorCount: 1 } } : {}) })}><option value="SINGLE">한 공간 · 앞뒤 연결</option><option value="BACK_TO_BACK">앞뒤 두 공간 · 가운데 칸막이</option></select></label>
         {c.bodyLayout === "BACK_TO_BACK" && <label className={styles.field}><span>앞쪽 공간 깊이 · {Math.round(c.frontDepthRatio * 100)}%</span><input type="range" min=".05" max=".95" step=".05" value={c.frontDepthRatio} onChange={(event) => update({ frontDepthRatio: Number(event.target.value) })} /></label>}
         <h4 className={styles.subsectionTitle}>외관 크기</h4>
         <div className={styles.axisGrid}>{[["width", "가로 X"], ["height", "높이 Y"], ["depth", "깊이 Z"]].map(([key, label]) => <NumericField displayPrecision={1} key={key} label={label} unit="cm" value={c[key] * 100} min={5} step={.1} onChange={(value) => update({ [key]: Math.max(.05, value / 100) })} />)}</div>
@@ -62,7 +75,7 @@ export default function EquipmentEnclosureFields({ equipment, bindings = [], onU
         <div className={styles.checkGrid}>{Object.entries(ENCLOSURE_WALLS).filter(([id]) => !(id === "front" && c.doorCount) && !(id === "back" && c.rear.doorCount)).map(([id, label]) => <label className={styles.check} key={id}><input type="checkbox" checked={c.walls[id]} onChange={(event) => update({ walls: { ...c.walls, [id]: event.target.checked } })} />{label}</label>)}</div>
         <h4 className={styles.subsectionTitle}>문 구성</h4>
         <DoorSetFields equipment={equipment} side="FRONT" onChange={update} onSizeChange={resizeDoor} />
-        <DoorSetFields equipment={equipment} side="REAR" onChange={(changes) => update({ rear: { ...c.rear, ...changes } })} onSizeChange={resizeDoor} />
+        <DoorSetFields equipment={equipment} side="REAR" onChange={(changes) => update({ rear: { ...equipment.enclosure?.rear, ...changes } })} onSizeChange={resizeDoor} />
         <h4 className={styles.subsectionTitle}>외관 표시</h4>
         <label className={styles.field}><span>외관 색상</span><input type="color" value={c.color} onChange={(event) => update({ color: event.target.value })} /></label>
         <label className={styles.field}><span>불투명도 · {Math.round(c.opacity * 100)}%</span><input type="range" min=".05" max="1" step=".05" value={c.opacity} onChange={(event) => update({ opacity: Number(event.target.value) })} /></label>
