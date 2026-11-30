@@ -4,6 +4,8 @@
 
 2026-11-19 보완: 프로젝트 DELETE 프론트 요청·화면 연결을 구현했다. 서버 지원은 미확인이며 [저장·게시·삭제 통합 계약](project-save-publish-delete-handoff.md)에 신규 서버 구현 요구사항을 정의했다.
 
+2026-11-30 검토: 최근 변경은 기존 저장 경로에서 내부 공간 `scanSlot.kind=INTERIOR`, `interiorPartition`, `doorControlMode`, `scanAppearance`, 카메라별 `projectionSample` 및 모델·재질·텍스처 전체 묶음을 보존하는 작업이다. 별도 밝기·문 제어 API는 필요 없다. [최신 변경 및 인수 조건](editor-scan-viewer-update-2026-11-25.md)을 함께 전달한다. native API의 BE 반영 보고와 실제 FE 왕복 검증을 아래에서 구분한다.
+
 ## 공통 규칙
 
 2026-11-20: BE v1.0 전달서에서 native 자산 API 운영 반영을 보고했다. FE ZIP 자동 초안 저장·재시도·미지 키와 ROI 원문 보존 및 실제 GET/OPTIONS 결과는 [ZIP 적용 결과](zip-import-persistence-integration.md)를 따른다. 아래 신규 제안 표기는 당시 요청 이력이며 운영 ZIP 왕복 완료를 뜻하지 않는다.
@@ -22,7 +24,7 @@
 | 계약 | 프론트 진입·함수 | 상태·한계 |
 | --- | --- | --- |
 | `POST /api/v1/projects` | 에디터 저장 → `createBackendProject` | 연결. 서버 UUID를 로컬 ID와 분리해 보관. |
-| `PUT /api/v1/projects/{id}/draft` | 에디터 저장 → `saveProjectConfiguration` | 연결. 업로드 결과의 manifest 전달 구현. NATIVE_BUNDLE은 백엔드 확장 필요. |
+| `PUT /api/v1/projects/{id}/draft` | 에디터 저장 → `saveProjectConfiguration` | 연결. 업로드 manifest와 전체 layout 전달. NATIVE_BUNDLE 지원은 BE v1.0 반영 보고가 있으며 새 필드·파일의 실제 왕복 보존은 공동 검증 대상. |
 | `POST /api/v1/projects/{id}/validate`, `POST .../publish` | READY 저장 → `publishProjectConfiguration` | 연결. 고정 표시 검증/게시이며 운영 분석 활성화가 아니다. |
 | `GET /api/v1/projects` | 프로젝트 목록 → `listProjectConfigurations` | 연결. `nextCursor`로 추가 조회. |
 | `GET /api/v1/projects/{id}?mode=editor` | 이어서 편집 → `loadEditableProject` | 연결. 최신 초안과 자산 복원. 축약 목업은 전체 layout 재게시 필요. |
@@ -40,7 +42,7 @@
 | 프론트 경로·기능 | 현재 처리 | 맞추기 위해 필요한 작업 |
 | --- | --- | --- |
 | 기존 `VITE_MONITORING_API_BASE`의 `PUT /projects/{id}/bundle` · `digital-twin-project` ZIP | 새 백엔드 설정 시 버튼을 숨기고 호출을 차단. 로컬 ZIP 내보내기는 유지 | 백엔드의 표시 자산 업로드와 프로젝트 초안 저장 절차로 변환. 기존 단일 ZIP PUT은 문서에 없음. |
-| `POST /api/v1/project-assets`, `GET /api/v1/project-assets/{id}/file` (신규 제안) | 원본 ZIP 업로드·해시 검증·복원 구현 | 백엔드 신규 구현 및 프로젝트 NATIVE_BUNDLE 참조 지원 필요. 이전 `/projects/{id}/assets`, `assetUploadId`는 사용하지 않음. |
+| `POST /api/v1/project-assets`, `GET /api/v1/project-assets/{id}/file` | 원본 ZIP 업로드·해시 검증·복원 구현 | BE v1.0에서 경로·NATIVE_BUNDLE 반영 보고. 배포 Origin CORS와 타 브라우저 왕복 확인 필요. 이전 `/projects/{id}/assets`, `assetUploadId`는 사용하지 않음. |
 | `DELETE /projects/{id}` (신규 서버 구현 요구) | 프론트 요청·확인창·서버 성공 후 로컬 정리 구현 | 통합 계약의 204/200 응답, 논리 삭제·동시성·게시본 접근 차단 정책 구현 필요. 실서버 미확인. |
 | 기존 `VITE_MONITORING_API_BASE`의 `/projects/{id}/rois` 목록·저장·삭제·`/readings`·`/preview`·기준 사진 업로드 | 새 백엔드 프로젝트에서는 호출하지 않음. 로컬 ROI는 브라우저에만 남음 | 백엔드의 `slots/{slot}/rois`, `rois/{id}`, `baseline`, W02/W11 관찰을 프론트 ROI·설비 ID와 연결. 서버 ROI 삭제/미리보기/이미지 업로드는 문서상 동일 경로 없음. |
 | 기존 `VITE_MONITORING_API_BASE`의 `/projects/{id}/equipment/{equipmentId}/monitoring` 및 `/events` SSE | 새 백엔드 프로젝트에서 호출 중단 | W02/W11/W12와 WSS로 설비·ROI별 데이터 모델 변환. WSS는 완전한 SSE 스냅샷이 아님. |
@@ -65,7 +67,7 @@
 
 ## 우선 결정할 계약
 
-1. **자산**: [원본 ZIP 계약](backend-viewer-asset-handoff.md)의 신규 API와 프로젝트 manifest 지원을 백엔드에서 구현한다. 프론트 업로드·복원은 구현했지만, 실서버의 타 브라우저 저장·조회는 공동 검증이 필요하다.
+1. **자산·구성 보존**: [원본 ZIP 계약](backend-viewer-asset-handoff.md) 및 [최근 필드 변경](editor-scan-viewer-update-2026-11-25.md)의 전체 파일·상대경로·새 구성 필드를 저장한다. native API의 BE 반영 보고는 있으나 실서버의 타 브라우저 저장·조회는 공동 검증이 필요하다.
 2. **ROI/실측**: 프론트 설비·센서·ROI ID와 백엔드 enclosure/slot/ROI ID의 매핑, 측정값의 시각·품질·구성 버전을 합의한다. 연결 전에는 KPI 숫자를 실제 측정값처럼 만들지 않는다.
 3. **삭제·보정·프리뷰**: 백엔드 문서에 없는 동일 기능은 새 경로를 만들지, 프론트의 기능을 로컬 전용으로 유지할지 결정한다.
 4. **운영 환경**: 브라우저에서 `/api/v1/events` WSS handshake/Origin, `/api/v1/media` CORS, 프로젝트 저장→게시→조회, FE01/FE02를 실제 서버로 확인한다. 코드 검사·빌드는 이 검증을 대신하지 않는다.

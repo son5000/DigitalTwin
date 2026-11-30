@@ -2,6 +2,8 @@
 
 작성일: 2026-11-17 · 대상: DigitalTwin 프론트 / `https://checklab.co.kr/api/v1`
 
+2026-11-30 적용 기준: 아래 실서버 상태와 신규 요청 표현은 11월 17일 조사 기록이다. 이후 BE v1.0에서 native 경로 운영 반영을 보고했다. 최신 자동 저장·재시도는 [ZIP 적용 결과](zip-import-persistence-integration.md), 전체 연동 및 새 필드 보존은 [통합 전달서 15절](project-save-publish-delete-handoff.md)을 우선한다. 내부 공간 INTERIOR·scanAppearance·문 제어·모델/텍스처 묶음의 실제 서버 왕복은 별도 인수 대상이다.
+
 **설정 JSON 전체 항목과 각 값의 DB 저장 위치는 [에디터·뷰어 전체 JSON 저장 계약과 DB 설계](../viewer/viewer-json-database-contract.md)에 정리했다.** 해당 문서에서 공간·설비·센서·영상·ROI·카메라·사용자 자산의 필드 사전, 템플릿별 기본값, SQL, 실제 직렬화 예제를 확인할 수 있다. 2026-11-18 검토·보완.
 
 일반 저장 시 사용자가 ZIP을 직접 만들어 업로드하는 절차는 없다. 에디터 설정은 JSON으로 저장하며, 이 문서의 ZIP은 프론트가 원본 모델·텍스처 파일을 서버로 전달할 때 사용하는 내부 전송 방식이다.

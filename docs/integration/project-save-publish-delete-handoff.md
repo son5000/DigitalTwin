@@ -2,6 +2,8 @@
 
 작성일: **2026-11-19** · 대상: DigitalTwin 프론트와 `/api/v1` 백엔드 개발자
 
+최근 보완: **2026-11-30**. 15절에 내부 공간·문 제어·스캔 보정·텍스처 묶음·비전 샘플의 필수 보존 규칙을 추가했다. 기존 API 경로와 layout.version=18은 유지한다.
+
 이 문서는 **백엔드 전달용 단일 문서**다. 아래 주소, 요청·응답, 저장 규칙, 파일 계약, 삭제 정책, 오류 처리와 인수 조건을 함께 구현하면 현재 프론트의 프로젝트 생명주기와 연결된다. 다른 문서의 링크는 참고 자료이며, 연결에 필요한 핵심 계약은 이 문서 안에 포함했다.
 
 ## 1. 현재 구현 상태와 작업 범위
@@ -14,7 +16,7 @@
 | 편집 내용 저장 | 구현됨: `PUT /projects/{id}/draft` | 전체 layout을 불변 revision으로 영속 저장 |
 | 뷰어 반영 | 구현됨: `POST /validate` → `POST /publish` | 검증한 revision의 게시 포인터를 원자적으로 변경 |
 | 편집/뷰어 조회 | 구현됨: `GET /projects/{id}?mode=editor|viewer` | 각각 최신 초안/게시본을 반환 |
-| 원본 자산 파일 | 프론트 ZIP 업로드·복원 구현됨 | `/project-assets` 및 `NATIVE_BUNDLE` 지원 필요. 서버 지원은 미확인 |
+| 원본 자산 파일 | 프론트 ZIP 업로드·복원 구현됨 | BE v1.0에서 `/project-assets`·`NATIVE_BUNDLE` 반영 보고. 실제 FE 저장·타 브라우저 복원은 공동 인수 대상 |
 | 프로젝트 삭제 | 이번 변경에서 DELETE 요청·확인창·서버 성공 후 로컬 정리 구현 | **신규 `DELETE /projects/{id}` 구현 필요**. 기존 백엔드 전달 문서에는 없었음 |
 | 리스트 이미지 | 행 높이 112px, 이미지 contain, 확대 팝업 | 별도 API 없음. 목록의 `thumbnailUrl` 또는 로컬 저장 사진 사용 |
 
@@ -479,3 +481,26 @@ projectLifecycleApi 테스트는 모의 응답으로 초안/게시 분리, 서�
 10. 배포 Origin의 CORS·세션·HTTPS·프록시 body limit·타임아웃을 실제 브라우저에서 확인한다. 목록/뷰어 캐시 때문에 삭제·게시 결과가 지연되지 않는다.
 
 위 확인을 완료한 환경과 서버 배포 버전을 기록해야 운영 호환 검증 완료로 볼 수 있다. 문서 작성·프론트 빌드·모의 테스트만으로 운영 API 구현 완료라고 판단하지 않는다.
+
+## 15. 2026-11-30 필수 보완: 내부 공간·스캔·샘플 보존
+
+최근 프론트 변경은 기존 전체 layout/자산 저장 계약 안에서 처리한다. 별도 문 열기·밝기 API나 layout 버전 변경을 요구하지 않는다. 아래 필드가 서버의 DTO 허용 목록이나 DB 분해·재조립 과정에서 누락되지 않아야 한다.
+
+| 저장 위치 | 허용 값·기본값 | 서버가 지킬 규칙 |
+|---|---|---|
+| 설비 `enclosure.interiorPartition`, `enclosure.rear.interiorPartition` | null 또는 `{layout,count}`. SIDE_BY_SIDE/STACKED는 2~5, SHARED는 1 | null/누락은 기존 문 배치·비율을 따른다. 문 개수와 공간 개수를 같은 값으로 강제하지 않는다. |
+| 설비 `enclosure.doorControlMode`, `enclosure.rear.doorControlMode` | INDIVIDUAL(기본)/GROUPED | 앞뒤 선택을 독립 보존한다. 문별 open·hinge·angle은 기존대로 유지하며 GROUPED라고 초기 open을 통일하지 않는다. |
+| `equipmentAssetBindings[].scanSlot` | `{kind:"INTERIOR",side:"FRONT" 또는 "REAR",index:0..24}` | INTERIOR는 문 번호가 아닌 공간 번호다. 아래→위, 같은 행 왼쪽→오른쪽 순서. 기존 kind 누락/DOOR의 문 슬롯 0..4는 그대로 보존한다. |
+| `equipmentAssetBindings[].scanAppearance` | `{brightness:1,shadowLift:0,contrast:1,saturation:1}` | 범위는 각각 0.25~3, 0~1, 0~2, 0~2. 누락은 기본값이며 0은 유효하다. binding_json에 포함한다. |
+| 자산 `files[]`, `primaryFilePath`/`primaryFileName` | 모델 한 개와 모든 MTL·이미지, 원본 이름·상대경로·바이트 | OBJ/PLY 단독도 허용한다. 보조 파일이 있어도 주 모델만 추출하지 않는다. 원본을 서버에서 강제 변환하지 않는다. |
+| 바인딩 `assetId`, `sourceKey`, `relatedSourceKey`, `textureSourceKey` | 기존 자산 참조 형식 | 보조 파일 추가·교체는 새 assetId의 묶음이다. binding.id·공간·정합은 유지한다. textureSourceKey=null은 이미지 미사용이다. |
+| 센서 `projectionSample` | `{enabled,url,width,height,loadedAt}` | 카메라별 선택과 실제 크기를 보존한다. 샘플을 실제 측정 영상으로 간주하거나 서버의 센서 조회값으로 덮어쓰지 않는다. |
+
+1. 위 관제 필드는 최상위 layout 및 `observationConfig`에 들어 있는 동일 데이터 모두 보존한다. null/false/0과 미지 키를 임의 기본값으로 대체하지 않는다.
+2. 공간 기반 `scanSlotMount`, `model.scanAssets[].scanSlot`, `slotFrame.kind`에도 INTERIOR를 보존한다. 공간 원점·rotationY·dimensions 및 alignment로 해석하며 문 배치만으로 재계산하지 않는다. 기존 `alignment.originMode=DOOR_CORNER`는 내부 공간에서 해당 공간의 왼쪽·바닥·정면 모서리를 뜻한다.
+3. PLY+단일 PNG는 이름이 다르더라도 프론트가 선택한 실제 이미지 참조를 사용한다. 여러 MTL·텍스처의 상대경로를 유지한다. UV 없는 모델/점군과 복수 TextureFile PLY의 표시 한계는 원본 파일 삭제 근거가 아니다.
+4. native 복원은 `/project-assets/{asset_id}/file` 다운로드→해시 검증→브라우저 자산 복원 순서다. 서버가 sourceType을 SERVER_KEY로 바꾸거나 sourceKey를 임의 서버 URL로 치환하지 않는다. 동일 revision의 layout과 manifest를 반환한다.
+5. `scanAppearance`는 프론트 렌더 보정이므로 서버는 원본 파일을 다시 만들지 않는다. 기본 제공 `sample_N.jpg/png/webp` 파일은 프론트 빌드에 포함되며 projectionSample URL만 저장한다. 운영 샘플 추가는 프론트 재배포가 필요하다.
+6. 에디터 센서 조회는 시리얼의 존재·소속 확인이다. 실시간 측정값은 뷰어에서 별도 수신한다. 테스트 뷰어·시뮬레이션은 클라이언트 표시 검토 기능이며 실제 센서나 API 인증을 대체하지 않는다.
+
+추가 인수: 문 한 짝/상하 두 공간, 양문/공유 공간, 앞뒤 서로 다른 제어 방식, 밝기 비기본값·0, textureSourceKey=null, OBJ 단독·복수 MTL·PLY+PNG·나중에 보조 파일 추가, 서로 다른 카메라 샘플을 저장한다. editor GET과 원본 JSON·파일을 비교한 뒤 게시하고 **빈 캐시의 다른 브라우저**에서 같은 모습으로 열어 확인한다. DELETE·CORS·revision 인수는 14절을 유지한다. 이 항목들은 실서버에서 확인되기 전까지 미검증이다.
