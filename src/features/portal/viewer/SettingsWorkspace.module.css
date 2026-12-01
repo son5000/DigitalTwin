@@ -1,0 +1,20 @@
+.workspace { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 24px; align-items: start; max-width: 1080px; margin: 24px auto; }
+.categories { min-width: 0; padding: 16px; border: 1px solid var(--portal-border); border-radius: 12px; background: var(--portal-surface); }
+.categoryLabel { margin: 0 0 12px; color: var(--portal-muted); font-size: 12px; }
+.workspace .categories button { display: flex; flex-direction: column; align-items: flex-start; width: 100%; min-height: 64px; padding: 12px; text-align: left; }
+.categories button + button { margin-top: 8px; }
+.categories button[aria-current] { border-color: var(--portal-blue); background: color-mix(in srgb, var(--portal-blue) 10%, var(--portal-surface)); }
+.categories button span { font-size: 14px; font-weight: 500; }
+.categories small { color: var(--portal-muted); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.panel { min-width: 0; padding: 24px; border: 1px solid var(--portal-border); border-radius: 12px; }
+.heading { margin-bottom: 24px; }
+.heading h2 { margin: 0 0 8px; font-size: 20px; }
+.heading p { margin: 0; color: var(--portal-muted); font-size: 13px; line-height: 1.7; }
+.group { min-width: 0; }
+.group + .group { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--portal-border); }
+.group h3 { margin: 0 0 12px; font-size: 15px; }
+.group form { max-width: 640px; }
+@media (max-width: 800px) {
+  .workspace { grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 16px; }
+  .categories, .panel { padding: 16px; }
+}

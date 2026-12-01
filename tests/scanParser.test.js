@@ -71,6 +71,46 @@ test("빈 OBJ는 기존 형상으로 복구할 수 있는 오류를 반환한다
   assert.throws(() => parseScan("OBJ", buffer("")), /EMPTY_MODEL/);
 });
 
+test("Open3D double 좌표 PLY는 WebGL용 float32와 정규화된 정점 색상으로 복원된다", () => {
+  const header = new TextEncoder().encode("ply\nformat binary_little_endian 1.0\ncomment Created by Open3D\nelement vertex 3\nproperty double x\nproperty double y\nproperty double z\nproperty uchar red\nproperty uchar green\nproperty uchar blue\nelement face 1\nproperty list uchar uint vertex_indices\nend_header\n");
+  const bytes = new Uint8Array(header.length + 3 * 27 + 13);
+  bytes.set(header);
+  const view = new DataView(bytes.buffer);
+  let offset = header.length;
+  for (const vertex of [[0.1, -1, 0, 255, 0, 0], [2, -1, 0, 0, 255, 0], [0.1, 1, 0, 0, 0, 255]]) {
+    for (const coordinate of vertex.slice(0, 3)) { view.setFloat64(offset, coordinate, true); offset += 8; }
+    for (const color of vertex.slice(3)) view.setUint8(offset++, color);
+  }
+  view.setUint8(offset++, 3);
+  for (const index of [0, 1, 2]) { view.setUint32(offset, index, true); offset += 4; }
+  const source = bytes.slice();
+  const parsed = parseScan("PLY", bytes.buffer);
+  const cloned = structuredClone(parsed.geometries, { transfer: parsed.transfers });
+  const geometry = restoreScanGeometry(cloned[0]);
+  assert.equal(cloned[0].kind, "Mesh");
+  assert.ok(geometry.attributes.position.array instanceof Float32Array);
+  assert.deepEqual([...geometry.attributes.position.array], [Math.fround(0.1), -1, 0, 2, -1, 0, Math.fround(0.1), 1, 0]);
+  assert.ok(geometry.attributes.color.array instanceof Uint8Array);
+  assert.equal(geometry.attributes.color.normalized, true);
+  assert.deepEqual([...geometry.attributes.color.array], [255, 0, 0, 0, 255, 0, 0, 0, 255]);
+  assert.deepEqual([...geometry.index.array], [0, 1, 2]);
+  assert.deepEqual([...geometry.attributes.normal.array], [0, 0, 1, 0, 0, 1, 0, 0, 1]);
+  assert.deepEqual(geometry.boundingBox.min.toArray(), [Math.fround(0.1), -1, 0]);
+  assert.deepEqual(bytes, source, "원본 PLY 데이터는 바꾸지 않는다");
+  geometry.dispose();
+});
+
+test("float64 법선·UV도 메시와 점군 모두 GPU에 올릴 수 있다", () => {
+  const header = "ply\nformat ascii 1.0\nelement vertex 3\nproperty float64 x\nproperty float64 y\nproperty float64 z\nproperty double nx\nproperty double ny\nproperty double nz\nproperty double s\nproperty double t\n";
+  const vertices = "0 0 0 0 0 1 0 0\n1 0 0 0 0 1 1 0\n0 1 0 0 0 1 0 1\n";
+  for (const mesh of [false, true]) {
+    const data = parseScan("PLY", buffer(header + (mesh ? "element face 1\nproperty list uchar uint vertex_indices\n" : "") + "end_header\n" + vertices + (mesh ? "3 0 1 2\n" : ""))).geometries[0];
+    assert.equal(data.kind, mesh ? "Mesh" : "Points");
+    for (const name of ["position", "normal", "uv"]) assert.ok(data.attributes[name].array instanceof Float32Array, name);
+    assert.deepEqual([...data.attributes.uv.array], [0, 0, 1, 0, 0, 1]);
+  }
+});
+
 test("분할 OBJ 읽기는 음수 인덱스·UV·법선·재질·다각형을 유지한다", async () => {
   const text = "o panel\nv 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nvn 0 0 1\nusemtl paint\ns off\nf -4/1/1 -3/2/1 -2/3/1 -1/4/1\nusemtl trim\ns 1\nf 1/1 2/2 3/3\n";
   const old = parseScan("OBJ", buffer(text)).geometries[0];

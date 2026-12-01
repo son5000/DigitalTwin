@@ -187,12 +187,10 @@
 .mobileScrim { display: none; }
 
 .worldMenu { position: absolute; z-index: 30; top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); width: 56px; display: flex; flex-direction: column; gap: 8px; max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
-.worldMenuItems { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 6px 4px 10px; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.worldMenu > .appIcon { align-self: flex-start; margin-left: 4px; }
+.worldMenuItems { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 6px 4px 10px; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.worldMenuItems > .appIcon { align-self: flex-start; }
 .worldMenuItems > * { flex-shrink: 0; }
-.worldMenuGroup { position: relative; display: grid; place-items: center; gap: 8px; }
-.worldSubmenu { display: grid; gap: 8px; padding-block: 8px; border-block: 1px solid var(--menu-border); }
-.worldSubmenu .appIcon { width: 44px; height: 44px; border-radius: 8px; }
-.operationsButton > svg { width: 26px; height: 26px; flex-basis: 26px; }
 .worldMenu {
   --menu-surface: #172333;
   --menu-ink: #c4cedb;

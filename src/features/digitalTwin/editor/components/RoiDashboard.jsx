@@ -48,7 +48,9 @@ export default function RoiDashboard({ roi, sensors = [], readings, now, connect
         <dd data-empty={row.value === null}>{formatValue(row)}</dd>
         <dd className={styles.metricMeta}>
           <span>{point ? (row.sourceNames?.length ? row.sourceNames.join(", ") : row.sourceMode === "EQUIPMENT_REGION" ? "이 영역에서 감지" : sensors.find((sensor) => sensor.id === row.sensorId)?.name ?? "연결된 카메라 없음") : "영역 측정값"}</span>
-          <span>{row.metric === "vision.gaugeValue" && Number.isFinite(row.needleAngleDeg) ? `바늘 ${row.needleAngleDeg.toFixed(1)}° · ` : ""}{row.value === null ? "데이터 없음" : row.state.label}</span>
+          <span>{row.metric === "vision.gaugeValue" && Number.isFinite(row.needleAngleDeg) ? `바늘 ${row.needleAngleDeg.toFixed(1)}° · ` : ""}{row.resultStatus ? row.state.label : row.value === null ? "데이터 없음" : row.state.label}</span>
+          {row.reason && <span>{row.reason}</span>}
+          {row.metric === "vision.gaugeValue" && row.measuredAt && <span>촬영 {new Date(row.measuredAt).toLocaleString("ko-KR")}{row.method ? ` · ${row.method}` : ""}{row.configVersion != null ? ` · 설정 v${row.configVersion}` : ""}</span>}
         </dd>
       </div>)}
     </dl>}

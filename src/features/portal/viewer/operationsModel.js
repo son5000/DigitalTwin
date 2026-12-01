@@ -1,4 +1,6 @@
-export const SERVICE_TITLES = { assets: "자산 관리", people: "담당자·AS센터", tickets: "고장·정비 접수", reports: "운영 보고서", notifications: "알림 센터", settings: "뷰어 설정", profile: "마이페이지" };
+import { operationsForAsset } from "./assetOperations.js";
+
+export const SERVICE_TITLES = { assets: "자산 관리", people: "담당자·AS센터", tickets: "고장·정비 접수", reports: "운영 보고서", notifications: "알림 센터", settings: "설정", profile: "마이페이지" };
 export const TICKET_STATUSES = ["접수", "처리 중", "보류", "완료"];
 export const ASSET_STATUSES = ["정상", "점검 필요", "고장", "사용 중지"];
 export const PRIORITIES = ["긴급", "높음", "보통", "낮음"];
@@ -16,7 +18,24 @@ export function readOperations(storage, projectId) {
 }
 
 export function readViewerPreferences(projectId) {
-  try { return readOperations(window.localStorage, projectId).preferences; } catch { return {}; }
+  try { return readStoredViewerPreferences(window.localStorage, projectId); } catch { return {}; }
+}
+
+export const viewerPreferencesKey = (projectId) => `digital-twin-viewer-preferences-v1:${encodeURIComponent(projectId)}`;
+const cleanPreferences = (value) => ({
+  ...(["light", "dark"].includes(value?.theme) ? { theme: value.theme } : {}),
+  ...(["2D", "3D"].includes(value?.viewMode) ? { viewMode: value.viewMode } : {}),
+  ...(typeof value?.movementEnabled === "boolean" ? { movementEnabled: value.movementEnabled } : {}),
+});
+export function readStoredViewerPreferences(storage, projectId) {
+  const raw = storage.getItem(viewerPreferencesKey(projectId));
+  if (raw !== null) return cleanPreferences(JSON.parse(raw));
+  try { return cleanPreferences(JSON.parse(storage.getItem(operationsKey(projectId)))?.preferences); } catch { return {}; }
+}
+export function writeViewerPreferences(storage, projectId, value) {
+  const preferences = cleanPreferences(value);
+  storage.setItem(viewerPreferencesKey(projectId), JSON.stringify(preferences));
+  return preferences;
 }
 
 export function updateOperations(storage, projectId, change) {
@@ -36,9 +55,18 @@ export function getOperationsDirectory(tree) {
     return labels.join(" / ") || "위치 미지정";
   };
   const nodes = [...tree.nodes.values()].filter((node) => !node.synthetic);
+  const sourceCounts = new Map();
+  nodes.forEach((node) => sourceCounts.set(node.id, (sourceCounts.get(node.id) || 0) + 1));
+  const locationIds = (node) => {
+    const ids = [], seen = new Set([node.key]);
+    let parent = tree.nodes.get(node.parentKey);
+    while (parent && !seen.has(parent.key)) { seen.add(parent.key); ids.push(parent.key); parent = tree.nodes.get(parent.parentKey); }
+    return ids;
+  };
   return {
     assets: nodes.filter((node) => ["EQUIPMENT", "SITE_OBJECT"].includes(node.type)).map((node) => ({
       id: node.key, name: node.label, location: path(node), locationId: node.parentKey ?? "", worldKey: node.key, status: "정상",
+      sourceId: sourceCounts.get(node.id) === 1 ? node.id : null, locationIds: locationIds(node),
     })),
     locations: nodes.filter((node) => ["SITE", "BUILDING", "FLOOR", "ROOM"].includes(node.type)).map((node) => ({ id: node.key, name: `${path(node) === "위치 미지정" ? "" : `${path(node)} / `}${node.label}` })),
   };
@@ -47,7 +75,7 @@ export function getOperationsDirectory(tree) {
 export function mergeOperationsAssets(worldAssets, savedAssets) {
   const saved = new Map(savedAssets.map((item) => [item.id, item]));
   const ids = new Set(worldAssets.map((item) => item.id));
-  return [...worldAssets.map((item) => ({ ...item, ...saved.get(item.id), name: item.name, location: item.location, locationId: item.locationId, worldKey: item.worldKey })),
+  return [...worldAssets.map((item) => ({ ...item, ...saved.get(item.id), name: item.name, location: item.location, locationId: item.locationId, worldKey: item.worldKey, sourceId: item.sourceId, locationIds: item.locationIds })),
     ...savedAssets.filter((item) => !ids.has(item.id)).map((item) => ({ ...item, missing: Boolean(item.worldKey) }))];
 }
 
@@ -90,16 +118,19 @@ export function updateNotification(data, id, status, actor, note = "", now = new
   }) };
 }
 
-export function createOperationsReport(data, assets, { title, from, to, author }, now = new Date().toISOString()) {
+export function createOperationsReport(data, assets, { title, from, to, author, assetId }, now = new Date().toISOString()) {
   if (!title.trim() || !from || !to || from > to) throw new Error("보고서 제목과 올바른 조회 기간을 입력하세요.");
   const start = new Date(`${from}T00:00:00`).getTime();
   const end = new Date(`${to}T23:59:59.999`).getTime();
   if (!Number.isFinite(start) || !Number.isFinite(end)) throw new Error("조회 기간을 확인하세요.");
   const within = (item) => Date.parse(item.createdAt) >= start && Date.parse(item.createdAt) <= end;
+  const asset = assetId ? assets.find((item) => item.id === assetId) : null;
+  if (assetId && !asset) throw new Error("보고서 대상 자산을 확인하세요.");
+  const scoped = operationsForAsset(data, asset);
   return {
-    id: crypto.randomUUID(), title: title.trim(), from, to, author, createdAt: now,
-    assets: structuredClone(assets), tickets: structuredClone(data.tickets.filter(within)),
-    notifications: structuredClone(data.notifications.filter(within)),
+    id: crypto.randomUUID(), title: title.trim(), from, to, author, assetId: assetId || null, createdAt: now,
+    assets: structuredClone(asset ? [asset] : assets), tickets: structuredClone(scoped.tickets.filter(within)),
+    notifications: structuredClone(scoped.notifications.filter(within)),
   };
 }
 

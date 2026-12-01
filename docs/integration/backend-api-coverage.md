@@ -46,7 +46,7 @@
 | `DELETE /projects/{id}` (신규 서버 구현 요구) | 프론트 요청·확인창·서버 성공 후 로컬 정리 구현 | 통합 계약의 204/200 응답, 논리 삭제·동시성·게시본 접근 차단 정책 구현 필요. 실서버 미확인. |
 | 기존 `VITE_MONITORING_API_BASE`의 `/projects/{id}/rois` 목록·저장·삭제·`/readings`·`/preview`·기준 사진 업로드 | 새 백엔드 프로젝트에서는 호출하지 않음. 로컬 ROI는 브라우저에만 남음 | 백엔드의 `slots/{slot}/rois`, `rois/{id}`, `baseline`, W02/W11 관찰을 프론트 ROI·설비 ID와 연결. 서버 ROI 삭제/미리보기/이미지 업로드는 문서상 동일 경로 없음. |
 | 기존 `VITE_MONITORING_API_BASE`의 `/projects/{id}/equipment/{equipmentId}/monitoring` 및 `/events` SSE | 새 백엔드 프로젝트에서 호출 중단 | W02/W11/W12와 WSS로 설비·ROI별 데이터 모델 변환. WSS는 완전한 SSE 스냅샷이 아님. |
-| 기존 `VITE_MONITORING_API_BASE`의 `/projects/{id}/sensors/{sensorId}/calibration` PUT | 새 백엔드에서는 로컬 보정 저장으로 표시 | 현재 백엔드에 센서별 calibration revision API 없음. 운영 장치 적용과 편집기 보정 저장을 구분해 계약 결정. |
+| 기존 `VITE_MONITORING_API_BASE`의 `/projects/{id}/sensors/{sensorId}/calibration` PUT | 새 백엔드에서는 로컬 보정 저장으로 표시 | H57 revision API의 개발 환경 구현 보고가 있다. 표시용 정합은 프로젝트 draft/GET으로 보존·복원하며 독립 원장 연결은 필수가 아니다. |
 | 설비별 `/audio`, `/alarms/{id}/acknowledge` | 새 FE 경로에서는 잘못된 요청을 보내지 않고 미연동 오류 표시 | W17/W18 청취 세션 및 W13 `POST /alarms/{id}/ack`에 맞는 UI·식별자 연결. |
 | `/projects/{id}/viewer/live` GET/SSE (이전 프론트 제안) | 호출 제거 | 현재 W02 + WSS 방식 사용. 별도 뷰어 SSE를 백엔드에 요구하지 않음. |
 
@@ -65,9 +65,33 @@
 | 레버·게이지 판독 | 각각 `GET/PUT /rois/{id}/lever-analysis` 및 `/gauge-analysis`, `GET/POST .../evaluations` | 각 판독 UI의 설정·평가·이력을 서버 응답으로 연결. WSS 통지로 평가 결과를 추정하지 않음. |
 | 청취 | `POST /enclosures/{uid}/listen-sessions`; `DELETE /listen-sessions/{session_id}` | 세션 응답의 오디오 URL/명령 상태를 이용한 시작·종료. 기존 위치별 `/audio`와 본문이 다름. |
 
+## 2026-12-01 SDK 전달 문서 대조
+
+근거는 `[프론트연동] 최신_FE와_SDK_영상_연결.md`의 최상단 2026-11-30 재판정과 FE `b02e55f` 및 로컬 보완이다. 과거 “H57 GET 부재 = 프로젝트 복원 실패” 판정은 철회됐다. 개발/격리 서버의 구현 보고를 운영 적용으로 확대하지 않는다.
+
+| 항목 | 대조 결과 | 남은 연결 또는 인수 조건 |
+|---|---|---|
+| MTL·독립 시계 | b02e55f에 반영·push | BE가 보관한 같은 실패 원본의 hot/cold 두 map과 동일 게시 프로젝트 후속 영상만 변경 영향 확인. 이전 전체 저장 시험 반복 불필요 |
+| polling·게이지 소비 | 기본 2초 설정과 명시 null/0/사유·오래됨 처리 로컬 보완 | API 형태·freshness 유지. H71 어댑터나 실물 성능 인수와 구분 |
+| H57 | draft/GET으로 calibration 원문 보존·복원됐다는 BE 보고. 독립 호출 필수 요청 철회 | 표시용 보정과 H58 분석 원장의 우선순위·revision 연결은 별도 결정. schema3 pose 이중 역변환 금지 |
+| H71 게이지 | GET/PUT `/api/v1/rois/{roiId}/gauge-analysis`, POST/GET `.../evaluations`는 BE 개발 지원, FE 버튼 연결 없음 | slotId의 실제 서버 2D ROI ID/좌표 version 명시 선택, 픽셀 중심/반지름·방향·다중 눈금·method/confidence, 고정 SDK frame_key/hash/sensor/config_version 검증 필요. 설정 예제 모듈은 첨부의 상대 링크로만 제공되어 로컬에 없음. FE UUID 치환·첫 ROI 자동 선택 금지 |
+| H58/H72 열화상 | BE preview/readings·sourceFrame/calculationContext 지원 보고, FE 서버 분석/원본 선택 미연결 | H49 불투명 glTF/GLB·독립 H57 정합·서버 ROI 문맥 선행. OBJ/PLY 표시와 공간 분석은 별개. 고정 frameKey/sensorId, null/빈 readings의 issues 보존, 최신 원본 묵시 대체 금지 |
+| H66 ACK | BE 지원 보고. FE legacy guard·LOCAL 확인 경로 남음 | 실제 사건 ID와 ACK·후속 조회를 명시 연결. LOCAL 시각은 DB ACK가 아님. POST 성공/재조회 실패/POST 실패 구분 |
+| 시청 임대 | 시작/유지/종료 연결이 잔여로 언급됨 | 첨부에 구체 요청·응답 계약이 없어 경로를 추정하지 않음. 후속 lease 계약 필요 |
+| 저장 정책 | H52 clientRequestId trace-only, DELETE 미구현, 미게시 viewer 409 보고 | FE 제안의 멱등성·삭제·미게시 404·externalProjectId 재사용·미소속 자동 배정과 별개. 정책/마이그레이션 합의 없이 서버 의미 변경 금지 |
+| 운영 | SDK 개발·격리 검증과 운영 H68 native 상태 구분 | 실물 식별/촬영 근거, 배포 Origin CORS, FE 512MiB/BE 1GiB 차이, 동일 센서 A→B 표시 미검증 |
+
+새 API·DDL·장치 설정은 추가·변경하지 않았다. 미연결 분석 기능은 표시 오류 수정의 완료 범위에 포함하지 않는다. 요청 빈도·DTO 소비 변화와 검증 범위는 [연동 현황](backend-api-integration.md)을 따른다.
+
 ## 우선 결정할 계약
 
 1. **자산·구성 보존**: [원본 ZIP 계약](backend-viewer-asset-handoff.md) 및 [최근 필드 변경](editor-scan-viewer-update-2026-11-25.md)의 전체 파일·상대경로·새 구성 필드를 저장한다. native API의 BE 반영 보고는 있으나 실서버의 타 브라우저 저장·조회는 공동 검증이 필요하다.
 2. **ROI/실측**: 프론트 설비·센서·ROI ID와 백엔드 enclosure/slot/ROI ID의 매핑, 측정값의 시각·품질·구성 버전을 합의한다. 연결 전에는 KPI 숫자를 실제 측정값처럼 만들지 않는다.
-3. **삭제·보정·프리뷰**: 백엔드 문서에 없는 동일 기능은 새 경로를 만들지, 프론트의 기능을 로컬 전용으로 유지할지 결정한다.
+3. **삭제·보정·프리뷰**: 삭제의 미구현 보고와 H57/H58의 FE 미연결을 구분한다. 표시용 정합은 기존 프로젝트 저장·복원을 유지하며 분석 원장·ROI 매핑은 별도 연결 계약으로 결정한다.
 4. **운영 환경**: 브라우저에서 `/api/v1/events` WSS handshake/Origin, `/api/v1/media` CORS, 프로젝트 저장→게시→조회, FE01/FE02를 실제 서버로 확인한다. 코드 검사·빌드는 이 검증을 대신하지 않는다.
+
+## 2026-11-30 자산관리·오퍼레이션 보완
+
+기존 운영 화면은 모든 업무를 localStorage에 저장했고 서버 연동이 없었다. 이제 서버 연결 프로젝트에 대해 [운영 API 계약](../api/project-operations-api.md)의 GET 스냅샷, 자산/담당자/접수 PUT, 보고서 POST, 알림 PATCH, 사용자 /me PUT을 프론트에서 호출한다. 이 경로들은 기존 백엔드 전달 문서에서 제공 여부를 확인하지 못한 신규 계약이다. **BE 엔드포인트·인증·DB·실서버 인수는 미확인**이며 연동 완료로 판정하지 않는다.
+
+보기 설정만 브라우저에 저장하고 서버 오류 때 로컬 업무 대장으로 대체하지 않는다. 서버 작성자·이력, 보고서 서버 집계, baseRevision 충돌, idempotency, 프로젝트별 권한 검증이 BE 필수 구현이다. 상세 필드와 인수 절차는 위 API 문서를 따른다. 원본 모델 파일 자산 API와 업무용 자산 관리대장 API는 별개다.

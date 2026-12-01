@@ -1,8 +1,10 @@
 ﻿# 문서 안내
 
-정리 기준일: **2026-11-30**. 문서 30개를 주제별로 분류했다. 이 파일은 각 문서의 용도와 읽는 순서를 안내하는 전체 목록이다.
+정리 기준일: **2026-11-30**. 문서 31개를 주제별로 분류했다. 이 파일은 각 문서의 용도와 읽는 순서를 안내하는 전체 목록이다.
 
 최신 변경: [2026-11-25 스캔·캐비넷·테스트 뷰어 연동 안내](integration/editor-scan-viewer-update-2026-11-25.md). 이번 배포 기능, 추가 저장 필드, 샘플 운영, 테스트 뷰어 진입과 백엔드 인수 조건을 정리했다.
+
+2026-12-01 SDK 문서 대조: [연동 현황](integration/backend-api-integration.md)의 MTL·독립 시계 반영, 기본 2초 polling·게이지 null/사유 보완을 확인한다. [API 대응표](integration/backend-api-coverage.md)는 H57 필수 연결 철회, H71/H72 분석·ACK·시청 임대의 잔여 조건과 개발/운영 차이를 구분한다. 기존 폴더·파일을 유지했으며 신규 API·DDL은 없다. 추가 보완은 로컬 적용이고 운영 인수 완료가 아니다.
 
 2026-11-30 백엔드 필수 보완: [통합 전달서 15절](integration/project-save-publish-delete-handoff.md)에 새 필드·파일 보존 및 인수 조건을 포함했다. [파일 API](api/project-asset-api.md)와 [프로젝트 번들](viewer/project-bundle-and-scan-runtime.md)의 과거 단일 ZIP PUT·SERVER_KEY 치환 설명을 현재 native 복원 흐름으로 정리했다. 서버 지원 보고와 실제 프론트 왕복 검증은 구분한다.
 
@@ -25,7 +27,7 @@
 | 폴더 | 내용 | 문서 수 |
 |---|---|---:|
 | `integration/` | 현재 연동 상황, 차이점, 백엔드 전달 사항 | 6 |
-| `api/` | 프로젝트·센서 기능별 요청·응답 계약 | 8 |
+| `api/` | 프로젝트·센서·운영 기능별 요청·응답 계약 | 9 |
 | `monitoring/` | 센서·영상·ROI의 도메인 계약 | 4 |
 | `viewer/` | 구성 저장·복원과 프로젝트 번들의 전체 설계 | 2 |
 | `viewer/fields/` | 분야별 세부 JSON 필드 사전 | 5 |
@@ -50,6 +52,8 @@
 | [project-save-publish-delete-handoff.md](integration/project-save-publish-delete-handoff.md) | 편집 저장·검증·게시·조회·삭제의 단일 전달 계약. 원본 자산, 식별자, DB 처리, 오류, 크기 제한, 프론트 호출 위치와 인수 조건을 포함한다. | 수동 관리 |
 
 ### 프로젝트 API — `api/`
+
+2026-11-30 운영 데이터 분리: [자산관리·오퍼레이션 API](api/project-operations-api.md). 서버 공용 업무·사용자 프로필·브라우저 보기 설정의 경계, 항목별 저장·조회, 충돌·인수 기준. 프론트 연동 구현 완료, 실제 BE 지원은 미확인.
 
 | 파일 | 정의하는 내용 / 언제 보는가 | 관리 |
 |---|---|---|
@@ -94,7 +98,7 @@
 
 | 파일 | 정의하는 내용 / 주의점 | 관리 |
 |---|---|---|
-| [viewer-configuration-schema.sql](viewer/schema/viewer-configuration-schema.sql) | PostgreSQL 테이블 24개의 컬럼·자료형·키·제약조건. 구성 원본·리비전·자산·검색용 복제·별도 서비스 저장소를 제안한다. **운영 DB에 적용된 마이그레이션이 아니다.** | 수동 관리 |
+| [viewer-configuration-schema.sql](viewer/schema/viewer-configuration-schema.sql) | PostgreSQL 테이블 26개의 컬럼·자료형·키·제약조건. 구성 원본·리비전·자산·검색용 복제·별도 서비스 저장소를 제안한다. **운영 DB에 적용된 마이그레이션이 아니다.** | 수동 관리 |
 | [viewer-json-field-index.json](viewer/data/viewer-json-field-index.json) | 모든 수록 경로의 자료형, 판정 식, 근거 소스, DB 컬럼·행 키·JSON Pointer, 검색용 복제 위치, 소스 해시. 프로그램으로 필드/DB 매핑을 조회할 때 사용한다. | 자동 생성 |
 | [viewer-template-catalog.json](viewer/data/viewer-template-catalog.json) | 실제 프론트의 설비·부지·건축·구조물 템플릿별 기본값과 재질·선택지. 템플릿마다 달라지는 `parameters` 등을 해석할 때 사용한다. | 자동 생성 |
 | [viewer-layout-example.json](viewer/examples/viewer-layout-example.json) | 현재 생성기와 serializer로 만든 구성 예제. 비기본값의 보존도 확인한다. 전체 선택 기능을 모두 포함한 샘플이나 서버 발행 검증의 증명은 아니다. | 스크립트로 생성, 명시적으로 갱신 |

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 
 import { disposeObject3D } from "./disposeObject3D";
+import { prepareScanGeometry } from "./scanGeometry.js";
 import styles from "./DetailAssetScene.module.css";
 
 async function loadDetailObject(asset) {
@@ -18,7 +19,7 @@ async function loadDetailObject(asset) {
 
   if (asset.originalFormat === "PLY") {
     const { PLYLoader } = await import("three/addons/loaders/PLYLoader.js");
-    const geometry = await new PLYLoader().loadAsync(asset.objectUrl);
+    const geometry = prepareScanGeometry(await new PLYLoader().loadAsync(asset.objectUrl));
     geometry.computeVertexNormals();
     return new THREE.Mesh(
       geometry,

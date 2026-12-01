@@ -255,7 +255,7 @@ function SavedWorldViewer({ project, requestedEquipmentId, operationsSection, op
       assetId: [...tree.nodes.values()].find((node) => ["EQUIPMENT", "SITE_OBJECT"].includes(node.type) && node.id === (item.equipmentId ?? item.assetId))?.key,
     }));
   }, [layout, tree]);
-  const operations = useViewerOperations(project.id, notifications);
+  const operations = useViewerOperations(project.id, notifications, project.serverProjectId || (project.storageMode === "SERVER" ? project.id : null));
   const markSelected = useCallback((key) => setTreeSelection((current) => ({ key, version: current.version + 1 })), []);
   const selectBuilding = useCallback((id) => {
     setEquipmentId(null); setEquipmentDetail(false);

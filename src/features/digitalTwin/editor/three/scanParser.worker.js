@@ -1,6 +1,7 @@
 import { OBJLoader } from "three/addons/loaders/OBJLoader.js";
 import { PLYLoader } from "three/addons/loaders/PLYLoader.js";
 import { parseObjStream } from "./scanObjStream.js";
+import { prepareScanGeometry } from "./scanGeometry.js";
 
 function plyHasFaces(buffer) {
   // Read only the ASCII header, never decode the binary body into a second copy.
@@ -23,6 +24,7 @@ export function parseScan(type, buffer, streamed = null) {
   const geometries = [];
   const transfers = new Set();
   function pack(geometry, kind, materials = []) {
+    prepareScanGeometry(geometry);
     if (kind === "Mesh" && !geometry.hasAttribute("normal")) geometry.computeVertexNormals();
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();

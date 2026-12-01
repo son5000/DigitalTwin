@@ -22,7 +22,7 @@
 
 필드 사전의 기본값 칸에는 현재 코드의 생성·정규화 식을 그대로 기록했다. `??`, `=== true`, 숫자 제한 등의 차이까지 확인할 수 있다. 소스 조건의 결과가 기능별로 달라지므로, 기본값을 서버의 `DEFAULT`로 일괄 대입하면 안 된다. `JSON (식 참조)`는 JS에서 단일 타입을 강제하지 않는 입력이며, 하위 표와 조건식을 함께 읽는다. 초안 작성 중에는 일부 수치 입력에 빈 문자열이 존재할 수 있다. 초안 보관과 발행 검증을 구분한다.
 
-경로 표기의 `$assets`는 자산 ZIP `project.json.assets`, `$archive`는 해당 `project.json` 전체, `$calibration`/`$imageProcessing`은 각각 별도 API 요청 본문, `$rois`는 별도 ROI 목록, `$operations`/`$registry`는 브라우저 저장 객체를 뜻한다. 실제 JSON에 `$assets` 같은 키를 새로 추가하지 않는다. `{assets|people|tickets}`는 각각에 적용되는 공통 구조다. 예제 JSON은 구조를 보여 주는 초안이며, 모든 선택 기능을 한 프로젝트에 켠 상태나 발행 검증을 통과한 서버 샘플이라는 의미는 아니다.
+경로 표기의 `$assets`는 자산 ZIP `project.json.assets`, `$archive`는 해당 `project.json` 전체, `$calibration`/`$imageProcessing`은 각각 별도 API 요청 본문, `$rois`는 별도 ROI 목록, `$operations`는 운영 화면 모델(서버 API 또는 순수 로컬 대장), `$registry`는 브라우저 프로젝트 저장 객체를 뜻한다. 실제 JSON에 `$assets` 같은 키를 새로 추가하지 않는다. `{assets|people|tickets}`는 각각에 적용되는 공통 구조다. 예제 JSON은 구조를 보여 주는 초안이며, 모든 선택 기능을 한 프로젝트에 켠 상태나 발행 검증을 통과한 서버 샘플이라는 의미는 아니다.
 
 ## 2. 완전 보존의 범위
 
@@ -128,7 +128,9 @@ WHERE project_id = :project_id AND revision = :revision;
 | `dt_server_binding` | (project_id, revision, source_path); 서버 데이터 연결 검색 |
 | `dt_calibration`, `dt_image_processing` | 프로젝트/바인딩/자체 revision; 별도 보정·영상 API |
 | `dt_roi_record` | 프로젝트/roi_id; layout 외 표면 ROI 서비스 |
-| `dt_user_state` | 프로젝트/user_key; 운영 화면·개인 설정의 별도 서버화 제안 |
+| `dt_user_state` | 이전 사용자별 운영 저장 제안; 신규 계약은 아래 두 저장소로 분리 |
+| `dt_project_operations` | 프로젝트 공용 업무 데이터·운영 revision |
+| `dt_operator_profile` | 프로젝트/인증 사용자별 운영 프로필 |
 
 ```mermaid
 erDiagram
@@ -207,7 +209,13 @@ WHERE p.project_id=:project_id;
 
 실시간 센서 readings/temperatureGrid/audio/알람 스트림, Three.js mesh/material/camera 객체, objectUrl, 선택 미리보기 ghost, undo/redo 히스토리, 로딩 상태는 별도 런타임 영역이다. 일부 스냅샷·미리보기 값은 **실제로 JSON에 저장**되므로 필드 사전에 별도로 포함했다. 저장된 `previewValue`를 실측값으로 사용하지 않는다.
 
-`digital-twin-operations-v1:<projectId>`의 운영 데이터와 개인 설정은 현재 localStorage에 저장된다. `dt_user_state`는 이를 서버화할 경우의 제안이며 현재 PUT draft로 저장된다고 안내하면 안 된다. 서버 공유가 필요하면 사용자별 설정과 프로젝트 공용 운영 업무를 분리하는 추가 API를 합의한다.
+[운영 API 계약](../api/project-operations-api.md)에 따라 서버 연결 프로젝트는 공용 운영대장과 현재 사용자 프로필을 GET/항목별 PUT·POST·PATCH로 저장·조회한다. 순수 로컬 프로젝트만 `digital-twin-operations-v1:<projectId>`를 사용한다. 보기 설정 세 값은 `digital-twin-viewer-preferences-v1:<projectId>`에 분리한다. 서버 실패 시 로컬 업무 데이터로 대체하거나 자동 이관하지 않는다. `dt_project_operations`는 공용 데이터, `dt_operator_profile`은 사용자 프로필의 DB 제안이며 실제 서버 구현·DB 적용은 미확인이다. 기존 `dt_user_state` 사용자별 단일 대장은 새 계약의 기준이 아니다. 운영 데이터는 PUT draft에 포함하지 않는다.
+2026-11-30 자산 관리 화면 변경: 담당자·AS센터, 고장·정비 접수, 운영 보고서는 자산 관리의 하위 메뉴다. `/viewer/operations/assets?project=<id>&asset=<worldKey-or-recordId>&tab=<overview|info|people|tickets|reports>`로 선택 자산과 하위 화면을 복원한다. `overview`는 생략할 수 있으며 기존 `/people`, `/tickets`, `/reports` 진입 주소도 지원한다.
+
+- 접수·알림은 `assetId`를 우선하고, 없는 경우 `equipmentId`를 자산의 `id`/`worldKey`/유일한 `sourceId`와 대조한다. 이름이나 같은 위치만으로 자산에 귀속시키지 않는다. 위치에만 연결된 기존 접수는 ‘전체 기록’에 남는다.
+- 담당자는 자산의 `managerId`/`centerId` 또는 `people[].targets`의 자산·상위 위치 키 연결로 조회한다. 공유 연락처의 다른 대상 연결과 변경 이력을 보존한다. `sourceId`와 `locationIds`는 현재 월드 트리에서 재계산하며 오래된 저장값보다 우선한다.
+- 선택 자산에서 만든 보고서는 해당 자산 한 건과 기간 내 관련 접수·알림만 복사한다. 기존 전체 보고서를 자산 하위에서 조회·내려받을 때에는 해당 자산 부분만 표시하되 저장된 원본은 수정하지 않는다. 별도의 보고서 `assetId` 필드는 추가하지 않으며 `reports[].assets` 스냅샷으로 범위를 판단한다.
+- 저장 키와 `version: 1`은 유지한다. 이 변경은 브라우저 관리대장의 탐색·집계 방식이며, 공유 운영 API 또는 AS센터 전송을 새로 구현했다는 의미가 아니다.
 
 별도 표면 ROI는 `digital-twin-rois-v1:<projectId>` 또는 ROI API에 존재한다. SPHERE/PLANE은 layout observationPoints와 변환되지만, 모든 표면 ROI가 layout에 포함되는 것은 아니다. 일반 파일 자산 ZIP은 layout/별도 ROI를 포함하지 않는다. 전체 프로젝트 내보내기 ZIP은 project/layout/rois/assets를 포함한다.
 

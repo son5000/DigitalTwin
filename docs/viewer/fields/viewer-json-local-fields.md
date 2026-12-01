@@ -68,11 +68,11 @@ JSON 위치: `$rois[]`.
 
 ## OperationsRoot
 
-현재 별도 localStorage 상태. 프로젝트 JSON PUT과 별개이며 아직 자동 서버 저장 아님.
+서버 연결 프로젝트는 operations API, 순수 로컬 프로젝트는 기존 대장. profile은 사용자별 서버 값, preferences는 브라우저 설정. draft에 포함하지 않음. project-operations-api.md 참조.
 
 JSON 위치: `$operations`.
 
-원본 저장: `dt_user_state.operations_json`. 각 경로별 행 키와 컬럼 내부 경로는 [필드 색인](../data/viewer-json-field-index.json)의 `rowKey`, `dbJsonPointerTemplate`을 따른다. 근거: [src/features/portal/viewer/operationsModel.js](../../../src/features/portal/viewer/operationsModel.js).
+원본 저장: `dt_project_operations.operations_json`. 각 경로별 행 키와 컬럼 내부 경로는 [필드 색인](../data/viewer-json-field-index.json)의 `rowKey`, `dbJsonPointerTemplate`을 따른다. 근거: [src/features/portal/viewer/operationsModel.js](../../../src/features/portal/viewer/operationsModel.js).
 
 | 하위 필드 | 자료형 | 생성·정규화·허용값 근거 |
 |---|---|---|
@@ -91,7 +91,7 @@ record 원본을 보존하며 이력 추가. 공통 UI 필드는 다음 표.
 
 JSON 위치: `$operations.{assets|people|tickets}[]`.
 
-원본 저장: `dt_user_state.operations_json`. 각 경로별 행 키와 컬럼 내부 경로는 [필드 색인](../data/viewer-json-field-index.json)의 `rowKey`, `dbJsonPointerTemplate`을 따른다. 근거: [src/features/portal/viewer/operationsModel.js](../../../src/features/portal/viewer/operationsModel.js).
+원본 저장: `dt_project_operations.operations_json`. 각 경로별 행 키와 컬럼 내부 경로는 [필드 색인](../data/viewer-json-field-index.json)의 `rowKey`, `dbJsonPointerTemplate`을 따른다. 근거: [src/features/portal/viewer/operationsModel.js](../../../src/features/portal/viewer/operationsModel.js).
 
 | 하위 필드 | 자료형 | 생성·정규화·허용값 근거 |
 |---|---|---|
@@ -102,11 +102,11 @@ JSON 위치: `$operations.{assets|people|tickets}[]`.
 
 ## OperationsReport
 
-생성 시점의 자산·접수·알림 스냅샷. from/to YYYY-MM-DD.
+생성 시점의 자산·접수·알림 스냅샷. from/to YYYY-MM-DD. 서버 모드는 조건만 전송하고 서버가 집계.
 
 JSON 위치: `$operations.reports[]`.
 
-원본 저장: `dt_user_state.operations_json`. 각 경로별 행 키와 컬럼 내부 경로는 [필드 색인](../data/viewer-json-field-index.json)의 `rowKey`, `dbJsonPointerTemplate`을 따른다. 근거: [src/features/portal/viewer/operationsModel.js](../../../src/features/portal/viewer/operationsModel.js).
+원본 저장: `dt_project_operations.operations_json`. 각 경로별 행 키와 컬럼 내부 경로는 [필드 색인](../data/viewer-json-field-index.json)의 `rowKey`, `dbJsonPointerTemplate`을 따른다. 근거: [src/features/portal/viewer/operationsModel.js](../../../src/features/portal/viewer/operationsModel.js).
 
 | 하위 필드 | 자료형 | 생성·정규화·허용값 근거 |
 |---|---|---|
@@ -115,18 +115,19 @@ JSON 위치: `$operations.reports[]`.
 | `from` | string | from |
 | `to` | string | to |
 | `author` | string | author |
+| `assetId` | string&#124;null | assetId &#124;&#124; null |
 | `createdAt` | string | now |
-| `assets` | array | structuredClone(assets) |
-| `tickets` | array | structuredClone(data.tickets.filter(within)) |
-| `notifications` | array | structuredClone(data.notifications.filter(within)) |
+| `assets` | array | structuredClone(asset ? [asset] : assets) |
+| `tickets` | array | structuredClone(scoped.tickets.filter(within)) |
+| `notifications` | array | structuredClone(scoped.notifications.filter(within)) |
 
 ## Notification
 
-알림 처리 상태와 이력. 동일 발생 sourceKey에 대한 중복 수신 방지.
+로컬 알림 수신 모델. 서버 모드는 합성 알림을 업로드하지 않고 서버가 생성한 안정적인 ID와 이력을 조회한다.
 
 JSON 위치: `$operations.notifications[]`.
 
-원본 저장: `dt_user_state.operations_json`. 각 경로별 행 키와 컬럼 내부 경로는 [필드 색인](../data/viewer-json-field-index.json)의 `rowKey`, `dbJsonPointerTemplate`을 따른다. 근거: [src/features/portal/viewer/operationsModel.js](../../../src/features/portal/viewer/operationsModel.js).
+원본 저장: `dt_project_operations.operations_json`. 각 경로별 행 키와 컬럼 내부 경로는 [필드 색인](../data/viewer-json-field-index.json)의 `rowKey`, `dbJsonPointerTemplate`을 따른다. 근거: [src/features/portal/viewer/operationsModel.js](../../../src/features/portal/viewer/operationsModel.js).
 
 | 하위 필드 | 자료형 | 생성·정규화·허용값 근거 |
 |---|---|---|
@@ -225,7 +226,7 @@ JSON 위치: `$registry`.
 
 JSON 위치: `$operations.assets[]`.
 
-원본 저장: `dt_user_state.operations_json`. 각 경로별 행 키와 컬럼 내부 경로는 [필드 색인](../data/viewer-json-field-index.json)의 `rowKey`, `dbJsonPointerTemplate`을 따른다. 근거: [src/features/portal/viewer/ViewerOperationsPage.jsx](../../../src/features/portal/viewer/ViewerOperationsPage.jsx).
+원본 저장: `dt_project_operations.operations_json`. 각 경로별 행 키와 컬럼 내부 경로는 [필드 색인](../data/viewer-json-field-index.json)의 `rowKey`, `dbJsonPointerTemplate`을 따른다. 근거: [src/features/portal/viewer/ViewerOperationsPage.jsx](../../../src/features/portal/viewer/ViewerOperationsPage.jsx).
 
 | 하위 필드 | 자료형 | 생성·정규화·허용값 근거 |
 |---|---|---|
@@ -234,6 +235,8 @@ JSON 위치: `$operations.assets[]`.
 | `location` | string | 설치 위치 |
 | `locationId` | string | 트리 위치 키 |
 | `worldKey` | string | 월드 트리 노드 키 |
+| `sourceId` | string/null | 현재 트리에서 유일한 원본 설비 ID. 중복이면 null, 알림 연결에만 사용 |
+| `locationIds[]` | string | 현재 트리의 상위 위치 키. 위치 담당자 조회에 사용 |
 | `code` | string | 관리 번호 |
 | `model` | string | 제조사/모델 |
 | `status` | string | 정상/점검 필요/고장/사용 중지 |
@@ -250,7 +253,7 @@ JSON 위치: `$operations.assets[]`.
 
 JSON 위치: `$operations.people[]`.
 
-원본 저장: `dt_user_state.operations_json`. 각 경로별 행 키와 컬럼 내부 경로는 [필드 색인](../data/viewer-json-field-index.json)의 `rowKey`, `dbJsonPointerTemplate`을 따른다. 근거: [src/features/portal/viewer/ViewerOperationsPage.jsx](../../../src/features/portal/viewer/ViewerOperationsPage.jsx).
+원본 저장: `dt_project_operations.operations_json`. 각 경로별 행 키와 컬럼 내부 경로는 [필드 색인](../data/viewer-json-field-index.json)의 `rowKey`, `dbJsonPointerTemplate`을 따른다. 근거: [src/features/portal/viewer/ViewerOperationsPage.jsx](../../../src/features/portal/viewer/ViewerOperationsPage.jsx).
 
 | 하위 필드 | 자료형 | 생성·정규화·허용값 근거 |
 |---|---|---|
@@ -271,7 +274,7 @@ JSON 위치: `$operations.people[]`.
 
 JSON 위치: `$operations.tickets[]`.
 
-원본 저장: `dt_user_state.operations_json`. 각 경로별 행 키와 컬럼 내부 경로는 [필드 색인](../data/viewer-json-field-index.json)의 `rowKey`, `dbJsonPointerTemplate`을 따른다. 근거: [src/features/portal/viewer/ViewerOperationsPage.jsx](../../../src/features/portal/viewer/ViewerOperationsPage.jsx).
+원본 저장: `dt_project_operations.operations_json`. 각 경로별 행 키와 컬럼 내부 경로는 [필드 색인](../data/viewer-json-field-index.json)의 `rowKey`, `dbJsonPointerTemplate`을 따른다. 근거: [src/features/portal/viewer/ViewerOperationsPage.jsx](../../../src/features/portal/viewer/ViewerOperationsPage.jsx).
 
 | 하위 필드 | 자료형 | 생성·정규화·허용값 근거 |
 |---|---|---|
@@ -294,7 +297,7 @@ JSON 위치: `$operations.tickets[]`.
 
 JSON 위치: `$operations.{assets|people|tickets|notifications}[].history[]`.
 
-원본 저장: `dt_user_state.operations_json`. 각 경로별 행 키와 컬럼 내부 경로는 [필드 색인](../data/viewer-json-field-index.json)의 `rowKey`, `dbJsonPointerTemplate`을 따른다. 근거: [src/features/portal/viewer/operationsModel.js](../../../src/features/portal/viewer/operationsModel.js).
+원본 저장: `dt_project_operations.operations_json`. 각 경로별 행 키와 컬럼 내부 경로는 [필드 색인](../data/viewer-json-field-index.json)의 `rowKey`, `dbJsonPointerTemplate`을 따른다. 근거: [src/features/portal/viewer/operationsModel.js](../../../src/features/portal/viewer/operationsModel.js).
 
 | 하위 필드 | 자료형 | 생성·정규화·허용값 근거 |
 |---|---|---|
@@ -309,7 +312,7 @@ JSON 위치: `$operations.{assets|people|tickets|notifications}[].history[]`.
 
 JSON 위치: `$operations.profile`.
 
-원본 저장: `dt_user_state.operations_json`. 각 경로별 행 키와 컬럼 내부 경로는 [필드 색인](../data/viewer-json-field-index.json)의 `rowKey`, `dbJsonPointerTemplate`을 따른다. 근거: [src/features/portal/viewer/ViewerOperationsPage.jsx](../../../src/features/portal/viewer/ViewerOperationsPage.jsx).
+원본 저장: `dt_operator_profile.profile_json`. 각 경로별 행 키와 컬럼 내부 경로는 [필드 색인](../data/viewer-json-field-index.json)의 `rowKey`, `dbJsonPointerTemplate`을 따른다. 근거: [src/features/portal/viewer/ViewerOperationsPage.jsx](../../../src/features/portal/viewer/ViewerOperationsPage.jsx).
 
 | 하위 필드 | 자료형 | 생성·정규화·허용값 근거 |
 |---|---|---|
@@ -321,11 +324,11 @@ JSON 위치: `$operations.profile`.
 
 ## OperationsPreferences
 
-사용자 기본 보기 설정.
+설정 > 뷰어 설정. 브라우저·프로젝트별 기본 보기 설정이며 서버로 전송하지 않는다.
 
 JSON 위치: `$operations.preferences`.
 
-원본 저장: `dt_user_state.operations_json`. 각 경로별 행 키와 컬럼 내부 경로는 [필드 색인](../data/viewer-json-field-index.json)의 `rowKey`, `dbJsonPointerTemplate`을 따른다. 근거: [src/features/portal/viewer/ViewerOperationsPage.jsx](../../../src/features/portal/viewer/ViewerOperationsPage.jsx).
+원본 저장: `localStorage[digital-twin-viewer-preferences-v1]`. 각 경로별 행 키와 컬럼 내부 경로는 [필드 색인](../data/viewer-json-field-index.json)의 `rowKey`, `dbJsonPointerTemplate`을 따른다. 근거: [src/features/portal/viewer/SettingsWorkspace.jsx](../../../src/features/portal/viewer/SettingsWorkspace.jsx).
 
 | 하위 필드 | 자료형 | 생성·정규화·허용값 근거 |
 |---|---|---|
@@ -339,7 +342,7 @@ JSON 위치: `$operations.preferences`.
 
 JSON 위치: `$operations.notifications[]`.
 
-원본 저장: `dt_user_state.operations_json`. 각 경로별 행 키와 컬럼 내부 경로는 [필드 색인](../data/viewer-json-field-index.json)의 `rowKey`, `dbJsonPointerTemplate`을 따른다. 근거: [src/features/portal/viewer/operationsModel.js](../../../src/features/portal/viewer/operationsModel.js).
+원본 저장: `dt_project_operations.operations_json`. 각 경로별 행 키와 컬럼 내부 경로는 [필드 색인](../data/viewer-json-field-index.json)의 `rowKey`, `dbJsonPointerTemplate`을 따른다. 근거: [src/features/portal/viewer/operationsModel.js](../../../src/features/portal/viewer/operationsModel.js).
 
 | 하위 필드 | 자료형 | 생성·정규화·허용값 근거 |
 |---|---|---|

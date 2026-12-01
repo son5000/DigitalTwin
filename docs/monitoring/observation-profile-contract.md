@@ -4,6 +4,12 @@
 
 ## 저장 설정
 
+2026-12-01 게이지 소비 보완: 명시 `value:null`은 판독 보류이며 각도로 다시 계산하지 않는다. `value` 필드가 없고 reason이 없는 신선한 GOOD legacy 각도 전용 응답만 두 점 선형 환산한다. 서버의 0·비선형 value를 그대로 소비하며 value만 있을 때 바늘 각도를 역산하지 않는다. 아래 두 점 scale은 기존 FE 설정이며 H71의 방향·0도 통과·다중 눈금 설정을 대신하지 않는다.
+
+FE point/설비/revision/measurement와 실제 serverSensorId가 일치하는 최신 DTO를 사용한다. `quality:ERROR` 또는 `status:FAILED`는 판독 실패, 신선도 만료 또는 `is_current:false`는 오래된 결과, 유효 값 없는 결과는 판독 보류다. 이 경우 숫자와 바늘은 null이며 reason을 표시한다. 유효 숫자라도 명시 `state:null`이면 상태 미설정이다. 카드에는 전달된 measuredAt·method·configVersion 또는 config_version을 표시하고 브라우저 저장 시각을 촬영 시각으로 대신 사용하지 않는다.
+
+이는 기존 관측 DTO 소비 보완이다. H71 원시 응답 어댑터나 gauge-analysis 저장/판독 버튼을 연결한 것이 아니다. 서버 2D ROI·설정 version·고정 SDK frame_key/hash/센서 검증과 별도 명시 평가가 필요하다. FE rules를 서버 상태 구간으로 자동 변환하지 않는다. 프로젝트 analysisConfig 보관과 서버 판독 설정 저장 성공은 구분한다. [잔여 연결 조건](../integration/backend-api-coverage.md)을 함께 확인한다.
+
 | 항목 `metric` | 저장 정보 | 서버의 역할 |
 | --- | --- | --- |
 | `GENERAL` | `rules[]`: `metric`(`ultrasound.db`/`TEMPERATURE`), 온도 `statistic`(`min`/`average`/`max`), `operator`, `threshold`, `severity`; `analysisConfig.bands[]`: `id`, `name`, `fromHz`, `toHz` | 설비 기준 ROI 좌표에서 여러 초음파 센서를 융합하고 온도 데이터를 영역별로 집계합니다. 임계치 평가 결과를 주의/이상 이벤트로 보냅니다. |

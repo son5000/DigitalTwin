@@ -246,3 +246,21 @@ COMMENT ON COLUMN dt_project_revision.layout_json IS '복원의 기준이 되는
 COMMENT ON COLUMN dt_project_revision.layout_source_utf8 IS '수신한 layout 직렬화 문자열을 그대로 보존한다. 바이트 해시 검증 시 JSONB에서 다시 직렬화한 문자열을 사용하지 않는다.';
 COMMENT ON TABLE dt_user_state IS '현재 브라우저 로컬 운영 데이터의 별도 서버 저장소 제안. 공용 데이터와 개인 설정의 공유 범위에는 별도 API 정책이 필요하다.';
 COMMIT;
+
+-- 2026-11-30 운영 API 전용 저장소 제안. 실제 마이그레이션 적용 아님.
+-- dt_user_state는 이전 사용자별 단일 저장안이다. 새 공용 업무 기록에 사용하지 않는다.
+CREATE TABLE dt_project_operations (
+  project_id uuid PRIMARY KEY REFERENCES dt_project(project_id),
+  revision bigint NOT NULL DEFAULT 0 CHECK(revision >= 0),
+  operations_json jsonb NOT NULL DEFAULT '{"version":1,"assets":[],"people":[],"tickets":[],"reports":[],"notifications":[]}'::jsonb,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE dt_operator_profile (
+  project_id uuid NOT NULL REFERENCES dt_project(project_id),
+  user_key text NOT NULL,
+  profile_json jsonb NOT NULL DEFAULT '{}'::jsonb,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(project_id, user_key)
+);
+-- 프로필 갱신도 공용 revision과 같은 트랜잭션에서 처리한다.
+-- 인증 사용자 FK, 권한 검증, 요청 멱등성 결과 저장소는 실제 BE 스키마에 맞춰 추가한다.

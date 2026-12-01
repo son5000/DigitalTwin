@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import { getSensorFrame, monitoringApiBase } from "../api/monitoringClient";
 import { activeVisionSample } from "../model/sensorImageTransform";
 import { activeThermalSample, loadThermalSample } from "../model/thermalFrame";
+import { nextSensorFrameDelay, sensorFramePollMs } from "../model/sensorFramePolling.js";
+
+const pollMs = sensorFramePollMs(import.meta.env?.VITE_SENSOR_FRAME_POLL_MS);
 
 export default function useSensorProjectionFrames(sensors = [], suspended = false, { live = true } = {}) {
   // Moving a sensor must neither restart requests nor reload its scene.
@@ -19,6 +22,7 @@ export default function useSensorProjectionFrames(sensors = [], suspended = fals
     if (!selected.length) return;
     const controller = new AbortController(); let timer;
     async function refresh() {
+      const startedAt = performance.now();
       const results = await Promise.allSettled(selected.map(async ([bindingId, sensorId, kind, loadedAt]) => {
         try {
           if (loadedAt) {
@@ -31,7 +35,7 @@ export default function useSensorProjectionFrames(sensors = [], suspended = fals
       }));
       if (controller.signal.aborted) return;
       setState({ key, frames: results.filter((result) => result.status === "fulfilled").map(({ value }) => ({ ...value, quality: value.quality ?? "GOOD" })) });
-      if (selected.some((item) => !item[3])) timer = setTimeout(refresh, 5000);
+      if (selected.some((item) => !item[3])) timer = setTimeout(refresh, nextSensorFrameDelay(pollMs, performance.now() - startedAt));
     }
     void refresh();
     return () => { controller.abort(); clearTimeout(timer); };

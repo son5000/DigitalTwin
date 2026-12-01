@@ -161,7 +161,9 @@ function storageRoute(jsonPath) {
     [/^\$assets\.(equipment|textures|custom)\[\]\.?/, 'dt_asset_version.definition_json', '(asset_id, record_kind=collection, frontend_asset_id=record.id)'],
     [/^\$archive\.?/, 'dt_asset.archive_manifest_json', '(asset_id)'],
     [/^\$rois\[\]\.?/, 'dt_roi_record.roi_json', '(project_id, roi_id)'],
-    [/^\$operations\.?/, 'dt_user_state.operations_json', '(project_id, user_key)'],
+    [/^\$operations\.preferences\.?/, 'localStorage[digital-twin-viewer-preferences-v1]', '(browser origin, localProjectId)'],
+    [/^\$operations\.profile\.?/, 'dt_operator_profile.profile_json', '(project_id, authenticated user_key)'],
+    [/^\$operations\.?/, 'dt_project_operations.operations_json', '(project_id); LOCAL mode: browser ledger'],
     [/^\$registry\.?/, 'localStorage[digital-twin-projects-v1]', 'browser origin'],
   ];
   for(const [pattern,storage,rowKey] of routes) if(pattern.test(jsonPath)) return { storage, rowKey, dbJsonPointerTemplate:pointer(jsonPath.replace(pattern,'')) };

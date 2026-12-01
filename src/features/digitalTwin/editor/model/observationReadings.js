@@ -2,7 +2,8 @@ import { normalizeObservationPoint } from "./equipmentDetailModel.js";
 import { getSensorReadingState } from "./equipmentSetup.js";
 import { isFreshMeasurement } from "./monitoringContract.js";
 import { parseTemperatureCsv, temperatureSummary } from "./thermalFrame.js";
-import { assessRules, generalRulesFor, gaugeAngleForValue, gaugeValueForAngle, LED_COLORS, stateLabel, statePair } from "./observationProfiles.js";
+import { assessRules, generalRulesFor, LED_COLORS, stateLabel, statePair } from "./observationProfiles.js";
+import { gaugeReadingState } from "./gaugeReadingState.js";
 
 const temperatureCache = new WeakMap();
 function roiTemperatures(reading) {
@@ -50,7 +51,8 @@ export function observationReadings(point, sensors = [], readings = [], now = Da
       && reading.equipmentId === point.equipmentId && reading.revision === (point.revision ?? 0)
       && reading.measurementId === item.id && (item.metric === "ultrasound.db" || reading.dataSource === "SIMULATION"
         || (sensor?.serverSensorId && reading.sensorId === sensor.serverSensorId))
-      && isFreshMeasurement(reading, now)).sort((a, b) => Date.parse(b.measuredAt) - Date.parse(a.measuredAt))[0];
+      && (item.metric === "vision.gaugeValue" || isFreshMeasurement(reading, now))).sort((a, b) => Date.parse(b.measuredAt) - Date.parse(a.measuredAt))[0];
+    if (item.metric === "vision.gaugeValue") return gaugeReadingState(item, reading, now, preview);
     if (["vision.switchState", "vision.valveState"].includes(item.metric) && !preview) {
       const profile = item.analysisConfig ?? {};
       const pair = statePair(profile.pairId ?? (item.metric === "vision.valveState" ? "OPEN_CLOSED" : "POWER"));
@@ -79,11 +81,9 @@ export function observationReadings(point, sensors = [], readings = [], now = Da
         return { ...item, id: `${item.id}:${statistic}`, measurementId: item.id, name, statistic, value, state, unit: "°C", sampleCount: summary?.count ?? 0, preview: false };
       });
     }
-    const value = preview ? item.previewValue : item.metric === "vision.gaugeValue" && reading?.value == null
-      ? gaugeValueForAngle(item.analysisConfig?.scale, reading?.needleAngleDeg) : reading?.value;
-    const state = item.metric === "vision.gaugeValue" ? assessRules(value == null ? null : Number(value), item.rules) : getSensorReadingState(item, value);
-    return { ...item, value: state.level === "EMPTY" ? null : Number(value), state, preview: preview && state.level !== "EMPTY",
-      ...(item.metric === "vision.gaugeValue" ? { needleAngleDeg: Number.isFinite(reading?.needleAngleDeg) ? reading.needleAngleDeg : gaugeAngleForValue(item.analysisConfig?.scale, Number(value)) } : {}) };
+    const value = preview ? item.previewValue : reading?.value;
+    const state = getSensorReadingState(item, value);
+    return { ...item, value: state.level === "EMPTY" ? null : Number(value), state, preview: preview && state.level !== "EMPTY" };
   });
 }
 

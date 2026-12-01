@@ -8,6 +8,7 @@ export default function ObservationReadout({ point, sensors, readings, now, prev
     {rows.map((row) => <div key={row.id} data-level={row.state.level}>
       <span title={row.name}>{row.name}</span><strong>{row.displayValue ?? (row.value === null ? "수신 대기" : `${row.value} ${row.unit ?? ""}`)}</strong>
       {row.value !== null && <small>{row.preview ? "테스트 · " : ""}{row.state.label}</small>}
+      {row.reason && <small>{row.reason}</small>}
     </div>)}
   </div>;
 }

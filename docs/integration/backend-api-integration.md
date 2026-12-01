@@ -2,6 +2,20 @@
 
 기능별 연결 여부, 프론트에만 있는 계약, 백엔드에만 있는 경로는 [프론트·백엔드 API 대응표](backend-api-coverage.md)에 정리했다.
 
+## 2026-12-01 SDK 영상 문서 대조
+
+근거는 전달받은 `[프론트연동] 최신_FE와_SDK_영상_연결.md`의 최상단 **현재 FE 잔여 연결 인계(2026-11-30 재판정)**다. 과거 날짜별 요청보다 이 판정을 우선한다. 필수 MTL·시계 수정은 `b02e55f`로 push됐고 독립 H57 PUT/GET 필수 추가 요청은 철회됐다. 아래 추가 보완은 로컬 코드에 적용했으며 운영 배포·실물 SDK 연결 성공을 의미하지 않는다.
+
+| 항목 | 현재 FE 동작 | 백엔드 연동 영향 |
+|---|---|---|
+| 복수 MTL | 전체 문자열 exact 탐색의 basename fallback을 끄고 각 참조를 전체 목록에서 탐색. 단일/공백 파일명 유지 | 원본 OBJ·MTL·이미지와 hash 변경 없음 |
+| 화면 시계 | 수신 중지와 별도 effect로 1초마다 갱신 | legacy telemetry 중지, measuredAt·freshness 기준 유지 |
+| 영상 polling | `VITE_SENSOR_FRAME_POLL_MS`, 기본 2000ms, 허용 2000~60000ms. 요청 시작 기준으로 경과 시간을 제외하되 이전 요청 종료 후 예약 | 기존 frame GET의 빈도만 변경. 요청 중첩·취소 후 늦은 응답 방지. 2초 표시 지연·30fps 인수 결과는 아님 |
+| 게이지 DTO | 명시 value:null은 보류, 실제 0은 숫자 0. 빈 결과에 바늘 생성 금지. GOOD·신선한 legacy 각도 전용 DTO만 선형 환산 | 서버 비선형 value 우선, state:null은 상태 미설정. 사유·실패·오래됨·촬영 시각·method/configVersion 표시. H71 직접 연결 완료는 아님 |
+| 정합 저장/복원 | LOCAL calibration metadata를 전체 layout draft에 보관하고 프로젝트 GET으로 복원 | 독립 H57 자동 저장/조회나 pose 이중 역변환을 추가하지 않음 |
+
+검증: 이전 MTL·시계 관련 21건 통과 결과를 재사용했다. 이번 변경은 게이지 null/0/사유/식별자·오래됨과 polling 주기/취소/중첩 방지 회귀 5건, 변경 파일 ESLint, 현재 작업 트리 빌드로 한정했다. 전달 문서의 개발 환경 HTTP·새 Chrome 결과는 BE 보고이며 이번에 재실행하지 않았다. 동일 실물 센서 A→B 영상, 실제 3D 열화상 지속 표시, 운영 CORS·대형 ZIP은 미검증이다.
+
 2026-11-19 보완: 저장·게시·조회·신규 삭제는 [백엔드 전달용 통합 계약](project-save-publish-delete-handoff.md)을 먼저 본다. 삭제는 프론트 요청을 구현했으며 실제 백엔드 지원·배포는 미확인이다.
 
 근거: 백엔드 개발자가 전달한 `[프론트전달] 백엔드_접속과_기능별_연동_안내.docx`. 아래 경로는 실제 문서 계약이다. 기존 `project-*-api.md`의 `/projects/{id}/configuration`, `/viewer`, `/assets`, `/viewer/live` 및 프로젝트 `DELETE` 설명은 이전 프론트 제안으로, 현재 백엔드 구현 경로가 아니다.
@@ -30,8 +44,12 @@
 
 ## 현재 연동 제한
 
-- 기존 표시 자산의 명세·파일 조회, 해시 검사, glTF/GLB 모델 복원을 구현했다. 원본 OBJ/PLY/MTL·텍스처·커스텀 정의는 신규 제안 `/project-assets` ZIP 업로드/다운로드로 보존한다. 업로드 결과를 `assetManifest`에 전달하는 프론트는 구현했고, 해당 API와 `NATIVE_BUNDLE` 검증·게시 지원은 백엔드 작업이 필요하다. 상세 요청은 [백엔드 전달 문서](backend-viewer-asset-handoff.md)를 참조한다.
+- 표시 자산 조회·해시 검사·glTF/GLB 복원과 native 원본 ZIP의 `/project-assets` 업로드·다운로드를 구현했다. 전달 문서 H73은 개발 환경의 복수 MTL/PLY 저장·새 브라우저 복원을 보고한다. 이 경로를 일괄 미구현으로 분류하지 않는다. FE native 한도 512MiB와 BE native 1GiB·멤버별 제한은 별개이며 자동 상향하지 않았다. 운영 형식·한도 인수는 별도다.
 - 현재 SYNTHETIC 목업은 `layout.hierarchy.nodes` 및 설비/모델 연결 정보가 없다. 실제 에디터 전체 저장본으로 다시 게시해야 하며 프론트는 누락된 구성을 임의 생성하지 않는다.
 - 기존 백엔드 문서에 프로젝트 삭제 API가 없었다. 현재 목록은 신규 DELETE를 호출하고 서버 성공 후 로컬 사본을 정리한다. 서버의 논리 삭제·게시본 접근 차단·자산 정책은 통합 계약에 따라 구현해야 한다.
-- 기존 프론트 전용 `/projects/{id}/rois`, 설비별 `/monitoring` SSE, 센서 보정 PUT 경로는 백엔드 문서에서 미구현이다. 서버 프로젝트에서는 이 경로로 관측값을 요청하지 않는다. 백엔드 ROI·임계치·오디오·평가 API는 별도 모델 매핑이 필요하다.
+- 서버 프로젝트의 legacy ROI·설비 telemetry는 중지 상태를 유지한다. 전달 문서는 H57 정합 v1/v2/v3, H58/H72 온도 preview/readings, H66 ACK, H71 gauge-analysis의 개발 환경 구현을 보고한다. API 부재와 FE 미연결을 구분하며 표시용 draft 보존을 분석 원장 활성화로 취급하지 않는다. 선행 조건은 [대응표](backend-api-coverage.md)의 잔여 항목을 따른다.
 - `WSS /events`의 실제 브라우저 handshake·Origin 허용 여부와 서버 저장·게시·뷰어 전체 흐름은 백엔드 환경에서 아직 검증되지 않았다. 로컬 검증은 요청 형식과 빌드에 한정된다.
+
+## 2026-11-30 운영 데이터 통신
+
+[자산관리·오퍼레이션 API](../api/project-operations-api.md)는 기존 projectRequest와 VITE_PROJECT_API_BASE를 재사용한다. 서버 연결 프로젝트는 serverProjectId로 /projects/{id}/operations를 조회하고 항목별로 저장한다. localStorage에는 보기 설정만 저장하며 업무 데이터의 오류 대체 저장은 없다. 순수 로컬 프로젝트의 기존 대장은 유지한다. 신규 API의 실제 BE 지원·인증은 미확인이다. credentials는 same-origin이며 기존 데모 로그인은 서버 인증을 제공하지 않는다. 운영 전 동일 출처 프록시/인증 및 프로젝트 권한 계약을 검증해야 한다.
