@@ -47,6 +47,49 @@ test("PLY TextureFile 참조가 여러 이미지 중 같은 이름 추정보다 
   assert.deepEqual(prepared.resources.warnings, []);
 });
 
+test("같은 줄의 복수 MTL 경로를 각각 탐색하고 평탄화된 파일도 모두 복원한다", async () => {
+  for (const flattened of [false, true]) {
+    const path = (value) => flattened ? value.split("/").at(-1) : value;
+    const prepared = await prepareScanUpload([
+      file("scan/model.obj", obj("../materials/paint.mtl ../materials/trim.mtl")),
+      file(path("materials/paint.mtl"), "newmtl paint\nmap_Kd ../textures/paint.png"),
+      file(path("materials/trim.mtl"), "newmtl trim\nmap_Kd ../textures/trim.png"),
+      file(path("textures/paint.png")), file(path("textures/trim.png")),
+    ]);
+    for (const resources of [prepared.resources, await inspectScanResources(prepared.record.files, prepared.primary, {
+      materialReference: prepared.bindingChanges.relatedSourceKey,
+      textureReference: prepared.bindingChanges.textureSourceKey,
+    })]) {
+      assert.deepEqual(resources.materials.map(({ file }) => file.name), ["paint.mtl", "trim.mtl"]);
+      assert.deepEqual(resources.usedImages.map((file) => file.name), ["paint.png", "trim.png"]);
+      assert.deepEqual(resources.warnings, []);
+    }
+  }
+});
+
+test("단일 MTL의 공백·인용부호·basename fallback을 유지한다", async () => {
+  for (const reference of ["../materials/paint.mtl", "../materials/Panel Paint.mtl", '"../materials/Panel Paint.mtl"']) {
+    const name = reference.includes("Panel") ? "Panel Paint.mtl" : "paint.mtl";
+    const prepared = await prepareScanUpload([
+      file("model.obj", obj(reference)), file(name, "newmtl paint\nmap_Kd textures/color.png"), file("color.png"),
+    ]);
+    assert.deepEqual(prepared.resources.materials.map(({ file }) => file.name), [name]);
+    assert.deepEqual(prepared.resources.usedImages.map((file) => file.name), ["color.png"]);
+    assert.deepEqual(prepared.resources.warnings, []);
+  }
+});
+
+test("복수 MTL 중 basename이 중복되면 경고하고 다른 참조는 계속 연결한다", async () => {
+  const prepared = await prepareScanUpload([
+    file("model.obj", obj("missing/paint.mtl materials/trim.mtl")),
+    file("a/paint.mtl", "newmtl wrong"), file("b/paint.mtl", "newmtl wrong"),
+    file("materials/trim.mtl", "newmtl trim\nmap_Kd trim.png"), file("trim.png"),
+  ]);
+  assert.deepEqual(prepared.resources.materials.map(({ file }) => file.name), ["trim.mtl"]);
+  assert.deepEqual(prepared.resources.usedImages.map((file) => file.name), ["trim.png"]);
+  assert.deepEqual(prepared.resources.warnings, ["재질 파일 누락: missing/paint.mtl"]);
+});
+
 test("PLY 참조 이름과 달라도 함께 등록한 이미지가 한 개면 즉시 연결한다", async () => {
   const prepared = await prepareScanUpload([file("texture.png"), file("model.ply", ply("ColorMapping.png"))]);
   assert.equal(prepared.bindingChanges.textureSourceKey, "texture.png");

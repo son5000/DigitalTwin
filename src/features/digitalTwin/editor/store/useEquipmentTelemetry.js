@@ -11,6 +11,12 @@ export default function useEquipmentTelemetry(projectId, equipmentId, rois, susp
   const roisRef = useRef(rois);
   useEffect(() => { roisRef.current = rois; }, [rois]);
   const key = `${projectId}:${equipmentId}:${demo}`;
+  // Server projects receive frames separately. Their freshness clock must keep
+  // advancing even when this legacy telemetry subscription is suspended.
+  useEffect(() => {
+    const clock = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(clock);
+  }, []);
   useEffect(() => {
     if (!equipmentId || suspended) return;
     let active = true, stream, timer, requestId = 0;
@@ -69,8 +75,7 @@ export default function useEquipmentTelemetry(projectId, equipmentId, rois, susp
       stream.onerror = () => { requestId++; if (active) setState((previous) => ({ ...previous, status: "RECONNECTING", textures: [], hotspots: [], readings: [], error: "관측 연결이 끊겼습니다. 자동 재연결 중입니다." })); };
     }
     void Promise.resolve().then(() => { if (active) void start(); });
-    const clock = setInterval(() => setNow(Date.now()), 1000);
-    return () => { active = false; controller.abort(); stream?.close(); clearInterval(timer); clearInterval(clock); };
+    return () => { active = false; controller.abort(); stream?.close(); clearInterval(timer); };
   }, [key, projectId, equipmentId, demo, suspended]);
 
   async function acknowledge(alarm) {

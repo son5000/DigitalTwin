@@ -18,7 +18,7 @@ function pathKey(value) {
 
 // Prefer the referenced relative path; a flattened picker may resolve a unique
 // basename, but must never choose arbitrarily between identically named files.
-export function findScanFile(files, reference, owner = "") {
+export function findScanFile(files, reference, owner = "", { basenameFallback = true } = {}) {
   if (!reference) return null;
   const directory = scanFilePath({ name: owner }).replaceAll("\\", "/").split("/").slice(0, -1).join("/");
   for (const candidate of [directory ? `${directory}/${unquote(reference)}` : reference, reference]) {
@@ -26,6 +26,7 @@ export function findScanFile(files, reference, owner = "") {
     if (matches.length === 1) return matches[0];
     if (matches.length > 1) return null;
   }
+  if (!basenameFallback) return null;
   const name = pathKey(reference).split("/").at(-1);
   const matches = files.filter((file) => pathKey(file.name) === name);
   return matches.length === 1 ? matches[0] : null;
@@ -76,8 +77,14 @@ export async function inspectScanResources(files, primary, { materialReference, 
       if (/^vt\s/.test(line)) hasUv = true;
       if (/^mtllib\s/i.test(line)) {
         const value = line.replace(/^mtllib\s+/i, "").split(" #")[0].trim();
-        const exact = findScanFile(files, value, scanFilePath(primary));
-        materialNames.push(...(exact ? [value] : (value.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map(unquote)));
+        // A whole mtllib line may contain several paths. Basename fallback here
+        // would match only the final path and silently discard earlier MTLs.
+        const exact = findScanFile(files, value, scanFilePath(primary), { basenameFallback: false });
+        const references = (value.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map(unquote);
+        // Preserve flattened, unquoted single filenames containing spaces.
+        const single = references.filter((reference) => fileExtension(reference) === "MTL").length === 1
+          && findScanFile(files, value, scanFilePath(primary));
+        materialNames.push(...(exact || single ? [value] : references));
       }
     } else {
       if (line === "end_header") return false;
