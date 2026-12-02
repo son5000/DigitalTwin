@@ -41,7 +41,7 @@ export default function RoiDashboard({ roi, sensors = [], readings, now, connect
       <span>{receivedCount && connection === "DISCONNECTED" ? "관측 데이터 표시 중" : demo ? CONNECTION_LABELS.DEMO : CONNECTION_LABELS[connection] ?? "데이터 연결 대기"}</span>
       <strong>수신 {receivedCount} / {rows.length}</strong>
     </div>}
-    {geometryChanged && <p className={styles.error} role="alert">모델이 변경되어 측정값을 표시할 수 없습니다. 설정에서 관측 영역을 확인하세요.</p>}
+    {geometryChanged && <p className={styles.error} role="alert">모델이 변경되어 측정값을 표시할 수 없습니다. 설정에서 ROI를 확인하세요.</p>}
     {measurement?.metric !== "GENERAL" && <dl className={styles.metricCards}>
       {rows.map((row) => <div key={row.id} data-status={row.state.level}>
         <dt>{row.name}</dt>

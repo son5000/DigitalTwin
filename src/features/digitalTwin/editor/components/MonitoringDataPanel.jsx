@@ -134,7 +134,7 @@ export default function MonitoringDataPanel({ section = "AUDIO", equipment, proj
     </>}
     {(layerError || (section === "ALARMS" && telemetry.error)) && <p className={styles.error} role="alert">{layerError || telemetry.error}</p>}
     {section === "AUDIO" && <>
-    <p className={styles.hint}>표면이나 관측 영역을 선택할 때마다 해당 위치의 소리를 새로 요청해 재생합니다.</p>
+    <p className={styles.hint}>표면이나 ROI를 선택할 때마다 해당 위치의 소리를 새로 요청해 재생합니다.</p>
     <select aria-label="소리 선택 방식" value={source} onChange={(event) => { const next = event.target.value; setSource(next); setPicking(next === "SURFACE" && Boolean(equipmentId) && !sensorView); onRoiSelect(next === "ROI" ? roiId : ""); setError(""); }}><option value="SURFACE">3D 표면에서 위치 선택</option><option value="ROI">ROI 목록에서 영역 선택</option></select>
     <div className={styles.audioSourceDetail}>
     {source === "SURFACE" ? <>
@@ -142,8 +142,8 @@ export default function MonitoringDataPanel({ section = "AUDIO", equipment, proj
       {sensorView && <p className={styles.hint}>자유 시점에서 위치를 선택하세요.</p>}
       {point && <small className={styles.hint}>선택 위치 · {referencePoint.position.map((value) => value.toFixed(2)).join(", ")} m</small>}
     </> : <>
-      <label>소리를 들을 영역<select aria-label="소리를 들을 ROI" value={selectedRoi?.id ?? ""} onChange={(event) => { setRoiId(event.target.value); onSimulationTargetChange?.(event.target.value); onRoiSelect(event.target.value); }}><option value="">관측 영역 선택</option>{audioRois.map((roi) => <option key={roi.id} value={roi.id}>{roi.name}</option>)}</select></label>
-      {!audioRois.length && <p className={styles.hint}>저장된 일반 관측 영역이 없습니다.</p>}
+      <label>소리를 들을 영역<select aria-label="소리를 들을 ROI" value={selectedRoi?.id ?? ""} onChange={(event) => { setRoiId(event.target.value); onSimulationTargetChange?.(event.target.value); onRoiSelect(event.target.value); }}><option value="">ROI 선택</option>{audioRois.map((roi) => <option key={roi.id} value={roi.id}>{roi.name}</option>)}</select></label>
+      {!audioRois.length && <p className={styles.hint}>저장된 일반 ROI가 없습니다.</p>}
     </>}
     </div>
     {source === "ROI" && audioReading?.value !== null && audioReading?.value !== undefined && <div className={styles.audioSignal} role="status"><span>선택 영역의 초음파</span><strong>{audioReading.value.toFixed(1)} <small>dB</small></strong><small>{audioReading.state?.label ?? "수신 중"}</small></div>}

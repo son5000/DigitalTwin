@@ -1,3 +1,4 @@
+import { viewerFetch } from "../../../portal/viewer/viewerCommunication.js";
 import { validateCalibration, validateTelemetry, mediaUrl } from "../model/monitoringContract.js";
 import { validTemperatureGrid } from "../model/sensorProjection.js";
 import { MAX_THERMAL_CSV_BYTES, parseTemperatureCsv } from "../model/thermalFrame.js";
@@ -11,7 +12,7 @@ function requireLegacyMonitoring(feature) {
 }
 export async function monitoringRequest(path, options = {}) {
   if (!monitoringApiBase) throw new Error("관측 서버가 연결되지 않았습니다.");
-  const response = await fetch(`${monitoringApiBase}${path}`, {
+  const response = await viewerFetch(`${monitoringApiBase}${path}`, {
     credentials: "same-origin", ...options,
     signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(10000)]) : AbortSignal.timeout(10000),
     headers: { ...(options.body ? { "Content-Type": "application/json" } : {}), ...options.headers },
@@ -48,7 +49,7 @@ export async function getSensorFrame(sensorId, signal, kind) {
     if (csv == null) {
       const url = mediaUrl(result.temperatureCsvUrl);
       if (!url) throw new Error("온도 CSV 주소를 확인하세요.");
-      const response = await fetch(url, { credentials: "same-origin", signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10000)]) : AbortSignal.timeout(10000) });
+      const response = await viewerFetch(url, { credentials: "same-origin", signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10000)]) : AbortSignal.timeout(10000) });
       if (!response.ok) throw new Error(`온도 CSV 요청 실패 (${response.status})`);
       if (Number(response.headers.get("content-length")) > MAX_THERMAL_CSV_BYTES) throw new Error("온도 CSV는 16MB 이하여야 합니다.");
       csv = await response.text();
@@ -80,7 +81,7 @@ export async function uploadRoiReferenceImage(projectId, equipmentId, roiId, mea
   form.append("roiId", roiId); form.append("measurementId", measurementId);
   form.append("sourceRect", JSON.stringify(frame.sourceRect));
   form.append("sourceQuad", JSON.stringify(frame.sourceQuad));
-  const response = await fetch(`${monitoringApiBase}${equipmentPath(projectId, equipmentId)}/roi-reference-assets`, {
+  const response = await viewerFetch(`${monitoringApiBase}${equipmentPath(projectId, equipmentId)}/roi-reference-assets`, {
     method: "POST", credentials: "same-origin", body: form, signal: AbortSignal.timeout(20000),
   });
   if (!response.ok) throw new Error(`기준 사진을 서버에 저장하지 못했습니다 (${response.status}).`);

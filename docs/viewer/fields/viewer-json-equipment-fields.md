@@ -207,15 +207,15 @@ JSON 위치: `viewerPreset.equipmentEnvironments.{equipmentId}`.
 
 | 하위 필드 | 자료형 | 생성·정규화·허용값 근거 |
 |---|---|---|
-| `backgroundColor` | string | color(source.backgroundColor, "#f5f5f5") |
-| `groundColor` | string | color(source.groundColor, "#a1a1a1") |
-| `gridColor` | string | color(source.gridColor, "#1f6c98") |
-| `groundMode` | string | ["VISIBLE", "TRANSLUCENT", "SECTION", "HIDDEN"].includes(source.groundMode) ? source.groundMode : "VISIBLE" |
+| `backgroundColor` | string | color(source.backgroundColor, "#000000") |
+| `groundColor` | string | color(source.groundColor, "#482828") |
+| `gridColor` | string | color(source.gridColor, "#3ef9da") |
+| `groundMode` | string | ["VISIBLE", "TRANSLUCENT", "SECTION", "HIDDEN"].includes(source.groundMode) ? source.groundMode : "HIDDEN" |
 | `groundOpacity` | number | number(source.groundOpacity, 0.28, 0, 1) |
 | `groundSize` | number | number(source.groundSize, 5, 0.1, 10000) |
 | `groundHeight` | number | number(source.groundHeight, 0, -1000, 1000) |
 | `gridVisible` | boolean | source.gridVisible !== false |
-| `gridSpacing` | number | number(source.gridSpacing, 0.5, 0.01, 1000) |
+| `gridSpacing` | number | number(source.gridSpacing, 0.1, 0.01, 1000) |
 
 ## EquipmentView
 

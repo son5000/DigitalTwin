@@ -179,8 +179,8 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
         planeWidth: new Vector3(...vertices[0]).distanceTo(new Vector3(...vertices[1])),
         planeHeight: new Vector3(...vertices[0]).distanceTo(new Vector3(...vertices[3])),
         virtualCameraRegion: cameraRegion, imageBinding, thermalBinding, measurements });
-      if (!createdId) throw new Error("관측 영역을 저장하지 못했습니다. 다시 시도하세요.");
-      closeCreation(); setError(editor ? "관측 영역을 추가했습니다." : "영역을 지정했습니다. 오른쪽에서 이름과 경보 기준을 확인한 뒤 저장하세요.");
+      if (!createdId) throw new Error("ROI를 저장하지 못했습니다. 다시 시도하세요.");
+      closeCreation(); setError(editor ? "ROI를 추가했습니다." : "영역을 지정했습니다. 오른쪽에서 이름과 경보 기준을 확인한 뒤 저장하세요.");
     } catch (issue) { setError(issue.message || "영역을 연결하지 못했습니다."); }
   }
   const imageView = currentImage ? <div className={styles.image} data-drawing={Boolean(adding && configuration)} onDragStart={(event) => event.preventDefault()}
@@ -189,10 +189,12 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
     <img src={currentImage} alt={`${camera?.name} 시점의 설비 2D 이미지`} draggable="false" onDragStart={(event) => event.preventDefault()} />
     {savedPoints.map((point) => { const rect = point.virtualCameraRegion.rect; const regionStyle = { left: `${rect.x * 100}%`, top: `${rect.y * 100}%`, width: `${rect.width * 100}%`, height: `${rect.height * 100}%` };
       return editor || adding ? <span key={point.id} className={styles.savedRegion} style={regionStyle}><b>{point.name}</b></span>
-        : <button key={point.id} type="button" className={styles.savedRegion} style={regionStyle} aria-label={`${point.name} 관측 영역 보기`} aria-pressed={selectedRoiId === point.id} onClick={() => onRoiSelect?.(point.id)}><b>{point.name}</b></button>; })}
+        : <button key={point.id} type="button" data-viewer-overlay className={styles.savedRegion} style={regionStyle} aria-label={`${point.name} ROI 보기`} aria-pressed={selectedRoiId === point.id} onClick={() => onRoiSelect?.(point.id)}><b>{point.name}</b></button>; })}
     {adding && configuration && !start && <span className={styles.canvasPrompt}>이미지에서 드래그</span>}
     {start && end && <span className={styles.selection} style={{ left: `${Math.min(start.x, end.x) * 100}%`, top: `${Math.min(start.y, end.y) * 100}%`, width: `${Math.abs(end.x - start.x) * 100}%`, height: `${Math.abs(end.y - start.y) * 100}%` }} />}
-  </div> : <p className={styles.imagePending}>관측 이미지를 준비하고 있습니다.</p>;
+  </div> : <div className={styles.imagePending} role="status" aria-label="관측 이미지 불러오는 중">
+    <span className={styles.loadingDots} aria-hidden="true"><i /><i /><i /></span>
+  </div>;
   return <>
     {cameras.length > 0 && !editor && <nav className={styles.launch} data-camera-safe-ui data-panel-open={panelOpen} aria-label="가상 카메라 목록">
       <div className={styles.launchHeading}><strong>가상 카메라</strong><span>{cameras.length}개</span></div>
@@ -208,7 +210,7 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
               {cameras.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select></label>
           </nav>}
-          {editor && <div className={styles.heading}><strong>{adding ? "새 관측 영역" : camera.name}</strong><span>{adding ? camera.name : `관측 영역 ${savedPoints.length}개`}</span></div>}
+          {editor && <div className={styles.heading}><strong>{adding ? "새 ROI" : camera.name}</strong><span>{adding ? camera.name : `ROI ${savedPoints.length}개`}</span></div>}
           {editor && cameras.length > 1 && <nav className={styles.cameraNavigation} aria-label="가상 카메라 이동">
             <label className={styles.cameraSelector}><span className={styles.navigationLabel}>카메라</span>
               <select value={camera.id} onChange={(event) => switchCamera(event.target.value)}>
@@ -223,7 +225,7 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
               <button type="button" aria-pressed={thermalEnabled} onClick={() => onThermalChange?.(true)}>열화상</button>
             </div>}
             {canAdd && (adding ? <button type="button" className={`${styles.headerButton} ${styles.backButton}`} onClick={closeCreation}>영역 추가 취소</button>
-            : <button type="button" className={editor ? styles.addButton : styles.addRegionButton} aria-label="이 카메라에 관측 영역 추가" title="이 카메라에 관측 영역 추가" onClick={() => { setAdding(true); setError(""); }}>{editor ? "+" : "+ 관측 영역 추가"}</button>)}
+            : <button type="button" className={editor ? styles.addButton : styles.addRegionButton} aria-label="이 카메라에 ROI 추가" title="이 카메라에 ROI 추가" onClick={() => { setAdding(true); setError(""); }}>{editor ? "+" : "+ ROI 추가"}</button>)}
             {!editor && selectedPoint && !adding && !roiEditing && <button type="button" className={`${styles.headerButton} ${styles.settingsButton}`} onClick={onEditSelectedRoi} aria-label={`${selectedPoint.name} 설정`}>설정</button>}
             <button type="button" className={`${styles.headerButton} ${styles.closeButton}`} onClick={() => onActiveChange(null)}>닫기</button></div></header>
         {canAdd && adding && <div className={styles.creationBar}><strong>무엇을 확인할까요?</strong>
@@ -235,15 +237,15 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
             {selectedPoint?.geometryType === "PLANE" && <p className={styles.regionInfo} aria-label="관측 범위 크기">
               가로 {selectedPoint.planeWidth.toFixed(2)} m · 세로 {selectedPoint.planeHeight.toFixed(2)} m
             </p>}</div>
-          <aside className={styles.roiDetails} aria-label={selectedPoint ? "관측 영역 상세" : `${camera.name} 관측 영역 목록`} aria-busy={roiLoading} data-editing={roiEditing} data-overview={!adding && !selectedPoint}>
-            <div className={styles.scopeHeading}><strong>{adding ? "새 관측 영역" : selectedPoint?.name ?? camera.name}</strong></div>
-            {!adding && !selectedPoint && (savedPoints.length ? <nav ref={regionListRef} className={styles.regionList} aria-label="관측 영역 목록">
+          <aside className={styles.roiDetails} aria-label={selectedPoint ? "ROI 상세" : `${camera.name} ROI 목록`} aria-busy={roiLoading} data-editing={roiEditing} data-overview={!adding && !selectedPoint}>
+            <div className={styles.scopeHeading}><strong>{adding ? "새 ROI" : selectedPoint?.name ?? camera.name}</strong></div>
+            {!adding && !selectedPoint && (savedPoints.length ? <nav ref={regionListRef} className={styles.regionList} aria-label="ROI 목록">
               <ul>{savedPoints.map((point) => { const status = roiStatuses[point.id] ?? "NO_DATA"; return <li key={point.id}>
                 <button type="button" title={`${point.name} · ${ROI_STATUS_LABELS[status] ?? "수신 대기"}`} onClick={() => onRoiSelect?.(point.id)}>
                   <span className={styles.regionName}>{point.name}</span><span className={styles.regionStatus} data-status={status}>{ROI_STATUS_LABELS[status] ?? "수신 대기"}</span>
                 </button>
               </li>; })}</ul>
-            </nav> : <p className={styles.emptyRegions}>등록된 관측 영역이 없습니다.</p>)}
+            </nav> : <p className={styles.emptyRegions}>등록된 ROI가 없습니다.</p>)}
             {adding ? <p>확인할 항목을 고른 뒤 왼쪽 이미지에서 영역을 드래그하세요.</p> : selectedPoint && roiLoading
               ? <div className={styles.analysisStatus} role="status" aria-live="polite"><span className={styles.analysisSpinner} aria-hidden="true" /><div><span>관측 데이터를 분석하는 중…</span></div></div>
               : selectedPoint ? roiDetails : null}

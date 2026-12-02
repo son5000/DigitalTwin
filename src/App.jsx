@@ -10,6 +10,7 @@ import CustomWorkshopPage from "@/features/customAssets/components/CustomWorksho
 import DigitalTwinEditorPage from "@/features/digitalTwin/editor/DigitalTwinEditorPage";
 import LandingPage from "@/features/portal/landing/LandingPage";
 import ProjectsPage from "@/features/portal/projects/ProjectsPage";
+import ProjectSaveFailureDialog from "@/features/portal/projects/ProjectSaveFailureDialog";
 import ProjectViewerPage from "@/features/portal/projects/ProjectViewerPage";
 import { getOperationsSection } from "@/features/portal/viewer/operationsNavigation";
 
@@ -50,7 +51,7 @@ function AppRoute() {
 }
 
 function App() {
-  return <CustomAssetProvider><AppRoute /></CustomAssetProvider>;
+  return <CustomAssetProvider><AppRoute /><ProjectSaveFailureDialog /></CustomAssetProvider>;
 }
 
 export default App;

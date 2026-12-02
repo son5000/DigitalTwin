@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { reportCommunicationError } from "../../../portal/viewer/viewerCommunication.js";
 import { resultPositionToModel } from "../model/equipmentCoordinateFrame.js";
 import { getEnclosureScanSlot } from "../model/equipmentEnclosure.js";
 import { isFreshMeasurement, mediaUrl } from "../model/monitoringContract.js";
@@ -81,7 +82,7 @@ export function bindMonitoringLayers({ renderedEquipment, getOptions, getSensors
           };
           walk(model, "");
           if (!applied) options.onLayerError?.("대상 메쉬의 UV 또는 경로를 찾을 수 없습니다. 서버 매핑을 확인하세요.");
-        }, undefined, () => { if (!disposed && generation === version) options.onLayerError?.("관측 텍스처를 불러오지 못했습니다."); });
+        }, undefined, () => { if (!disposed && generation === version) { options.onLayerError?.("관측 텍스처를 불러오지 못했습니다."); reportCommunicationError({}, { media: true }); } });
       });
     },
     dispose() { disposed = true; clear(); },

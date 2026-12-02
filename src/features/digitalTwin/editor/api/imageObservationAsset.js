@@ -1,4 +1,5 @@
 import { textureAssetRepository } from "./textureAssetRepository.js";
+import { viewerFetch } from "../../../portal/viewer/viewerCommunication.js";
 import { sensorImageTransform } from "../model/sensorImageTransform.js";
 import { getSensorFrame, monitoringApiBase } from "./monitoringClient.js";
 
@@ -11,7 +12,7 @@ export async function captureObservationImage(sensor, displayedFrame = null, { l
     source = { ...source, url:frame.url, measuredAt:frame.measuredAt };
   }
   if (!source.url) throw new Error("비전 카메라의 원본 이미지를 먼저 불러오세요.");
-  const response = await fetch(source.url, { signal: AbortSignal.timeout(15000) });
+  const response = await viewerFetch(source.url, { signal: AbortSignal.timeout(15000) });
   if (!response.ok) throw new Error(`원본 이미지를 가져오지 못했습니다 (${response.status}).`);
   const blob = await response.blob();
   if (blob.size > 32 * 1024 * 1024) throw new Error("관측 기준 이미지는 32MB 이하로 등록하세요.");

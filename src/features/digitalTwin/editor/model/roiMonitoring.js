@@ -135,7 +135,7 @@ export function validateRoi(roi) {
       || (surface.type === "PLANE" && !validPlane(surface, roi.imageBinding, roi.virtualCameraRegion ?? roi.observationPoint?.virtualCameraRegion))
       || !Array.isArray(roi.measurements) || roi.measurements.some((item) => !item.id || !item.metric || !Array.isArray(item.rules)
         || item.rules.some((rule) => !["gt", "gte", "lt", "lte"].includes(rule.operator) || !Number.isFinite(rule.threshold) || !["WARNING", "DANGER"].includes(rule.severity)))) {
-      throw new Error("관측 영역의 위치, 크기와 측정 항목을 확인하세요.");
+      throw new Error("ROI의 위치, 크기와 측정 항목을 확인하세요.");
     }
     return { ...roi, name: roi.name.trim() };
   }

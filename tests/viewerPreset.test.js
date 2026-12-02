@@ -84,17 +84,18 @@ test("설비별 배경·지면은 독립적으로 저장되고 잘못된 값은 
   assert.equal(restored.B.groundMode, "HIDDEN");
   assert.equal(restored.B.gridSpacing, 0.01);
   assert.equal(restored.B.groundSize, 10000);
-  assert.equal(restored.B.backgroundColor, "#f5f5f5");
+  assert.equal(restored.B.backgroundColor, "#000000");
   assert.equal(restored.C, undefined);
 });
 
 test("모델 관제 화면의 환경과 카메라 기본값을 사용한다", () => {
   assert.deepEqual(normalizeEquipmentEnvironment(), {
-    backgroundColor: "#f5f5f5", groundColor: "#a1a1a1", gridColor: "#1f6c98",
-    groundMode: "VISIBLE", groundOpacity: 0.28, groundSize: 5, groundHeight: 0,
-    gridVisible: true, gridSpacing: 0.5,
+    backgroundColor: "#000000", groundColor: "#482828", gridColor: "#3ef9da",
+    groundMode: "HIDDEN", groundOpacity: 0.28, groundSize: 5, groundHeight: 0,
+    gridVisible: true, gridSpacing: 0.1,
   });
   assert.equal(normalizeEquipmentView({ position: [0, 1, 3], target: [0, 1, 0], up: [0, 1, 0] }).fov, 60);
+  assert.equal(normalizeEquipmentEnvironment({ gridSpacing: 0.5 }).gridSpacing, 0.5);
 });
 
 test("환경 변경은 지면·격자에 적용되고 전용 설정 해제 시 기본 화면으로 복원한다", () => {

@@ -13,7 +13,10 @@ export function sameProjectValue(a, b) {
 }
 
 export async function persistImportedProject(localId, deps = projectPersistenceDeps, options = {}) {
-  const { signal, storage = window.localStorage, onProgress = () => {} } = options;
+  const { signal, storage = window.localStorage } = options;
+  let stage = "저장 요청 사전 검증";
+  const timeline = [{ stage, at: new Date().toISOString() }];
+  const onProgress = (message) => { stage = message; timeline.push({ stage, at: new Date().toISOString() }); options.onProgress?.(message); };
   const project = deps.readProjects(storage).projects.find((item) => item.id === localId);
   if (!project) throw new Error("로컬 프로젝트를 찾을 수 없습니다.");
   let checkpoint = options.checkpoint ?? project.pendingSave;
@@ -90,11 +93,14 @@ export async function persistImportedProject(localId, deps = projectPersistenceD
         checkpoint.expectedRevision, checkpoint.assetManifest);
       remember();
     }
+    onProgress("서버 저장 확인 후 브라우저 상태를 갱신하는 중입니다.");
     deps.markProjectSavedRevision(localId, checkpoint.layout, checkpoint.saved.revision, storage, checkpoint.serverProjectId);
     deps.setProjectPendingSave(localId, null, storage);
     return { localImported: true, serverSaved: true, projectId: checkpoint.serverProjectId, revision: checkpoint.saved.revision };
   } catch (error) {
     error.importCheckpoint = checkpoint;
+    error.saveStage = stage;
+    error.saveTimeline = timeline;
     throw error;
   }
 }

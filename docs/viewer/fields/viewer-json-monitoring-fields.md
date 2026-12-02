@@ -235,7 +235,7 @@ JSON 위치: `observationPoints[]`, `observationConfig.observationPoints[]`.
 | `*` | JSON (확장/병합) | point |
 | `id` | string | point.id ?? createId("OBSERVATION_POINT") |
 | `equipmentId` | string&#124;null | point.equipmentId ?? null |
-| `name` | string | point.name ?? "관측 영역" |
+| `name` | string | point.name ?? "ROI" |
 | `geometryType` | string | point.geometryType === "PLANE" ? "PLANE" : "SPHERE" |
 | `planeWidth` | number | Math.max(.01, Math.min(100, Number(point.planeWidth) &#124;&#124; .3)) |
 | `planeHeight` | number | Math.max(.01, Math.min(100, Number(point.planeHeight) &#124;&#124; .3)) |

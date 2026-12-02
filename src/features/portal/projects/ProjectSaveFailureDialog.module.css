@@ -1,0 +1,13 @@
+.dialog { position: fixed; inset: 0; margin: auto; box-sizing: border-box; width: min(780px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; padding: 24px; border: 1px solid var(--portal-border, #ccd4df); border-radius: 12px; background: var(--portal-surface, #fff); color: var(--portal-text, #182c44); font-size: 14px; line-height: 1.6; }
+.dialog::backdrop { background: rgb(0 0 0 / 45%); }
+.dialog h2 { margin: 0 0 16px; font-size: 20px; word-break: keep-all; }
+.dialog p, .dialog dd { overflow-wrap: anywhere; }
+.dialog dl { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 8px; }
+.dialog dd { margin: 0; }
+.dialog summary { cursor: pointer; padding: 10px 0; }
+.dialog pre { max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; background: var(--portal-bg, #f2f5f9); border: 1px solid var(--portal-border, #ccd4df); border-radius: 6px; font-size: 12px; }
+.actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.actions button { min-height: 44px; padding: 8px 16px; border: 1px solid #9cacbf; border-radius: 6px; background: var(--portal-surface, #fff); color: inherit; cursor: pointer; }
+.actions button:last-child { background: #285caa; color: #fff; }
+.dialog :focus-visible { outline: 3px solid #467fd5; outline-offset: 2px; }
+.notice { font-size: 12px; }

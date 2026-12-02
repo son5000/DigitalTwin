@@ -114,7 +114,7 @@ export function normalizeObservationPoint(point = {}) {
     ...point,
     id: point.id ?? createId("OBSERVATION_POINT"),
     equipmentId: point.equipmentId ?? null,
-    name: point.name ?? "관측 영역",
+    name: point.name ?? "ROI",
     geometryType: point.geometryType === "PLANE" ? "PLANE" : "SPHERE",
     planeWidth: Math.max(.01, Math.min(100, Number(point.planeWidth) || .3)),
     planeHeight: Math.max(.01, Math.min(100, Number(point.planeHeight) || .3)),

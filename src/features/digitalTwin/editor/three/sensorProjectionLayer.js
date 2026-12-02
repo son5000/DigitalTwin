@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { reportCommunicationError } from "../../../portal/viewer/viewerCommunication.js";
 import { applySensorView, fitSensorCameraNear } from "./sensorCamera.js";
 import { getCombinedDoorPanelSurface, getEnclosureSurfaces, isCombinedDoorSurface } from "../model/equipmentEnclosure.js";
 import { normalizeSensorProjection, sensorProjectionFrame, temperaturePixels } from "../model/sensorProjection.js";
@@ -308,7 +309,7 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
             else { state.ready = false; state.error = "수신한 온도 분포의 유효한 픽셀을 확인하세요."; }
           } else if (frame) {
             const url = mediaUrl(frame.url, options.demo || sensor.dataSource === "DEMO");
-            new THREE.TextureLoader().load(url, accept, undefined, () => { if (!disposed && generation === state.generation) state.error = "영상을 불러오지 못했습니다. 이미지 주소와 접근 권한을 확인하세요."; });
+            new THREE.TextureLoader().load(url, accept, undefined, () => { if (!disposed && generation === state.generation) { state.error = "영상을 불러오지 못했습니다. 이미지 주소와 접근 권한을 확인하세요."; reportCommunicationError({}, { media: true }); } });
           }
         }
         const enabled = (surfaceMapped && options.continuousVision) || !projectionMode || projectionMode === p.kind;

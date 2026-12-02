@@ -57,7 +57,7 @@ export default function ViewerSimulationPanel({ simulation }) {
                     ? [...current, zone.id] : current.filter((id) => id !== zone.id));
                 }} />
                 : <span className={styles.signalDot} aria-hidden="true" />}
-              <span className={styles.zoneName}><strong>{zone.label}</strong>{zone.roiIds.length > 0 && <small>관측 영역 {zone.roiIds.length}개</small>}</span>
+              <span className={styles.zoneName}><strong>{zone.label}</strong>{zone.roiIds.length > 0 && <small>ROI {zone.roiIds.length}개</small>}</span>
               <span className={styles.zoneReading}><strong>{zone.active ? `${zone.levelDb?.toFixed(1) ?? simulation.levelDb} dB` : "대기"}</strong>
                 {zone.active && zone.roiIds.length > 0 && <small>{STATUS_LABELS[zone.state]}</small>}</span>
               </label>
@@ -67,7 +67,7 @@ export default function ViewerSimulationPanel({ simulation }) {
             </div>)}
           </div>
           {manualEmpty && <p className={styles.note}>발생 구역을 하나 이상 선택하세요.</p>}
-          {!simulation.zoneStatuses.some((zone) => zone.roiIds.length) && <p className={styles.note}>관측 영역을 등록하면 경보 기준에 따른 상태도 표시됩니다.</p>}
+          {!simulation.zoneStatuses.some((zone) => zone.roiIds.length) && <p className={styles.note}>ROI를 등록하면 경보 기준에 따른 상태도 표시됩니다.</p>}
         </section>
         <div className={styles.fields}>
           <label>초음파 세기<span>dB</span><input type="number" min="0" max="140" step="1" value={simulation.levelDb} onChange={(event) => simulation.setLevelDb(Number(event.target.value))} /></label>

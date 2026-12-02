@@ -118,15 +118,13 @@ export async function createProjectAssetArchive(projectId, layout) {
 export async function sendProjectBundle(project, blob, signal) {
   if (projectApiBase) throw new Error("현재 백엔드는 프로젝트 ZIP 전송 경로를 제공하지 않습니다. ZIP은 내려받아 보관해 주세요.");
   if (!monitoringApiBase) throw new Error("프로젝트 서버 주소가 설정되지 않았습니다.");
-  const response = await fetch(`${monitoringApiBase}/projects/${encodeURIComponent(project.id)}/bundle`, {
+  const { diagnosticRequest, responseError } = await import("./projectSaveDiagnostics.js");
+  const { body: result } = await diagnosticRequest(`${monitoringApiBase}/projects/${encodeURIComponent(project.id)}/bundle`, {
     method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/zip" }, body: blob,
-    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(600000)]) : AbortSignal.timeout(600000),
-  });
-  if (!response.ok) throw new Error(response.status === 404 ? "서버의 프로젝트 ZIP 저장 기능이 준비되지 않았습니다."
-    : `서버에 프로젝트를 저장하지 못했습니다 (${response.status}).`);
-  const result = await response.json();
+    signal,
+  }, 600000);
   if (result?.projectId !== project.id || !Number.isInteger(result.revision) || result.revision < 1)
-    throw new Error("서버의 프로젝트 저장 확인값을 검증할 수 없습니다.");
+    throw responseError("서버의 프로젝트 저장 확인값을 검증할 수 없습니다.", result);
   return result;
 }
 

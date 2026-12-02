@@ -3,6 +3,7 @@ import { getSensorFrame, monitoringApiBase } from "../api/monitoringClient";
 import { activeVisionSample } from "../model/sensorImageTransform";
 import { activeThermalSample, loadThermalSample } from "../model/thermalFrame";
 import { nextSensorFrameDelay, sensorFramePollMs } from "../model/sensorFramePolling.js";
+import { reportCommunicationError } from "../../../portal/viewer/viewerCommunication.js";
 
 const pollMs = sensorFramePollMs(import.meta.env?.VITE_SENSOR_FRAME_POLL_MS);
 
@@ -31,7 +32,7 @@ export default function useSensorProjectionFrames(sensors = [], suspended = fals
               resolution: { width: temperatureGrid.width, height: temperatureGrid.height } };
           }
           return { ...await getSensorFrame(sensorId, controller.signal, kind), bindingId, kind };
-        } catch (error) { return { bindingId, kind, error: error.message, quality: "ERROR" }; }
+        } catch (error) { reportCommunicationError(error, { signal: controller.signal }); return { bindingId, kind, error: error.message, quality: "ERROR" }; }
       }));
       if (controller.signal.aborted) return;
       setState({ key, frames: results.filter((result) => result.status === "fulfilled").map(({ value }) => ({ ...value, quality: value.quality ?? "GOOD" })) });

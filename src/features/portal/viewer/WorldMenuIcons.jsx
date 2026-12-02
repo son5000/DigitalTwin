@@ -33,7 +33,7 @@ export function NotificationCenterIcon(props) {
 }
 
 export function ViewerSettingsIcon(props) {
-  return <IconBase {...props}><path d="M2.5 12s3.5-5 9.5-5 9.5 5 9.5 5-3.5 5-9.5 5-9.5-5-9.5-5Z" /><circle cx="12" cy="12" r="2.5" /><path d="M18.5 4.5v-2M18.5 8.5v-2M15.5 5.5h2M19.5 5.5h2" /></IconBase>;
+  return <IconBase {...props}><path d="m9 3-.5 2.5-2 1.2L4 6l-2 3 2 1.8v2.4L2 15l2 3 2.5-.7 2 1.2L9 21h6l.5-2.5 2-1.2 2.5.7 2-3-2-1.8v-2.4L22 9l-2-3-2.5.7-2-1.2L15 3Z" /><circle cx="12" cy="12" r="3" /></IconBase>;
 }
 
 export function ProfileBadgeIcon(props) {

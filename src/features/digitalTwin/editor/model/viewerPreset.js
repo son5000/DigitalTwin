@@ -6,15 +6,15 @@ export function normalizeEquipmentEnvironment(source = {}) {
   const color = (value, fallback) => /^#[0-9a-f]{6}$/i.test(value ?? "") ? value : fallback;
   const number = (value, fallback, min, max) => Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
   return {
-    backgroundColor: color(source.backgroundColor, "#f5f5f5"),
-    groundColor: color(source.groundColor, "#a1a1a1"),
-    gridColor: color(source.gridColor, "#1f6c98"),
-    groundMode: ["VISIBLE", "TRANSLUCENT", "SECTION", "HIDDEN"].includes(source.groundMode) ? source.groundMode : "VISIBLE",
+    backgroundColor: color(source.backgroundColor, "#000000"),
+    groundColor: color(source.groundColor, "#482828"),
+    gridColor: color(source.gridColor, "#3ef9da"),
+    groundMode: ["VISIBLE", "TRANSLUCENT", "SECTION", "HIDDEN"].includes(source.groundMode) ? source.groundMode : "HIDDEN",
     groundOpacity: number(source.groundOpacity, 0.28, 0, 1),
     groundSize: number(source.groundSize, 5, 0.1, 10000),
     groundHeight: number(source.groundHeight, 0, -1000, 1000),
     gridVisible: source.gridVisible !== false,
-    gridSpacing: number(source.gridSpacing, 0.5, 0.01, 1000),
+    gridSpacing: number(source.gridSpacing, 0.1, 0.01, 1000),
   };
 }
 

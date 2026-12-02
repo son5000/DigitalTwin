@@ -42001,7 +42001,7 @@
     },
     {
       "file": "src/features/digitalTwin/editor/model/equipmentDetailModel.js",
-      "sha256": "34ae32239b0fa7945d8860092476df8fdeca625572c5c211d8bc528fb6e0f2a2"
+      "sha256": "7fafa305cec8ffca2f8bdd6801d20bb036a7301ed0b29738383a5f7020b9a575"
     },
     {
       "file": "src/features/digitalTwin/editor/model/floorSpatialModel.js",
@@ -42029,7 +42029,7 @@
     },
     {
       "file": "src/features/digitalTwin/editor/model/roiMonitoring.js",
-      "sha256": "6cb58e4efba6cfd94d2d2429374ee9cf6e4da71d2b62ec7099cc7677491b8c57"
+      "sha256": "437537a0f5c96ac2ae4bdd9fa677706e512ef9e75e8f4a2a0f4e91e02727798d"
     },
     {
       "file": "src/features/digitalTwin/editor/model/sensorHeatmap.js",
@@ -42049,7 +42049,7 @@
     },
     {
       "file": "src/features/digitalTwin/editor/model/viewerPreset.js",
-      "sha256": "bcd9b3a037740096fc068effa97e48bd870274235ca56a2c4acb952c10b7181f"
+      "sha256": "37af381781d7da1d77236fdaf8d05c4678b9e895003b6154db09b8b0fb824e22"
     },
     {
       "file": "src/features/digitalTwin/editor/utils/stairStructure.js",

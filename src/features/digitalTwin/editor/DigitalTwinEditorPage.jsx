@@ -11,6 +11,7 @@ import { monitoringApiBase } from "@/features/digitalTwin/editor/api/monitoringC
 import { markProjectPublishedRevision, readProjects } from "@/features/portal/projects/projectRepository";
 import { projectApiBase, publishProjectConfiguration } from "@/features/portal/projects/projectConfigurationApi";
 import { persistImportedProject } from "@/features/portal/projects/projectPersistence.js";
+import { reportSaveFailure } from "@/features/portal/projects/projectSaveDiagnostics.js";
 import BuildingDetailNavigator from "@/features/digitalTwin/editor/components/BuildingDetailNavigator";
 import EditorToolbar from "@/features/digitalTwin/editor/components/EditorToolbar";
 import EnvironmentSettingsPanel from "@/features/digitalTwin/editor/components/EnvironmentSettingsPanel";
@@ -923,15 +924,20 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
       const { signal } = controller;
       setIsSaving(true);
       setSaveStatus("3D 파일과 텍스처를 준비하고 서버에 전송하는 중입니다…");
+      let stage = "서버 초안 저장";
+      let savedResult = null;
       try {
         const projects = readProjects();
         const projectId = projects.activeId;
         const result = await persistImportedProject(projectId, undefined, { signal, layout: payload, onProgress: setSaveStatus });
+        savedResult = result;
         const serverProjectId = result.projectId;
         if (finalStatus === "READY") {
+          stage = "초안 저장 완료 후 게시 검증·공개";
           setSaveStatus("서버 게시 검증과 공개를 진행하는 중입니다…");
           await publishProjectConfiguration(serverProjectId, result.revision, signal);
           signal.throwIfAborted();
+          stage = "서버 게시 완료 후 브라우저 상태 갱신";
           markProjectPublishedRevision(projectId, result.revision);
         }
         setSaveStatus(`서버 ${finalStatus === "READY" ? "게시" : "초안 저장"} 완료 · 버전 ${result.revision}`);
@@ -939,6 +945,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
         if (signal.aborted) return;
         // The layout was saved locally before attempting the server request.
         setSaveStatus(`로컬 저장 완료 · 서버 저장 실패: ${error.message}`);
+        reportSaveFailure(error, { localSaved: true, stage, confirmedDraftRevision: savedResult?.revision, serverProjectId: savedResult?.projectId });
       } finally {
         projectSaveControllerRef.current = null;
         if (!signal.aborted) setIsSaving(false);
@@ -1094,6 +1101,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
       setSaveStatus(`프로젝트 ZIP을 서버로 전송했습니다 · 저장 버전 ${result.revision}`);
     } catch (error) {
       setSaveStatus(`서버 저장 실패 · ${error.message}`);
+      reportSaveFailure(error, { localSaved: false, stage: "이전 방식 ZIP 서버 전송" });
     } finally {
       setIsExporting(false);
     }

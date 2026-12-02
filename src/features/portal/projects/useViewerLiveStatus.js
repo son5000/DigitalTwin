@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { projectApiBase } from "./projectConfigurationApi.js";
+import { reportCommunicationError } from "../viewer/viewerCommunication.js";
 import { getViewerEquipmentContext } from "../viewer/worldTreeModel.js";
 import { loadEnclosureSnapshot, loadEquipmentMapping, openViewerEvents, summarizeEnclosure } from "./projectViewerLiveApi.js";
 
@@ -79,6 +80,7 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
         };
         stream.onclose = () => {
           if (!active) return;
+          reportCommunicationError();
           setState((current) => ({ ...current, key, status: "RECONNECTING", error: "실시간 통지를 다시 연결하는 중입니다.", now: Date.now() }));
           reconnectTimer = setTimeout(connect, 3000);
         };

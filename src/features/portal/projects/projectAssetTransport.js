@@ -1,5 +1,7 @@
 import { isRecord, projectApiBase, projectRequest } from "./projectConfigurationApi.js";
 import { readProjectArchive } from "./projectArchive.js";
+import { responseError } from "./projectSaveDiagnostics.js";
+import { viewerFetch } from "../viewer/viewerCommunication.js";
 
 export const NATIVE_ASSET_KIND = "NATIVE_BUNDLE";
 export const MAX_REMOTE_ASSET_BYTES = 512 * 1024 * 1024;
@@ -38,7 +40,7 @@ export async function verifyAssetBlob(blob, expectedHash, expectedSize) {
 }
 
 // Pin file downloads to API paths. Never follow an arbitrary URL from a manifest.
-export async function downloadAssetFile(path, signal, { base = projectApiBase, fetcher = fetch } = {}) {
+export async function downloadAssetFile(path, signal, { base = projectApiBase, fetcher = viewerFetch } = {}) {
   if (!base) throw new Error("프로젝트 API 주소가 설정되지 않았습니다.");
   const requestSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(120000)]) : AbortSignal.timeout(120000);
   const response = await fetcher(`${base}${path}`, { signal: requestSignal, credentials: "same-origin", redirect: "error" });
@@ -76,9 +78,11 @@ export async function uploadNativeAssetBundle(projectId, blob, signal, request =
     if ([404, 405, 501].includes(error.status)) throw new Error("백엔드의 원본 자산 저장 API(POST /api/v1/project-assets)가 아직 준비되지 않았습니다. 로컬 저장은 유지됩니다.", { cause: error });
     throw error;
   }
-  const reference = assertAssetReference(result?.asset);
+  let reference;
+  try { reference = assertAssetReference(result?.asset); }
+  catch (error) { throw responseError(error.message, result); }
   if (reference.kind !== NATIVE_ASSET_KIND || reference.archive_sha256.toLowerCase() !== archiveHash
-    || reference.manifest_sha256.toLowerCase() !== manifestHash) throw new Error("서버가 저장한 원본 ZIP의 해시를 확인할 수 없습니다.");
+    || reference.manifest_sha256.toLowerCase() !== manifestHash) throw responseError("서버가 저장한 원본 ZIP의 해시를 확인할 수 없습니다.", result);
   return reference;
 }
 

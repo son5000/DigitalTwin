@@ -42,7 +42,7 @@
 
 ### 연동 현황 — `integration/`
 
-최신 ZIP 자동 저장 적용 결과: [zip-import-persistence-integration.md](integration/zip-import-persistence-integration.md). BE 전달서 v1.0과의 차이, 재시도, 원문 보존 및 운영 CORS 확인을 기록한다.
+최신 ZIP 가져오기·명시적 서버 저장 적용 결과: [zip-import-persistence-integration.md](integration/zip-import-persistence-integration.md). BE 전달서 v1.0과의 차이, 상세 실패 진단, 재시도, 원문 보존 및 운영 CORS 확인을 기록한다.
 
 | 파일 | 정의하는 내용 / 언제 보는가 | 관리 |
 |---|---|---|

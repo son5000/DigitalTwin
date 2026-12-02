@@ -18,7 +18,7 @@ export default function ObservationCreationFields({ equipment, sensors, onPlace 
         unit:OBSERVATION_METRICS[metric][1], sensorId:"", visible:true, rules:[] })) });
   }
   return <fieldset className={styles.settingsGroup}>
-    <legend>새 관측 영역</legend>
+    <legend>새 ROI</legend>
     <strong>1. 관측할 항목</strong>
     <ObservationMetricChoices values={metrics} onChange={setMetrics} />
     {!!metrics.length && <>

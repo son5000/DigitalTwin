@@ -155,7 +155,7 @@ export default function GeneralObservationDashboard({ roi, point, rows, equipmen
     queueMicrotask(() => { if (active) setAudio({ url, measuredAt: new Date().toISOString() }); });
     return () => { active = false; URL.revokeObjectURL(url); };
   }, [listening, demo, bandId, signalValue, overview]);
-  const thermalSection = <section className={styles.section} aria-label="관측 영역 열화상">
+  const thermalSection = <section className={styles.section} aria-label="ROI 열화상">
       <div className={styles.heading}><strong>{overview ? "온도 분포" : "영역 온도"}</strong></div>
       {hasTemperature ? <div className={styles.thermalReadout} data-average-near-end={averageNearEnd} data-has-thresholds={temperatureRules.length > 0}>
         <div className={styles.palette} aria-hidden="true"><span className={styles.paletteBar} style={{ background: thermalGradient ?? undefined }} />
@@ -177,7 +177,7 @@ export default function GeneralObservationDashboard({ roi, point, rows, equipmen
   return <div className={styles.dashboard} data-compact={compact}>
     {latestMeasurement && <RelativeUpdatedAt value={latestMeasurement} />}
     {!compact && thermalSection}
-    <section className={styles.section} aria-label="관측 영역 초음파">
+    <section className={styles.section} aria-label="ROI 초음파">
       <div className={styles.heading}><strong>{overview ? "초음파" : "영역 초음파"}</strong><span className={styles.signalValue} data-empty={signalValue == null}>{signalValue == null ? "수신 대기" : <>{Number(signalValue).toFixed(1)} <small>dB</small></>}</span></div>
       {ultrasound?.sourceNames?.length > 0 && <small className={styles.sourceNames}>{ultrasound.sourceNames.join(", ")}</small>}
       {ultrasoundRules.length > 0 && <div className={styles.ultrasoundThresholds} aria-label="초음파 현재값과 판정 기준">

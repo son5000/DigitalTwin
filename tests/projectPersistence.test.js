@@ -47,7 +47,12 @@ test("lost draft response survives reload and reconciles without repeating the w
   f.deps.saveProjectConfiguration = async (id, layout, signal, base, assetManifest) => {
     f.calls.push(["draft"]); written = { id, revision: base + 1, layout, assetManifest }; throw new TypeError("lost response");
   };
-  await assert.rejects(api.persistImportedProject("local", f.deps, f), /lost/);
+  await assert.rejects(api.persistImportedProject("local", f.deps, f), (error) => {
+    assert.match(error.message, /lost/);
+    assert.match(error.saveStage, /초안/);
+    assert.ok(error.saveTimeline.some((entry) => entry.stage.includes("모델")));
+    return true;
+  });
   f.deps.projectRequest = async () => ({ project: written });
   const result = await api.persistImportedProject("local", f.deps, { storage: f.storage });
   assert.equal(result.revision, 1); assert.deepEqual(f.calls.map(c => c[0]), ["upload", "create", "draft"]);

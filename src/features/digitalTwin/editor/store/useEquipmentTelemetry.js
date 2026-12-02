@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { equipmentPath, loadEquipmentTelemetry, monitoringApiBase, acknowledgeAlarm, readAlarmAcknowledgements } from "../api/monitoringClient";
 import { validateTelemetry } from "../model/monitoringContract";
 import { demoReading } from "../model/monitoringDemo";
+import { reportCommunicationError } from "../../../portal/viewer/viewerCommunication.js";
 
 const EMPTY = { textures: [], hotspots: [], readings: [], alarms: [] };
 export default function useEquipmentTelemetry(projectId, equipmentId, rois, suspended = false) {
@@ -72,7 +73,7 @@ export default function useEquipmentTelemetry(projectId, equipmentId, rois, susp
         try { const latest = await loadEquipmentTelemetry(projectId, equipmentId, controller.signal); if (version === requestId) accept(latest); }
         catch (error) { if (active && version === requestId) setState((previous) => ({ ...previous, status: "ERROR", error: error.message })); }
       };
-      stream.onerror = () => { requestId++; if (active) setState((previous) => ({ ...previous, status: "RECONNECTING", textures: [], hotspots: [], readings: [], error: "관측 연결이 끊겼습니다. 자동 재연결 중입니다." })); };
+      stream.onerror = () => { requestId++; if (active) { reportCommunicationError(); setState((previous) => ({ ...previous, status: "RECONNECTING", textures: [], hotspots: [], readings: [], error: "관측 연결이 끊겼습니다. 자동 재연결 중입니다." })); } };
     }
     void Promise.resolve().then(() => { if (active) void start(); });
     return () => { active = false; controller.abort(); stream?.close(); clearInterval(timer); };

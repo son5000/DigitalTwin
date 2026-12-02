@@ -1,4 +1,6 @@
-import { ENCLOSURE_WALLS, getEnclosure, getEnclosureDoor, getEnclosureDoorLabel, getEnclosureScanSlot, resizeEnclosureDoor } from "../model/equipmentEnclosure";
+import { ENCLOSURE_WALLS, getEnclosure, getEnclosureBodyAppearance, getEnclosureDoor, getEnclosureDoorLabel, getEnclosureScanSlot, resizeEnclosureDoor } from "../model/equipmentEnclosure";
+import { EQUIPMENT_MATERIAL_PRESET_IDS } from "../constants/materialPresets";
+import MaterialAppearanceEditor from "./MaterialAppearanceEditor";
 import NumericField from "./NumericField";
 import { getEquipmentModelMode, invalidateEquipmentModelSetup } from "../model/equipmentSetup.js";
 import styles from "./MonitoringSettingsPanel.module.css";
@@ -47,6 +49,12 @@ export default function EquipmentEnclosureFields({ equipment, bindings = [], onU
   const mode = getEquipmentModelMode(equipment, bindings);
   const initialModelPending = equipment.metadata?.initialModelPending === true;
   function update(changes) { onUpdateEquipment({ enclosure: { ...equipment.enclosure, ...changes }, metadata: { detailSetup: invalidateEquipmentModelSetup(equipment, { scan: mode === "BOTH" }) } }); }
+  function updateMaterial(changes) {
+    const appearance = { ...getEnclosureBodyAppearance(equipment), color: c.color, opacity: c.opacity, ...changes };
+    // Keep legacy enclosure overrides and the body material slot in sync.
+    onUpdateEquipment({ appearance, appearanceSlots: { ...equipment.appearanceSlots, body: appearance },
+      enclosure: { ...equipment.enclosure, color: appearance.color, opacity: appearance.opacity } });
+  }
   function resizeDoor(side, index, value) {
     const changes = resizeEnclosureDoor(equipment, side, index, value);
     if (changes) update(changes);
@@ -76,9 +84,10 @@ export default function EquipmentEnclosureFields({ equipment, bindings = [], onU
         <h4 className={styles.subsectionTitle}>문 구성</h4>
         <DoorSetFields equipment={equipment} side="FRONT" onChange={update} onSizeChange={resizeDoor} />
         <DoorSetFields equipment={equipment} side="REAR" onChange={(changes) => update({ rear: { ...equipment.enclosure?.rear, ...changes } })} onSizeChange={resizeDoor} />
-        <h4 className={styles.subsectionTitle}>외관 표시</h4>
-        <label className={styles.field}><span>외관 색상</span><input type="color" value={c.color} onChange={(event) => update({ color: event.target.value })} /></label>
-        <label className={styles.field}><span>불투명도 · {Math.round(c.opacity * 100)}%</span><input type="range" min=".05" max="1" step=".05" value={c.opacity} onChange={(event) => update({ opacity: Number(event.target.value) })} /></label>
+        <h4 className={styles.subsectionTitle}>외관 재질</h4>
+        <p className={styles.help}>캐비닛의 벽·문·내부 칸막이에 적용됩니다. 재질을 선택한 뒤 색상과 표면 질감을 조절하세요.</p>
+        <MaterialAppearanceEditor compact showEdges presetIds={EQUIPMENT_MATERIAL_PRESET_IDS}
+          appearance={{ ...getEnclosureBodyAppearance(equipment), color: c.color, opacity: c.opacity }} onChange={updateMaterial} />
         {(c.doorCount > 0 || c.rear.doorCount > 0) && <><label className={styles.check}><input type="checkbox" checked={c.interactive} onChange={(event) => update({ interactive: event.target.checked })} />화면에서 문 열기·닫기 허용</label><p className={styles.help}>설정한 상태로 시작합니다. 문을 숨겨도 센서는 열린 문을 따라갑니다.</p></>}
     </>}
   </fieldset>;

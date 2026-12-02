@@ -1,0 +1,56 @@
+.scope { display: contents; }
+
+/* Extra scope specificity keeps shared editor styles intact outside the viewer. */
+.scope.scope.scope :is(button, summary):not([data-viewer-overlay]) {
+  border-style: solid;
+  border-width: 1px;
+  border-color: transparent var(--viewer-button-edge, #8da4b9) var(--viewer-button-edge, #8da4b9) transparent;
+  border-radius: 10px;
+  background: linear-gradient(180deg, var(--viewer-surface-top, #233446), var(--viewer-surface-bottom, #111e2d));
+  box-shadow: inset 0 1px 0 var(--viewer-highlight, #ffffff20), 1px 2px 0 var(--viewer-button-depth, #070f1b), 2px 4px 8px #0002;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background .16s ease, border-color .16s ease, box-shadow .16s ease, translate .16s ease, scale .1s ease;
+}
+.scope.scope.scope :is(button, summary):is([aria-pressed="true"], [aria-pressed="mixed"], [aria-expanded="true"], [aria-current="true"]):not([data-viewer-overlay]) {
+  border-color: transparent var(--tool-accent, var(--viewer-accent, #75dfd2)) var(--tool-accent, var(--viewer-accent, #75dfd2)) transparent;
+  background: var(--viewer-selected, #244b51);
+}
+@media (hover: hover) {
+  .scope.scope.scope :is(button, summary):not([data-viewer-overlay]):not(:disabled):not([aria-disabled="true"]):hover {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--viewer-surface-top, #233446) 92%, white), var(--viewer-surface-bottom, #111e2d));
+    border-color: transparent var(--tool-accent, var(--viewer-accent, #75dfd2)) var(--tool-accent, var(--viewer-accent, #75dfd2)) transparent;
+    box-shadow: inset 0 1px 0 var(--viewer-highlight, #ffffff20), 1px 3px 0 var(--viewer-button-depth, #070f1b), 2px 6px 12px #0003;
+    translate: 0 -1px;
+  }
+}
+.scope.scope.scope :is(button, summary):not([data-viewer-overlay]):not(:disabled):not([aria-disabled="true"]):active {
+  translate: 0 2px;
+  scale: .98;
+  box-shadow: inset -1px -1px 2px #0003;
+}
+.scope.scope.scope :is(button, summary):focus-visible {
+  outline: 2px solid var(--viewer-accent, #75dfd2);
+  outline-offset: 3px;
+}
+.scope.scope.scope :is(button, summary):is(:disabled, [aria-disabled="true"]):not([data-viewer-overlay]) {
+  opacity: .5;
+  filter: saturate(.25);
+  box-shadow: none;
+  translate: none;
+  scale: none;
+  cursor: not-allowed;
+}
+.rippleClip { position: fixed; z-index: 10001; overflow: hidden; pointer-events: none; }
+.ripple { position: absolute; border-radius: 50%; background: currentColor; animation: ripple .42s ease-out both; }
+@keyframes ripple {
+  from { transform: translate(-50%, -50%) scale(0); opacity: .18; }
+  to { transform: translate(-50%, -50%) scale(1); opacity: 0; }
+}
+@media (pointer: coarse) {
+  .scope.scope.scope :is(button, summary):not([data-viewer-overlay]) { min-width: 44px; min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scope.scope.scope :is(button, summary):not([data-viewer-overlay]) { transition: none !important; translate: none !important; scale: none !important; }
+  .rippleClip { display: none; }
+}

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { reportCommunicationError } from "../../../portal/viewer/viewerCommunication.js";
 
 let queue = Promise.resolve();
 const abortError = () => new DOMException("Cancelled", "AbortError");
@@ -10,6 +11,7 @@ export function parseScanInWorker(source, type, signal) {
     return new Promise((resolve, reject) => {
       const worker = new Worker(new URL("./scanParser.worker.js", import.meta.url), { type: "module" });
       const finish = (error, data) => {
+        if (error?.message === "MODEL_DOWNLOAD_FAILED") reportCommunicationError(error, { signal });
         signal?.removeEventListener("abort", cancel);
         worker.terminate();
         if (error) reject(error); else resolve(data);

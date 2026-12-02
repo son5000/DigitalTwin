@@ -140,7 +140,7 @@ export function removeProject(id, storage = window.localStorage) {
 export function updateProjectObservationPoints(projectId, update, storage = window.localStorage) {
   const registry = readProjects(storage);
   const project = registry.projects.find((item) => item.id === projectId);
-  if (!project) throw new Error("프로젝트를 저장한 뒤 관측 영역을 저장하세요.");
+  if (!project) throw new Error("프로젝트를 저장한 뒤 ROI를 저장하세요.");
   const points = update(project.layout.observationConfig?.observationPoints ?? project.layout.observationPoints ?? []);
   const layout = { ...project.layout, savedAt: new Date().toISOString(), observationPoints: points,
     observationConfig: { ...(project.layout.observationConfig ?? {

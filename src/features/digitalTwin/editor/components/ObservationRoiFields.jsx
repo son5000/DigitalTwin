@@ -34,13 +34,13 @@ export default function ObservationRoiFields({ equipment, points = [], selectedP
       ...(nextKind !== "VISION" ? { imageAnalysis:null } : { geometryType:"PLANE" }) });
   }
   return <div className={styles.roiEditor}>
-    {!compact && (onSelect || onPlace) && <section className={styles.settingsGroup} aria-label="관측 영역 선택" data-setup-field="roi-add">
-      <div className={styles.sectionHeading}><strong>{virtualCameraOnly ? "등록된 관측 영역" : "관측 영역"}</strong><span>{points.length}개</span></div>
+    {!compact && (onSelect || onPlace) && <section className={styles.settingsGroup} aria-label="ROI 선택" data-setup-field="roi-add">
+      <div className={styles.sectionHeading}><strong>{virtualCameraOnly ? "등록된 ROI" : "ROI"}</strong><span>{points.length}개</span></div>
       <label className={styles.field}><span>{virtualCameraOnly ? "영역 선택" : "편집할 영역"}</span><select value={selectedPoint?.id ?? ""} onChange={(event) => onSelect(event.target.value)}>
         <option value="" disabled>{points.length ? "영역을 선택하세요" : "등록된 영역이 없습니다"}</option>
         {points.map((point, index) => <option key={point.id} value={point.id}>{index + 1}. {point.name} · 항목 {point.measurements.length}개</option>)}
       </select></label>
-      {onPlace && <details open={!points.length || undefined}><summary>새 관측 영역 추가</summary><ObservationCreationFields equipment={equipment} sensors={sensors} onPlace={onPlace} /></details>}
+      {onPlace && <details open={!points.length || undefined}><summary>새 ROI 추가</summary><ObservationCreationFields equipment={equipment} sensors={sensors} onPlace={onPlace} /></details>}
     </section>}
     {selectedPoint && <div key={selectedPoint.id} className={styles.roiEditor}>
       <section className={styles.settingsGroup} aria-label="관측 항목 선택" data-setup-field="roi-measurements">
@@ -55,7 +55,7 @@ export default function ObservationRoiFields({ equipment, points = [], selectedP
           <p className={styles.help}>{virtualCameraOnly ? "사진의 왼쪽 위를 기준으로 영역의 위치와 크기를 기록합니다." : "사진의 왼쪽 위를 기준으로 위치를 기록합니다. 3D 화면에서 옮기면 사진과의 연결이 해제됩니다."}</p>
           {selectedPoint.virtualCameraRegion.rect && <p className={styles.help}>왼쪽 {Math.round(selectedPoint.virtualCameraRegion.rect.x * 1000) / 10}% · 위 {Math.round(selectedPoint.virtualCameraRegion.rect.y * 1000) / 10}% · 가로 {Math.round(selectedPoint.virtualCameraRegion.rect.width * 1000) / 10}% · 세로 {Math.round(selectedPoint.virtualCameraRegion.rect.height * 1000) / 10}%</p>}
         </details>}
-        {!virtualCameraOnly && <label className={styles.field} data-setup-field="roi-geometry-type"><span>관측 영역 형태</span><select disabled={image || !selectedPoint.measurements.length} value={image ? "PLANE" : selectedPoint.geometryType ?? "SPHERE"} onChange={(event) => onChange(selectedPoint.id, { geometryType: event.target.value })}><option value="SPHERE">구체 · 3차원 범위</option><option value="PLANE">평면 · 사각 영역</option></select></label>}
+        {!virtualCameraOnly && <label className={styles.field} data-setup-field="roi-geometry-type"><span>ROI 형태</span><select disabled={image || !selectedPoint.measurements.length} value={image ? "PLANE" : selectedPoint.geometryType ?? "SPHERE"} onChange={(event) => onChange(selectedPoint.id, { geometryType: event.target.value })}><option value="SPHERE">구체 · 3차원 범위</option><option value="PLANE">평면 · 사각 영역</option></select></label>}
         {image && (virtualCameraOnly ? <details className={styles.transformDetails}><summary>카메라 원본에서의 위치</summary>
           <p className={styles.help}>{sensors.find((sensor) => sensor.id === selectedPoint.imageBinding?.sensorId)?.name ?? "연결된 카메라 없음"}</p>
           <ol className={styles.coordinateList}>{selectedPoint.imageAnalysis?.source?.pixels?.map(([x, y], index) => <li key={index}>X {x.toFixed(1)} · Y {y.toFixed(1)}px</li>)}</ol>
@@ -127,7 +127,7 @@ export default function ObservationRoiFields({ equipment, points = [], selectedP
         </details>)}
       </section>
       <details className={styles.settingsGroup}><summary>관측 화면 미리보기</summary><ObservationReadout point={selectedPoint} sensors={sensors} preview /></details>
-      {onRemove && <button className={`${styles.removeAction} ${styles.removeObservationAction}`} type="button" onClick={() => onRemove(selectedPoint.id)}>관측 영역 삭제</button>}
+      {onRemove && <button className={`${styles.removeAction} ${styles.removeObservationAction}`} type="button" onClick={() => onRemove(selectedPoint.id)}>ROI 삭제</button>}
     </div>}
   </div>;
 }

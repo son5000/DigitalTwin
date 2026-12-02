@@ -60,9 +60,11 @@ export function parseScan(type, buffer, streamed = null) {
 export async function parseScanSource(data) {
   let blob = data.blob;
   if (!blob && data.source) {
-    const response = await fetch(data.source);
-    if (!response.ok) throw new Error("MODEL_DOWNLOAD_FAILED");
-    blob = await response.blob();
+    try {
+      const response = await fetch(data.source);
+      if (!response.ok) throw new Error("MODEL_DOWNLOAD_FAILED");
+      blob = await response.blob();
+    } catch { throw new Error("MODEL_DOWNLOAD_FAILED"); }
   }
   const streamed = data.type === "OBJ" && blob ? await parseObjStream(blob) : null;
   return parseScan(data.type, streamed ? null : data.buffer ?? await blob.arrayBuffer(), streamed);

@@ -14,6 +14,7 @@ import ProjectThumbnail from "./ProjectThumbnail";
 import ProjectDeleteDialog from "./ProjectDeleteDialog";
 import ProjectViewerLinksDialog from "./ProjectViewerLinksDialog";
 import { persistImportedProject } from "./projectPersistence.js";
+import { reportSaveFailure } from "./projectSaveDiagnostics.js";
 import { canUseDeveloperViewer } from "../portalSession.js";
 
 const PROJECT_VIEW_STORAGE_KEY = "digital-twin-projects-view-v1";
@@ -136,6 +137,7 @@ export default function ProjectsPage() {
     setBundleState({ busy: true, message: "서버 저장을 준비하는 중입니다.", error: false });
     let saved;
     try {
+      if (!projectApiBase) throw new Error("프로젝트 API 주소가 설정되지 않았습니다.");
       saved = await persistImportedProject(localId, undefined, { signal: controller.signal,
         checkpoint: importAttemptRef.current?.localId === localId ? importAttemptRef.current : undefined,
         onProgress: (message) => setBundleState({ busy: true, message, error: false }) });
@@ -148,6 +150,7 @@ export default function ProjectsPage() {
       } catch (error) { setServerResult((value) => ({ ...value, loading: false, error: `초안 저장은 완료됐지만 목록 갱신에 실패했습니다. ${error.message}` })); }
     } catch (error) {
       importAttemptRef.current = error.importCheckpoint ?? importAttemptRef.current;
+      reportSaveFailure(error, { localId, localSaved: true, stage: saved ? "브라우저 저장 상태 갱신" : "서버 저장 준비" });
       const revision = saved?.revision ?? error.importCheckpoint?.saved?.revision;
       setBundleState({ busy: false, error: true, retryId: localId,
         message: `${revision ? `서버 버전 ${revision} 저장 완료 · 브라우저 상태 갱신 실패` : "로컬 가져오기 완료 · 서버 저장 실패 또는 결과 미확인"}: ${error.message}${error.code ? ` (${error.code})` : ""}${error.requestId ? ` · 요청 ${error.requestId}` : ""}${error.fields ? ` · ${JSON.stringify(error.fields)}` : ""}` });
@@ -166,11 +169,7 @@ export default function ProjectsPage() {
     try {
       const localId = await importProjectBundle(file, window.localStorage, { onProgress: (message) => setBundleState({ busy: true, message, error: false }) });
       setResult({ projects: readProjects().projects, loading: false, error: "" });
-      if (projectApiBase) {
-        importBusyRef.current = false;
-        await saveImportedProject(localId);
-      }
-      else setBundleState({ busy: false, message: "로컬 가져오기 완료 · 프로젝트 API 주소가 없어 서버에는 저장되지 않았습니다.", error: false });
+      setBundleState({ busy: false, localId, message: "가져오기 완료 · 이 브라우저에만 저장했습니다. 프로젝트를 확인한 뒤 저장 버튼을 누르면 서버로 전송합니다.", error: false });
     } catch (error) { setBundleState({ busy: false, message: error.message, error: true }); }
     finally { importBusyRef.current = false; }
   }
@@ -192,7 +191,7 @@ export default function ProjectsPage() {
         <div className={styles.bundleRow}>
           <div className={styles.bundleCopy}>
             <h2 id="bundle-import-title">설치 구성 가져오기</h2>
-            <p>설정 JSON과 대표 이미지·스캔·텍스처가 포함된 ZIP을 새 프로젝트로 가져옵니다.</p>
+            <p>ZIP을 먼저 이 브라우저에 가져옵니다. 서버 전송은 가져온 프로젝트의 저장 버튼을 누를 때 시작합니다.</p>
             <small id="bundle-import-format">로컬 가져오기 최대 1GiB · 서버 자산 ZIP 최대 512MiB · 서버 구성 요청 최대 1MiB</small>
           </div>
           <label className={styles.filePicker} data-disabled={bundleState.busy}>
@@ -202,6 +201,7 @@ export default function ProjectsPage() {
           </label>
         </div>
         {bundleState.message && <p className={styles.bundleMessage} data-error={bundleState.error} role={bundleState.error ? "alert" : "status"}>{bundleState.message}</p>}
+        {bundleState.localId && <button type="button" className={styles.filePicker} disabled={bundleState.busy || Boolean(editingId)} onClick={() => saveImportedProject(bundleState.localId)}>저장</button>}
         {bundleState.retryId && <button type="button" className={styles.filePicker} disabled={bundleState.busy} onClick={() => saveImportedProject(bundleState.retryId)}>서버 저장 재시도</button>}
       </section>
       {result.loading ? <p role="status">저장된 프로젝트를 확인하는 중입니다.</p> : <>
@@ -261,6 +261,7 @@ export default function ProjectsPage() {
                   <div className={styles.actions}>
                     {canOpenViewer && <button type="button" className={styles.primary} disabled={Boolean(editingId)} onClick={() => navigateTo(`/viewer?project=${encodeURIComponent(viewerProjectId)}`)}>뷰어</button>}
                     <button type="button" className={!canOpenViewer ? styles.primary : undefined} disabled={Boolean(editingId)} onClick={() => enterProject(project)}>{editingId === (isLocal ? project.id : project.projectId) ? "여는 중…" : "편집"}</button>
+                    {isLocal && localOnly && !project.pendingSave && <button type="button" disabled={bundleState.busy || Boolean(editingId)} onClick={() => saveImportedProject(project.id)}>저장</button>}
                     <button type="button" className={styles.moreButton} aria-label={`${details.name} 더보기`} aria-expanded={expanded} aria-controls={toolsId} onClick={() => setExpandedProjectKey(expanded ? null : key)}>더보기</button>
                   </div>
                   <div id={toolsId} className={styles.secondaryActions} hidden={!expanded} onKeyDown={(event) => { if (event.key === "Escape") { setExpandedProjectKey(null); event.currentTarget.previousElementSibling?.querySelector('[aria-expanded]')?.focus(); } }}>

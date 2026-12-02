@@ -58,7 +58,7 @@ export function createObservationBadge(marker, point, index, status, theme = "da
     context.setTransform(TEXTURE_SCALE, 0, 0, TEXTURE_SCALE, 0, 0);
     context.clearRect(0, 0, MAX_BADGE_WIDTH, BADGE_HEIGHT);
     context.font = "600 12px system-ui, sans-serif";
-    const number = String(index + 1).padStart(2, "0"), originalName = point.name?.trim() || "관측 영역";
+    const number = String(index + 1).padStart(2, "0"), originalName = point.name?.trim() || "ROI";
     const statusWidth = context.measureText(operational.label).width + 20;
     const nameWidth = Math.min(138, Math.max(58, context.measureText(originalName).width));
     const width = next ? Math.min(MAX_BADGE_WIDTH, 48 + nameWidth + statusWidth) : COLLAPSED_WIDTH;

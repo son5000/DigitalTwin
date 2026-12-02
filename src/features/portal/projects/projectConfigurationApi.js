@@ -1,3 +1,4 @@
+import { diagnosticRequest, responseError } from "./projectSaveDiagnostics.js";
 const monitoringBase = (import.meta.env?.VITE_MONITORING_API_BASE || "").trim().replace(/\/+$/, "");
 const configuredProjectBase = (import.meta.env?.VITE_PROJECT_API_BASE || "").trim().replace(/\/+$/, "");
 export const projectApiBase = configuredProjectBase
@@ -11,11 +12,6 @@ export function assertProjectId(projectId) {
   if (typeof projectId !== "string" || !projectId.trim() || projectId !== projectId.trim()) {
     throw new Error("프로젝트 ID를 확인해 주세요.");
   }
-}
-
-function requestSignal(signal, timeout = 30000) {
-  const timeoutSignal = AbortSignal.timeout(timeout);
-  return signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
 }
 
 export function createProjectConfigurationPayload(layout, baseRevision = 0, assetManifest = []) {
@@ -39,29 +35,18 @@ export function createProjectConfigurationPayload(layout, baseRevision = 0, asse
 export async function projectRequest(path, options = {}) {
   if (!projectApiBase) throw new Error("프로젝트 API 주소가 설정되지 않았습니다.");
   const { timeout, ...requestOptions } = options;
-  const response = await fetch(`${projectApiBase}${path}`, {
+  const { response, body, info } = await diagnosticRequest(`${projectApiBase}${path}`, {
     credentials: "same-origin",
     cache: "no-store",
     ...requestOptions,
-    signal: requestSignal(options.signal, timeout),
     headers: { ...(typeof options.body === "string" ? { "Content-Type": "application/json" } : {}), ...options.headers },
-  });
-  const body = response.status === 204 ? null : await response.json().catch(() => null);
-  if (!response.ok) {
-    const message = body?.error?.message || (response.status === 401 || response.status === 403
-      ? "프로젝트 접근 권한을 확인해 주세요."
-      : response.status === 409 || response.status === 412
-        ? "서버의 프로젝트 버전 또는 게시 상태가 변경되었습니다."
-        : `프로젝트 서버 요청에 실패했습니다 (${response.status}).`);
-    const error = new Error(message);
-    error.status = response.status;
-    error.code = body?.error?.code;
-    error.fields = body?.error?.fields;
-    error.requestId = body?.request_id;
+  }, timeout);
+  if (response.status === 204) return null;
+  if (!isRecord(body) || !isRecord(body.data)) {
+    const error = new Error("서버의 프로젝트 응답 형식을 확인해 주세요.");
+    error.requestInfo = info;
     throw error;
   }
-  if (response.status === 204) return null;
-  if (!isRecord(body) || !isRecord(body.data)) throw new Error("서버의 프로젝트 응답 형식을 확인해 주세요.");
   return body.data;
 }
 
@@ -74,7 +59,7 @@ export async function createBackendProject(externalProjectId, layout, signal) {
   });
   if (typeof result?.project?.id !== "string" || !result.project.id
     || result.project.externalProjectId !== externalProjectId || result.project.revision !== 0) {
-    throw new Error("서버의 프로젝트 생성 결과를 확인할 수 없습니다.");
+    throw responseError("서버의 프로젝트 생성 결과를 확인할 수 없습니다.", result);
   }
   return result.project;
 }
@@ -85,7 +70,7 @@ export async function saveProjectConfiguration(projectId, layout, signal, baseRe
     method: "PUT", signal, body: JSON.stringify(createProjectConfigurationPayload(layout, baseRevision, assetManifest)),
   });
   if (result?.projectId !== projectId || !Number.isInteger(result.revision) || result.revision <= baseRevision) {
-    throw new Error("서버의 프로젝트 저장 결과를 확인할 수 없습니다.");
+    throw responseError("서버의 프로젝트 저장 결과를 확인할 수 없습니다.", result);
   }
   return result;
 }
@@ -95,10 +80,15 @@ export async function publishProjectConfiguration(projectId, revision, signal) {
   if (!Number.isInteger(revision) || revision < 1) throw new Error("게시할 프로젝트 버전을 확인해 주세요.");
   const path = `/projects/${encodeURIComponent(projectId)}`;
   const validation = await projectRequest(`${path}/validate`, { method: "POST", signal, body: JSON.stringify({ revision }) });
-  if (validation?.valid !== true) throw new Error(`서버 게시 검증에 실패했습니다. ${validation?.issues?.[0]?.message || "구성과 자산을 확인해 주세요."}`);
+  if (validation?.valid !== true) {
+    const error = responseError(`서버 게시 검증에 실패했습니다. ${validation?.issues?.[0]?.message || "구성과 자산을 확인해 주세요."}`, validation);
+    error.validationIssues = validation?.issues;
+    error.saveStage = "게시 전 구성 검증";
+    throw error;
+  }
   const result = await projectRequest(`${path}/publish`, {
     method: "POST", signal, body: JSON.stringify({ revision, clientRequestId: crypto.randomUUID() }),
   });
-  if (result?.projectId !== projectId || result.publishedRevision !== revision) throw new Error("서버의 게시 결과를 확인할 수 없습니다.");
+  if (result?.projectId !== projectId || result.publishedRevision !== revision) throw responseError("서버의 게시 결과를 확인할 수 없습니다.", result);
   return result;
 }
