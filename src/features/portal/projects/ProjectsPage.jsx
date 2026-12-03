@@ -191,14 +191,14 @@ export default function ProjectsPage() {
       <section className={styles.bundleImport} aria-labelledby="bundle-import-title">
         <div className={styles.bundleRow}>
           <div className={styles.bundleCopy}>
-            <h2 id="bundle-import-title">설치 구성 가져오기</h2>
-            <p>ZIP을 먼저 이 브라우저에 가져옵니다. 서버 전송은 가져온 프로젝트의 저장 버튼을 누를 때 시작합니다.</p>
-            <small id="bundle-import-format">로컬 가져오기 최대 1GiB · 서버 자산 ZIP 최대 512MiB · 서버 구성 요청 최대 1MiB</small>
+            <h2 id="bundle-import-title">프로젝트 가져오기</h2>
+            <p>내보낸 파일로 설비와 관측 설정을 불러오세요. 내용을 확인한 뒤 ‘저장’을 누르면 서버에 저장됩니다.</p>
+            <small id="bundle-import-format">지원 파일: ZIP(최대 1GB), JSON(최대 150MB)</small>
           </div>
           <label className={styles.filePicker} data-disabled={bundleState.busy}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5" /></svg>
-            <span>{bundleState.busy ? "처리 중…" : "구성 파일 선택"}</span>
-            <input className={styles.fileInput} type="file" accept=".zip,.json,application/zip,application/json" aria-label="설치 구성 파일 선택" aria-describedby="bundle-import-format" disabled={bundleState.busy || Boolean(editingId)} onChange={importBundle} />
+            <span>{bundleState.busy ? "처리 중…" : "파일 선택"}</span>
+            <input className={styles.fileInput} type="file" accept=".zip,.json,application/zip,application/json" aria-label="가져올 프로젝트 파일 선택" aria-describedby="bundle-import-format" disabled={bundleState.busy || Boolean(editingId)} onChange={importBundle} />
           </label>
         </div>
         {bundleState.message && <p className={styles.bundleMessage} data-error={bundleState.error} role={bundleState.error ? "alert" : "status"}>{bundleState.message}</p>}
