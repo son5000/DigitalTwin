@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Check Guard 디지털트윈",
-  "short_name": "Check Guard",
+  "name": "checkD",
+  "short_name": "checkD",
   "description": "산업 설비의 3D 공간과 센서 데이터를 함께 확인하는 디지털트윈 관제 앱",
   "lang": "ko-KR",
   "start_url": "/projects",
