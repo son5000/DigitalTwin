@@ -112,7 +112,7 @@ export default function MonitoringDataPanel({ section = "AUDIO", equipment, proj
   useEffect(() => { if (audioRef.current) { audioRef.current.volume = volume; audioRef.current.muted = muted; } }, [volume, muted, currentAudio]);
   const title = { AUDIO: "소리 듣기", THERMAL: "열화상", ALARMS: "경고 이벤트" }[section];
   return <>
-    <header className={styles.panelHeader}><strong>{title}</strong><button type="button" aria-label={`${title} 닫기`} onClick={onClose}>닫기</button></header>
+    <header className={styles.panelHeader}><strong>{title}</strong><button type="button" data-viewer-action aria-label={`${title} 닫기`} onClick={onClose}>닫기</button></header>
     {section === "ALARMS" && <p className={styles.connectionStatus} role="status">{STATUS[telemetry.status]}</p>}
     {section === "THERMAL" && <>
       {thermalReadouts.map((item) => <section key={item.id} className={styles.thermalReadout} aria-label={`${item.name} 온도 분포`}>
@@ -124,7 +124,7 @@ export default function MonitoringDataPanel({ section = "AUDIO", equipment, proj
       {!thermalReadouts.length && <p className={styles.hint}>{telemetry.legend ? `온도 범위 ${telemetry.legend.min} ~ ${telemetry.legend.max} ℃` : "열화상 데이터 수신 대기"}</p>}
       {!availability.THERMAL && thermalReadouts.length > 0 && <p role="status" className={styles.hint}>최신 열화상 수신 대기</p>}
       <dialog ref={detailRef} className={styles.thermalDetailDialog} onClose={() => setDetailCameraId(null)} aria-label={detailCamera ? `${detailCamera.name} 열화상 상세` : "열화상 상세"}>
-        {detailCamera && <><header className={styles.thermalDetailHeader}><div><small>열화상 카메라</small><h2>{detailCamera.name}</h2></div><button type="button" onClick={() => detailRef.current?.close()}>닫기</button></header>
+        {detailCamera && <><header className={styles.thermalDetailHeader}><div><small>열화상 카메라</small><h2>{detailCamera.name}</h2></div><button type="button" data-viewer-action onClick={() => detailRef.current?.close()}>닫기</button></header>
           <div className={styles.thermalDetailBody}><ThermalMetrics summary={detailCamera.summary} />
             {detailCamera.grid && detailCamera.summary && <ViewerThermalPreview grid={detailCamera.grid} summary={detailCamera.summary} />}
             <section><h3>온도 변화</h3><ThermalHistoryChart history={thermalHistory[detailCamera.id]} /></section>

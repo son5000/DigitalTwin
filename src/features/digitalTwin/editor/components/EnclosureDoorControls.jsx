@@ -6,7 +6,7 @@ export default function EnclosureDoorControls({ equipment, onToggle }) {
   const c = getEnclosure(equipment);
   if (!c.enabled || !c.interactive || !(c.doorCount || c.rear.doorCount)) return null;
   const doors = getEnclosureDoorControlEntries(equipment);
-  return <ViewerOverlaySlot name="controls"><div className={styles.controls} data-viewer-control="doors" data-single={doors.length === 1} data-camera-safe-ui role="group" aria-label="캐비넷 문 표시">
+  return <ViewerOverlaySlot name="controls"><div className={styles.controls} data-viewer-control="doors" data-viewer-actions data-single={doors.length === 1} data-camera-safe-ui role="group" aria-label="캐비넷 문 표시">
     {doors.map((door) => {
       const action = door.open ? "닫기" : "열기";
       const location = door.label.replace(" · ", " ").replace("왼쪽부터 ", "").replace(/ 문$/, "");

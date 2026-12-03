@@ -18,6 +18,6 @@ export default function ViewerCommunicationToast() {
     return () => window.removeEventListener("error", onMediaError, true);
   }, []);
   return <div className={styles.host} aria-live="polite" aria-atomic="true">
-    {notice && <div className={styles.toast}><span className={styles.icon} aria-hidden="true">!</span><p>{notice.message}</p><button type="button" onClick={dismissCommunication} aria-label="통신 오류 알림 닫기">닫기</button></div>}
+    {notice && <div className={styles.toast}><span className={styles.icon} aria-hidden="true">!</span><p>{notice.message}</p><button type="button" data-viewer-action onClick={dismissCommunication} aria-label="통신 오류 알림 닫기">닫기</button></div>}
   </div>;
 }

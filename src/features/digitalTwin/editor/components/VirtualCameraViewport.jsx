@@ -227,7 +227,7 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
             {canAdd && (adding ? <button type="button" className={`${styles.headerButton} ${styles.backButton}`} onClick={closeCreation}>영역 추가 취소</button>
             : <button type="button" className={editor ? styles.addButton : styles.addRegionButton} aria-label="이 카메라에 ROI 추가" title="이 카메라에 ROI 추가" onClick={() => { setAdding(true); setError(""); }}>{editor ? "+" : "+ ROI 추가"}</button>)}
             {!editor && selectedPoint && !adding && !roiEditing && <button type="button" className={`${styles.headerButton} ${styles.settingsButton}`} onClick={onEditSelectedRoi} aria-label={`${selectedPoint.name} 설정`}>설정</button>}
-            <button type="button" className={`${styles.headerButton} ${styles.closeButton}`} onClick={() => onActiveChange(null)}>닫기</button></div></header>
+            <button type="button" className={`${styles.headerButton} ${styles.closeButton}`} data-viewer-action onClick={() => onActiveChange(null)}>닫기</button></div></header>
         {canAdd && adding && <div className={styles.creationBar}><strong>무엇을 확인할까요?</strong>
           <ObservationMetricChoices compact allowedMetrics={VIRTUAL_CAMERA_ROI_METRICS}
             values={configuration?.measurements.map((item) => item.metric) ?? []} onChange={selectMetric} /></div>}

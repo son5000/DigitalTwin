@@ -377,7 +377,7 @@ function SavedWorldViewer({ project, requestedEquipmentId, operationsSection, op
       data-camera-list={Boolean((showEquipment || equipmentDetail) && layout.viewerPreset?.virtualCameras?.[equipmentId]?.length)}>
       <aside className={`${portalStyles.sidebar} ${sidebarVisible ? "" : portalStyles.sidebarCollapsed}`} data-camera-safe-ui={sidebarVisible ? "left" : undefined} aria-label="프로젝트 관측 메뉴" inert={!sidebarVisible}>
         <div className={portalStyles.workspace}>
-          <button type="button" className={portalStyles.collapseButton} onClick={toggleSidebar} aria-label={sidebarVisible ? "메뉴 접기" : "메뉴 펼치기"} aria-expanded={sidebarVisible}><ChevronRightIcon size={16} /></button>
+          <button type="button" className={portalStyles.collapseButton} data-viewer-action onClick={toggleSidebar} aria-label={sidebarVisible ? "메뉴 접기" : "메뉴 펼치기"} aria-expanded={sidebarVisible}><ChevronRightIcon size={16} /></button>
           <strong>{details.name}</strong><small>{sidebarTree.config.label}</small>
         </div>
         {(isolatedEquipmentView || (!equipmentScope && equipmentContext)) && <nav className={viewerStyles.parentNavigation} aria-label="설비 관측 탐색">
@@ -416,14 +416,14 @@ function SavedWorldViewer({ project, requestedEquipmentId, operationsSection, op
         {!showEquipment && !equipmentDetail && activeEquipment && (layout.equipmentAssetBindings ?? []).some((binding) => binding.equipmentId === activeEquipment.id && ["OBJ", "PLY"].includes(binding.assetType)) && <ModelLayerControls hasScan shapeLabel={activeEquipment.enclosure?.enabled ? "설비 함체" : "설비 외형"} value={worldModelLayers[activeEquipment.id]} onChange={(value) => setWorldModelLayers((current) => ({ ...current, [activeEquipment.id]: value }))} />}
         <div className={viewerStyles.controlDock} role="group" aria-label="뷰어 조작" data-camera-safe-ui>
           <div ref={setControlsHost} className={viewerStyles.controlItems} />
-          <div className={portalStyles.zoom} role="group" aria-label="월드 줌"><button type="button" title="확대" aria-label="확대" disabled={!cameraControls} onClick={() => cameraControls.zoomBy(1.25)}>+</button><output aria-label="현재 줌 비율">{zoom}%</output><button type="button" title="축소" aria-label="축소" disabled={!cameraControls} onClick={() => cameraControls.zoomBy(0.8)}>−</button></div>
+          <div className={portalStyles.zoom} data-viewer-actions role="group" aria-label="월드 줌"><button type="button" title="확대" aria-label="확대" disabled={!cameraControls} onClick={() => cameraControls.zoomBy(1.25)}>+</button><output aria-label="현재 줌 비율">{zoom}%</output><button type="button" title="축소" aria-label="축소" disabled={!cameraControls} onClick={() => cameraControls.zoomBy(0.8)}>−</button></div>
         </div>
       </main>
       <div ref={setPanelHost} className={viewerStyles.panelHost}>
       {detailOpen && <aside className={`${portalStyles.detailPanel} ${portalStyles.detailPanelOpen} ${monitoringStyles.viewerPanel}`} data-camera-safe-ui={detailOpen ? "right" : undefined} aria-label={buildingDetails ? "건축물 상세 정보" : "관측 지표"} inert={!detailOpen}>
         <div className={portalStyles.detailHeader}>
           <div>{!(equipmentContext || showEquipment) && <span>{buildingDetails ? "건축물 상세 관측" : "월드 관측"}</span>}<h2>{buildingDetails?.building.name || selectedItem?.name || details.name}</h2>{!(equipmentContext || showEquipment) && <p>{buildingDetails ? "저장된 도면과 층별 설비" : "프로젝트 전체 관측 현황"}</p>}</div>
-          <button type="button" className={portalStyles.iconButton} onClick={() => setDetailOpen(false)} aria-label="상세 패널 닫기"><CloseIcon size={18} /></button>
+          <button type="button" className={portalStyles.iconButton} data-viewer-action onClick={() => setDetailOpen(false)} aria-label="상세 패널 닫기"><CloseIcon size={18} /></button>
         </div>
         {buildingDetails ? <>
           <section className={portalStyles.detailSection}>

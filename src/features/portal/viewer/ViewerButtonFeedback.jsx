@@ -22,7 +22,7 @@ export default function ViewerButtonFeedback({ children }) {
     return () => clearTimeout(timer);
   }, [ripple]);
   function showRipple(event) {
-    const button = event.target.closest?.("button, summary");
+    const button = event.target.closest?.("button[data-viewer-action], [data-viewer-actions] > button");
     if (!button || button.matches(':disabled, [aria-disabled="true"], [data-viewer-overlay]')
       || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const keyboard = event.type === "keydown";

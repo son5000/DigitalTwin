@@ -57210,7 +57210,7 @@
     },
     {
       "file": "src/features/digitalTwin/editor/components/VirtualCameraViewport.jsx",
-      "sha256": "2db8ce16d69338fb2f138e175b709f2aecc13ba1a64baf93b6dd9c594195fad8"
+      "sha256": "77529706c78e97fea6d2da5c28ec53dca1f02861f9c3b4aa6ff40898a33a7a96"
     },
     {
       "file": "src/features/digitalTwin/editor/constants/equipmentShapeTemplates.js",
@@ -57414,7 +57414,7 @@
     },
     {
       "file": "src/features/portal/viewer/ViewerOperationsPage.jsx",
-      "sha256": "33db477dd259cc4f89aced74d4afaae953c24c16b91b348543744d5e4323f9c5"
+      "sha256": "1ca06e46be237a4acb78d9d50b9b38a66b35827a599cc88ca66db7309fd2aa3b"
     }
   ]
 }

@@ -13,12 +13,7 @@
 .controlDock { --color-heading: var(--portal-text); --color-input: var(--portal-surface); --color-border: var(--portal-border); --color-border-strong: var(--portal-border); --color-surface-overlay: var(--portal-panel); --color-accent: var(--portal-blue); --state-selected: var(--portal-surface); --viewer-control-height: 32px; position: absolute; z-index: 26; left: var(--overlay-left); right: var(--overlay-right); bottom: var(--overlay-bottom); display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: 8px; min-width: 0; pointer-events: none; }
 .controlItems { display: contents; }
 .controlDock [data-viewer-control] { position: relative; inset: auto; min-width: 0; max-width: 100%; margin: 0; border-radius: 6px; font-size: 12px; pointer-events: auto; }
-.controlDock [data-viewer-control="layers"] { order: 0; flex: 0 0 auto; padding: 0 10px; }
-.controlDock [data-viewer-control="layers"]:not([open]) { height: var(--viewer-control-height); }
-.controlDock summary { min-height: calc(var(--viewer-control-height) - 2px); gap: 8px; }
-.controlDock summary::after { content: ""; width: 6px; height: 6px; margin-left: 8px; border-top: 1px solid currentColor; border-right: 1px solid currentColor; transform: rotate(-45deg); }
-.controlDock details[open] summary::after { transform: rotate(135deg); }
-.controlDock [data-viewer-control="layers"] > div { width: min(240px, calc(100vw - 126px)); max-height: min(180px, 25dvh); overflow: auto; padding-bottom: 8px; }
+.controlDock [data-viewer-control="layers"] { order: 0; flex: 0 0 auto; padding: 0; }
 .controlDock [data-viewer-control="doors"] { order: 1; flex: 0 1 auto; height: var(--viewer-control-height); gap: 8px; padding: 0; scroll-padding: 0; scrollbar-width: thin; }
 .controlDock [data-viewer-control="doors"] button { min-height: var(--viewer-control-height); height: var(--viewer-control-height); flex: 0 0 auto; }
 .controlDock > div:last-child { position: static; order: 2; height: var(--viewer-control-height); margin-left: 0; padding: 0; flex-shrink: 0; border-radius: 6px; box-shadow: none; pointer-events: auto; }
@@ -29,7 +24,6 @@
 /* Viewer-only chrome: shared editor controls keep their own layout and theme. */
 .layout .sceneTools button,
 .layout .controlDock [data-viewer-control="doors"] button,
-.layout .controlDock [data-viewer-control="layers"],
 .layout .controlDock > div:last-child {
   color: var(--viewer-ink);
   border: 1px solid var(--viewer-border);
@@ -41,14 +35,12 @@
 .layout .sceneTools button { font-weight: 500; letter-spacing: -.01em; }
 .layout .sceneTools button > svg { color: var(--viewer-accent); }
 .layout .sceneTools button:not(:disabled):hover,
-.layout .controlDock [data-viewer-control="doors"] button:not(:disabled):hover,
-.layout .controlDock [data-viewer-control="layers"]:hover {
+.layout .controlDock [data-viewer-control="doors"] button:not(:disabled):hover {
   border-color: transparent var(--viewer-accent) var(--viewer-accent) transparent;
   background: var(--viewer-selected);
 }
 .layout .sceneTools button:is([aria-pressed="true"], [aria-expanded="true"]),
-.layout .controlDock [data-viewer-control="doors"] button:is([aria-pressed="true"], [aria-pressed="mixed"]),
-.layout .controlDock details[open] {
+.layout .controlDock [data-viewer-control="doors"] button:is([aria-pressed="true"], [aria-pressed="mixed"]) {
   color: var(--viewer-accent);
   border-color: transparent var(--viewer-accent) var(--viewer-accent) transparent;
   background: var(--viewer-selected);
@@ -57,7 +49,6 @@
 .layout .sceneTools button:active:not(:disabled),
 .layout .controlDock button:active:not(:disabled) { box-shadow: inset -1px -1px 2px rgb(0 0 0 / 16%); }
 .layout :is(.sceneTools, .controlDock, .panelHost) :is(button, summary, input, select):focus-visible { outline: 2px solid var(--viewer-accent); outline-offset: 3px; }
-.layout .controlDock details[open] > div { color: var(--viewer-ink); border-top: 1px solid var(--viewer-border); }
 .layout .controlDock input { accent-color: var(--viewer-accent); }
 .layout .controlDock [data-viewer-control="doors"] button small { color: var(--viewer-muted); }
 .layout .controlDock > div:last-child button { color: var(--viewer-ink); border-radius: 9px; }
@@ -71,9 +62,9 @@
   box-shadow: inset 0 1px 0 var(--viewer-highlight), var(--viewer-panel-shadow);
 }
 .layout .panelHost > aside > header { padding-bottom: 12px; border-bottom: 1px solid var(--portal-border); }
-.layout .panelHost :is(button, select) { border-color: var(--viewer-border); background: var(--viewer-surface); color: var(--viewer-ink); border-radius: 8px; }
-.layout .panelHost button:not(:disabled):hover { border-color: transparent var(--viewer-accent) var(--viewer-accent) transparent; background: var(--viewer-selected); }
-.layout .panelHost button[aria-pressed="true"] { color: var(--viewer-accent); border-color: transparent var(--viewer-accent) var(--viewer-accent) transparent; background: var(--viewer-selected); }
+.layout .panelHost :is(button[data-viewer-action], select) { border-color: var(--viewer-border); background: var(--viewer-surface); color: var(--viewer-ink); border-radius: 8px; }
+.layout .panelHost button[data-viewer-action]:not(:disabled):hover { border-color: transparent var(--viewer-accent) var(--viewer-accent) transparent; background: var(--viewer-selected); }
+.layout .panelHost button[data-viewer-action][aria-pressed="true"] { color: var(--viewer-accent); border-color: transparent var(--viewer-accent) var(--viewer-accent) transparent; background: var(--viewer-selected); }
 .layout .panelHost input { accent-color: var(--viewer-accent); }
 
 @media (prefers-reduced-motion: reduce) {
@@ -141,8 +132,10 @@
 .trendEmpty { display: grid; place-items: center; min-height: 104px; margin-top: 14px; padding: 12px; border: 1px dashed var(--portal-border); border-radius: 8px; color: var(--portal-muted); font-size: 11px; text-align: center; }
 .sensorList { display: grid; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; }
 .sensorList button { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 9px; border: 1px solid transparent; border-radius: 7px; text-align: left; }
+.sensorList button { background: transparent; transition: background-color .12s ease, box-shadow .12s ease; }
+.sensorList button:active { background: var(--viewer-selected); }
 .sensorList button:hover { background: var(--portal-surface); }
-.sensorList button[aria-pressed="true"] { border-color: var(--portal-blue); background: var(--portal-surface); }
+.sensorList button[aria-pressed="true"] { box-shadow: inset 2px 0 var(--viewer-accent); background: var(--portal-surface); }
 .sensorList span { min-width: 0; color: var(--portal-text); font-size: 11px; overflow-wrap: anywhere; }
 .sensorList small { display: block; margin-top: 3px; color: var(--portal-muted); font-size: 9px; }
 .sensorList em { flex-shrink: 0; color: var(--portal-muted); font-size: 9px; font-style: normal; }

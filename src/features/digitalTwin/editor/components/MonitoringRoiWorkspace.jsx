@@ -554,7 +554,7 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, activePa
             setDraft(null); setCreation({}); setNotice(""); setError("");
           }}>{drawing || creation ? "영역 지정 취소" : "새 영역 지정"}</button>}
           {currentDraft && !drawing && <button type="button" disabled={busy} onClick={() => replaceDraft(null)}>목록으로 돌아가기</button>}
-          <button type="button" disabled={busy} onClick={() => selectPanel(null)}>닫기</button>
+          <button type="button" disabled={busy} data-viewer-action onClick={() => selectPanel(null)}>닫기</button>
         </div>
       </header>
       {!equipmentId && <p>설비를 선택하면 ROI를 만들 수 있습니다.</p>}

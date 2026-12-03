@@ -108,3 +108,8 @@
 @media (max-width: 760px) { .dialog, .dialog[data-editor="true"] { width: calc(100% - 24px); } .dialog[data-editor="false"] { height: auto; max-height: 96dvh; overflow: auto; } .viewerBody { grid-template-columns: 1fr; flex: none; overflow: visible; } .previewColumn { grid-template-rows: auto auto; } .previewColumn .image, .previewColumn .imagePending { height: auto; aspect-ratio: 8 / 5; } .roiDetails, .roiDetails[data-editing="true"] { height: auto; overflow: visible; } }
 @media (max-width: 560px) { .headerContext { flex: none; } .contextNavigation { flex: none; width: 180px; } .cameraNavigation select { width: 150px; } .launch[data-panel-open="true"] { top: calc(var(--overlay-top, 12px) + var(--tools-offset, 48px) + 8px); right: var(--overlay-right, 12px); width: min(200px, calc(100% - var(--overlay-left, 80px) - var(--overlay-right, 12px))); max-height: 33vh; } }
 @media (pointer: coarse) { .dialog button, .launch button { min-height: 44px; } .dialog .addButton { width: 44px; } .cameraNavigation select, .contextNavigation select { min-height: 44px; } }
+
+.launch button, .dialog .regionList button { transition: background-color .12s ease, color .12s ease; }
+.launch button:active, .dialog .regionList button:active { background: var(--viewer-selected, var(--portal-surface)); }
+.launch button[aria-current="true"] { box-shadow: inset 2px 0 var(--viewer-accent, #65dbe8); border-color: transparent; }
+@media (prefers-reduced-motion: reduce) { .launch button, .dialog .regionList button { transition: none; } }

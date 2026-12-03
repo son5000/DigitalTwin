@@ -225,12 +225,20 @@
 .worldMenuItems > .appIcon { align-self: flex-start; }
 .worldMenuItems > * { flex-shrink: 0; }
 .appIcon { --tool-accent: var(--viewer-accent); position: relative; width: 48px; height: 48px; flex: 0 0 48px; display: grid; place-items: center; align-self: center; border: 1px solid transparent; border-right-color: var(--viewer-border); border-bottom-color: var(--viewer-border); border-radius: 14px; background: var(--viewer-surface); color: var(--viewer-ink) !important; box-shadow: 2px 3px 8px rgb(0 0 0 / 12%); cursor: pointer; transition: color .18s ease, border-color .18s ease, box-shadow .18s ease; }
-.appIcon[data-tone="violet"], .appIcon[data-tone="magenta"] { --tool-accent: #a794d4; }
-.appIcon[data-tone="rose"] { --tool-accent: #df8594; }
-.appIcon[data-tone="gold"] { --tool-accent: #d4af70; }
-.page[data-theme="light"] .appIcon[data-tone="violet"], .page[data-theme="light"] .appIcon[data-tone="magenta"] { --tool-accent: #74609a; }
-.page[data-theme="light"] .appIcon[data-tone="rose"] { --tool-accent: #a84b60; }
-.page[data-theme="light"] .appIcon[data-tone="gold"] { --tool-accent: #92651e; }
+.appIcon[data-tone="cyan"] { --tool-accent: #67d9ef; }
+.appIcon[data-tone="violet"] { --tool-accent: #a99af4; }
+.appIcon[data-tone="emerald"] { --tool-accent: #71d6a0; }
+.appIcon[data-tone="rose"] { --tool-accent: #f28c99; }
+.appIcon[data-tone="gold"] { --tool-accent: #efc36f; }
+.appIcon[data-tone="magenta"] { --tool-accent: #e895df; }
+.appIcon[data-tone="slate"] { --tool-accent: #82afff; }
+.page[data-theme="light"] .appIcon[data-tone="cyan"] { --tool-accent: #087e98; }
+.page[data-theme="light"] .appIcon[data-tone="violet"] { --tool-accent: #7155b5; }
+.page[data-theme="light"] .appIcon[data-tone="emerald"] { --tool-accent: #18744c; }
+.page[data-theme="light"] .appIcon[data-tone="rose"] { --tool-accent: #b34155; }
+.page[data-theme="light"] .appIcon[data-tone="gold"] { --tool-accent: #8b6517; }
+.page[data-theme="light"] .appIcon[data-tone="magenta"] { --tool-accent: #9c438e; }
+.page[data-theme="light"] .appIcon[data-tone="slate"] { --tool-accent: #315fba; }
 .appIcon[data-tone="brand"] { border-color: transparent color-mix(in srgb, var(--viewer-accent) 65%, var(--viewer-border)) color-mix(in srgb, var(--viewer-accent) 65%, var(--viewer-border)) transparent; background: var(--viewer-selected); color: var(--viewer-accent) !important; }
 .appIcon > svg { width: 24px; height: 24px; flex: 0 0 24px; overflow: visible; stroke-width: 1.5; shape-rendering: geometricPrecision; }
 .appIcon:hover:not(:disabled) { border-color: transparent var(--tool-accent) var(--tool-accent) transparent; color: var(--tool-accent) !important; box-shadow: 2px 3px 8px rgb(0 0 0 / 16%); }

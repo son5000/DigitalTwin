@@ -108,7 +108,7 @@ function OperationsContent({ active, initialRecord = null, onClose, onNavigate, 
   const Container = embedded ? "section" : "main";
   return <Container className={embedded ? `${styles.embedded} ${singleRecord ? styles.singleRecord : ""}` : styles.page} aria-label={embedded ? SERVICE_TITLES[active] : undefined} aria-labelledby={embedded ? undefined : "operations-title"}>
     {!embedded && <>
-    <header className={styles.header}><div><span>{projectName} · 운영 워크스페이스</span><h1 ref={headingRef} tabIndex={-1} id="operations-title">{SERVICE_TITLES[active]}</h1></div><button type="button" onClick={() => leave(onClose)} aria-label="관리 페이지 닫고 월드로 돌아가기"><CloseIcon size={20} /> 월드로 돌아가기</button></header>
+    <header className={styles.header}><div><span>{projectName} · 운영 워크스페이스</span><h1 ref={headingRef} tabIndex={-1} id="operations-title">{SERVICE_TITLES[active]}</h1></div><button type="button" data-viewer-action onClick={() => leave(onClose)} aria-label="관리 페이지 닫고 월드로 돌아가기"><CloseIcon size={20} /> 월드로 돌아가기</button></header>
     <nav className={styles.navigation} aria-label="운영 관리 메뉴">{PRIMARY_SERVICES.map((id) => <button type="button" key={id} aria-current={active === id ? "page" : undefined} onClick={() => leave(() => onNavigate(id))}>{SERVICE_TITLES[id]}</button>)}</nav>
     </>}
     <div className={styles.content}>
