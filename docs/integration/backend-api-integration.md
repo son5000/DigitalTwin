@@ -22,6 +22,14 @@
 
 ## 주소와 응답
 
+### 운영 빌드 환경변수 보완 — 2026-12-03
+
+- 운영 `index-CbyfDF3S.js`에 아래 두 API 주소가 포함되지 않았고, 프로젝트 저장이 요청 전 주소 검증에서 중단되는 것을 확인했다. 로컬 `.env.local`은 Git에 포함되지 않아 Vercel 빌드에 전달되지 않는다.
+- 저장소의 `.env.production`에 아래 공개 API 주소 두 개를 명시했다. 인증 정보는 포함하지 않는다. Vite는 빌드 시 값을 삽입하므로 변경 후 재빌드·재배포해야 한다.
+- Vercel Production에 같은 이름의 환경변수가 있으면 해당 값이 파일보다 우선한다. 두 값이 비어 있으면 운영 빌드를 실패시켜 주소 없는 배포를 방지한다. Development·Preview의 기존 검증 동작은 변경하지 않는다.
+- 이번 수정은 저장소의 운영 빌드 설정으로 적용한다. Vercel 대시보드 환경변수는 연결 도구·브라우저 접근 불가로 직접 조회하거나 수정하지 못했다. 배포 산출물에 실제 반영된 주소를 별도로 확인한다.
+- API 경로·요청 형식·인증·CORS 정책은 변경하지 않는다. 주소 적용 및 FE 배포 확인과 실제 저장 요청/응답의 BE 호환 검증은 구분한다.
+
 - 프로젝트·함체: `https://checklab.co.kr/api/v1` (`VITE_PROJECT_API_BASE`). 설정이 없으면 `VITE_MONITORING_API_BASE`가 `/api/fe/v1`로 끝날 때 같은 호스트의 `/api/v1`을 사용한다.
 - 기존 센서 시리얼·영상: `https://checklab.co.kr/api/fe/v1` (`VITE_MONITORING_API_BASE`). 서버가 반환하는 `/api/v1/media` 주소는 백엔드 호스트로 해석한다.
 - 프로젝트 REST 성공은 `{ "request_id": "...", "data": { ... } }`, 오류는 `{ "request_id": "...", "error": { "code": "...", "message": "..." } }` 형식이다. 현재 문서 기준 로그인·권한 처리는 제공되지 않는다.
