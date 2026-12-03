@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "Check Guard 디지털트윈",
+  "short_name": "Check Guard",
+  "description": "산업 설비의 3D 공간과 센서 데이터를 함께 확인하는 디지털트윈 관제 앱",
+  "lang": "ko-KR",
+  "start_url": "/projects",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4f8ff",
+  "theme_color": "#123d8d",
+  "prefer_related_applications": false,
+  "icons": [
+    { "src": "/icons/check-guard-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/check-guard-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

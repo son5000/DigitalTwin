@@ -53,3 +53,13 @@
 ## 2026-11-30 운영 데이터 통신
 
 [자산관리·오퍼레이션 API](../api/project-operations-api.md)는 기존 projectRequest와 VITE_PROJECT_API_BASE를 재사용한다. 서버 연결 프로젝트는 serverProjectId로 /projects/{id}/operations를 조회하고 항목별로 저장한다. localStorage에는 보기 설정만 저장하며 업무 데이터의 오류 대체 저장은 없다. 순수 로컬 프로젝트의 기존 대장은 유지한다. 신규 API의 실제 BE 지원·인증은 미확인이다. credentials는 same-origin이며 기존 데모 로그인은 서버 인증을 제공하지 않는다. 운영 전 동일 출처 프록시/인증 및 프로젝트 권한 계약을 검증해야 한다.
+
+
+## 설치형 웹앱(PWA) — 2026-12-03
+
+- 앱 이름은 `Check Guard 디지털트윈`, 시작 경로는 `/projects`, 실행 방식은 `standalone`이다. 프로젝트 목록 상단의 **앱 설치**에서 브라우저 설치 창 또는 기기별 설치 안내를 연다. HTTPS 운영 주소 또는 localhost에서 사용한다.
+- `/manifest.webmanifest`, `/sw.js`, `/offline.html`, `/icons/check-guard-48.png`, `check-guard-180.png`, `check-guard-192.png`, `check-guard-512.png`를 정적 파일로 제공한다. 다른 호스팅 환경에서도 이 파일들이 SPA index.html로 치환되지 않아야 한다. manifest는 `application/manifest+json`, 서비스 워커는 JavaScript MIME을 사용한다.
+- 서비스 워커는 production 빌드에서만 등록한다. 앱 화면의 네트워크 탐색 실패에는 오프라인 안내를 표시한다. 관제 API·프로젝트 JSON·영상·음원·모델 파일·POST/PUT/DELETE 요청은 서비스 워커가 가로채거나 캐시하지 않는다. 새 API·로그인 흐름·freshness 기준 변경은 없다.
+- 캐시는 `check-guard-offline-v1`의 공개 오프라인 페이지와 설치 아이콘만 포함한다. 버전 변경 시 해당 접두사의 이전 캐시만 제거한다. 자동 새로고침이나 프로젝트 로컬 저장소 삭제는 하지 않는다. 앱 본체의 오프라인 편집·관제는 이번 범위에 포함하지 않는다.
+- `sw.js`와 manifest는 재검증하도록 Vercel 헤더를 설정했다. 기존 Git 배포로 업데이트하며 별도 앱스토어 배포는 필요하지 않다. 실제 OS 설치 완료는 사용자가 브라우저 설치 확인을 눌러야 한다.
+- 설치 규격 참고: [MDN PWA 설치 요건](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable).

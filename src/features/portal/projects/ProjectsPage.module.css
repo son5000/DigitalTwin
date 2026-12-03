@@ -126,3 +126,6 @@
 @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } .main { padding-top: 30px; } .heading h1 { font-size: 32px; } .header, .main { width: calc(100% - 36px); } .viewerHeader { padding: 12px; gap: 10px; } }
 @media (max-width: 600px) { .grid[data-view="list"] .card { grid-template-columns: 80px minmax(0, 1fr); } .grid[data-view="list"] .actions { gap: 6px; } .grid[data-view="list"] .actions button { padding: 0 8px; } }
 @media (max-width: 600px) { .listControls { padding: 12px; } .searchField, .sortField { flex-basis: 100%; } }
+
+.headerActions { display: flex; align-items: center; gap: 16px; }
+@media (max-width: 480px) { .headerActions { gap: 8px; } }

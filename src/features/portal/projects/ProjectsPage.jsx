@@ -1,3 +1,4 @@
+import InstallAppButton from "@/pwa/InstallAppButton.jsx";
 import { useEffect, useRef, useState } from "react";
 import { GridViewIcon, ListViewIcon } from "@/components/icons";
 import Brand from "../components/Brand";
@@ -184,7 +185,7 @@ export default function ProjectsPage() {
   const scopeNames = { SITE: "공간·부지", BUILDING: "건물", SINGLE_EQUIPMENT: "단일 설비", MULTI_EQUIPMENT: "다중 설비", CUSTOM: "사용자 정의" };
 
   return <div className={styles.page}>
-    <header className={styles.header}><Brand /><a href="/" onClick={(event) => { event.preventDefault(); navigateTo("/"); }}>홈으로</a></header>
+    <header className={styles.header}><Brand /><div className={styles.headerActions}><InstallAppButton /><a href="/" onClick={(event) => { event.preventDefault(); navigateTo("/"); }}>홈으로</a></div></header>
     <main className={styles.main}>
       <div className={styles.heading}><span>나의 디지털 트윈</span><h1>프로젝트</h1><p>저장한 월드를 관측하거나 새로운 현장을 만들어 보세요.</p></div>
       <section className={styles.bundleImport} aria-labelledby="bundle-import-title">
