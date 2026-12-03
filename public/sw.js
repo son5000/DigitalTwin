@@ -1,6 +1,6 @@
 // Only the offline notice and public icons are cached. Project/API/media data stays on the network.
-const CACHE = "check-guard-offline-v2";
-const PUBLIC_FILES = ["/offline.html", "/icons/check-guard-v2-192.png", "/icons/check-guard-v2-512.png"];
+const CACHE = "check-guard-offline-v3";
+const PUBLIC_FILES = ["/offline.html", "/icons/check-guard-v3-192.png", "/icons/check-guard-v3-512.png"];
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(PUBLIC_FILES)).then(() => self.skipWaiting()));
 });

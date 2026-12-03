@@ -10,7 +10,7 @@ function worker(network = async () => new Response("network")) {
     self: { location: { origin: "https://app.example" }, addEventListener: (name, handler) => { events[name] = handler; },
       skipWaiting: async () => {}, clients: { claim: async () => {} } },
     caches: { open: async () => ({ addAll: async (paths) => added.push(...paths), match: async () => new Response("offline") }),
-      keys: async () => ["unrelated-cache", "check-guard-offline-v0", "check-guard-offline-v1", "check-guard-offline-v2"], delete: async (name) => deleted.push(name) },
+      keys: async () => ["unrelated-cache", "check-guard-offline-v0", "check-guard-offline-v1", "check-guard-offline-v2", "check-guard-offline-v3"], delete: async (name) => deleted.push(name) },
   });
   const request = (path, options = {}) => {
     let result;
@@ -51,7 +51,7 @@ test("worker caches only public fallback assets and deletes only its old cache",
   const { events, deleted, added } = worker();
   let task;
   events.install({ waitUntil: (promise) => { task = promise; } }); await task;
-  assert.deepEqual(added, ["/offline.html", "/icons/check-guard-v2-192.png", "/icons/check-guard-v2-512.png"]);
+  assert.deepEqual(added, ["/offline.html", "/icons/check-guard-v3-192.png", "/icons/check-guard-v3-512.png"]);
   events.activate({ waitUntil: (promise) => { task = promise; } }); await task;
-  assert.deepEqual(deleted, ["check-guard-offline-v0", "check-guard-offline-v1"]);
+  assert.deepEqual(deleted, ["check-guard-offline-v0", "check-guard-offline-v1", "check-guard-offline-v2"]);
 });
