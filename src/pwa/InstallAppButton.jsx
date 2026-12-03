@@ -10,7 +10,7 @@ function InstallHelp({ onClose }) {
     return () => { dialog.close(); if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus(); };
   }, []);
   return <dialog ref={ref} className={styles.dialog} aria-labelledby="install-app-title" onCancel={onClose}>
-    <img src="/icons/check-guard-192.png" alt="" width="64" height="64" />
+    <img src="/icons/check-guard-v2-192.png" alt="" width="64" height="64" />
     <h2 id="install-app-title">Check Guard 앱 설치</h2>
     <p>바탕화면이나 홈 화면에서 디지털트윈을 바로 실행하세요.</p>
     <ul><li><strong>Chrome·Edge</strong>: 주소창의 설치 아이콘 또는 브라우저 메뉴의 앱 설치를 선택하세요.</li>
