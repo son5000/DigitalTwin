@@ -39,7 +39,7 @@ export default function ModelLayerControls({ value = {}, onChange, hasScan, scan
       <button ref={closeRef} type="button" className={styles.close} data-viewer-action aria-label="설비 화면 구성 닫기" onClick={close}><CloseIcon size={16} /></button>
     </header>
     <div className={styles.options}>
-    {[["ACTUAL", "등록한 설비 모습", hasScan, scanDefault, 1], ["PROXY", shapeLabel, true, shapeDefault, shapeOpacity]].map(([key, label, available, visible, opacity]) => available && <div key={key} className={styles.row}>
+    {[["ACTUAL", "내부", hasScan, scanDefault, 1], ["PROXY", shapeLabel, true, shapeDefault, shapeOpacity]].map(([key, label, available, visible, opacity]) => available && <div key={key} className={styles.row}>
       <label><input type="checkbox" checked={value[key]?.visible ?? visible} onChange={(event) => onChange({ ...value, [key]: { ...value[key], visible: event.target.checked } })} />{label}</label>
       <label><span>불투명도 {Math.round((value[key]?.opacity ?? opacity) * 100)}%</span><input aria-label={`${label} 불투명도`} type="range" min="0" max="100" step="1" value={Math.round((value[key]?.opacity ?? opacity) * 100)} onChange={(event) => onChange({ ...value, [key]: { ...value[key], opacity: Number(event.target.value) / 100 } })} /></label>
     </div>)}
