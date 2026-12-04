@@ -1,6 +1,8 @@
 ﻿# 문서 안내
 
-정리 기준일: **2026-11-30**. 문서 31개를 주제별로 분류했다. 이 파일은 각 문서의 용도와 읽는 순서를 안내하는 전체 목록이다.
+정리 기준일: **2026-12-04**. 문서 32개를 주제별로 분류했다. 이 파일은 각 문서의 용도와 읽는 순서를 안내하는 전체 목록이다.
+
+2026-12-04 DB 검토: [프론트·백엔드·DB 저장 및 복원 호환성 검토 전달서](integration/database-schema-compatibility-review-2026-12-04.md). 실제 제공 DDL과 FE를 대조한 판정, 담당별 확인 요청, 미실행 SQL 제안을 정리했다. BE 처리 소스와 운영 왕복은 미확인이며 기존 제안 스키마와 구분한다.
 
 최신 변경: [2026-11-25 스캔·캐비넷·테스트 뷰어 연동 안내](integration/editor-scan-viewer-update-2026-11-25.md). 이번 배포 기능, 추가 저장 필드, 샘플 운영, 테스트 뷰어 진입과 백엔드 인수 조건을 정리했다.
 
@@ -12,6 +14,7 @@
 
 | 하고 싶은 일 | 읽는 순서 |
 |---|---|
+| 실제 DB와 프론트 저장·복원 호환성을 백엔드·DB 담당자에게 전달하기 | [2026-12-04 DB 호환성 검토](integration/database-schema-compatibility-review-2026-12-04.md) — 확정 사항·미확인 매핑·담당별 조치·SQL 제안 |
 | 편집 저장·뷰어 반영·프로젝트 삭제를 백엔드에 한 문서로 전달하기 | [프로젝트 저장·게시·삭제 통합 계약](integration/project-save-publish-delete-handoff.md) — 요청·응답, DB, 파일, 오류, 인수 조건 포함 |
 | 에디터의 모든 설정을 백엔드에 저장·복원하기 | [전체 JSON·DB 계약](viewer/viewer-json-database-contract.md) → `viewer/fields/`의 세부 필드 → [DB 스키마](viewer/schema/viewer-configuration-schema.sql) |
 | 프론트와 백엔드의 연결 상태·부족한 API 확인하기 | [API 대응 현황](integration/backend-api-coverage.md) → [연동 설정](integration/backend-api-integration.md) → `api/`의 해당 기능 |
@@ -26,7 +29,7 @@
 
 | 폴더 | 내용 | 문서 수 |
 |---|---|---:|
-| `integration/` | 현재 연동 상황, 차이점, 백엔드 전달 사항 | 6 |
+| `integration/` | 현재 연동 상황, 차이점, 백엔드 전달 사항 | 7 |
 | `api/` | 프로젝트·센서·운영 기능별 요청·응답 계약 | 9 |
 | `monitoring/` | 센서·영상·ROI의 도메인 계약 | 4 |
 | `viewer/` | 구성 저장·복원과 프로젝트 번들의 전체 설계 | 2 |
@@ -47,6 +50,7 @@
 | 파일 | 정의하는 내용 / 언제 보는가 | 관리 |
 |---|---|---|
 | [backend-api-coverage.md](integration/backend-api-coverage.md) | 프론트 호출과 백엔드 API의 대응 관계, 미연결·누락·협의 항목. 전체 구현 범위를 점검할 때 본다. | 수동 관리 |
+| [database-schema-compatibility-review-2026-12-04.md](integration/database-schema-compatibility-review-2026-12-04.md) | 제공 PostgreSQL DDL과 FE 저장·복원 흐름의 호환성 검토. 백엔드·DB 담당자 확인 요청, 매핑표, 미실행 SQL 보완 후보와 후속 인수 기준. | 수동 관리 |
 | [backend-api-integration.md](integration/backend-api-integration.md) | API 주소·환경 설정, 응답 처리, 연결 방식과 제한. 로컬/배포 환경의 연동을 설정할 때 본다. | 수동 관리 |
 | [backend-viewer-asset-handoff.md](integration/backend-viewer-asset-handoff.md) | 목업 프로젝트의 구성 부족, 표시 자산·원본 파일의 저장/다운로드/복원 요구사항과 제안 API. 백엔드 개발자에게 전달한다. | 수동 관리 |
 | [project-save-publish-delete-handoff.md](integration/project-save-publish-delete-handoff.md) | 편집 저장·검증·게시·조회·삭제의 단일 전달 계약. 원본 자산, 식별자, DB 처리, 오류, 크기 제한, 프론트 호출 위치와 인수 조건을 포함한다. | 수동 관리 |
