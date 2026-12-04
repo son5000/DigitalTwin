@@ -6,8 +6,9 @@ import { createServer } from "vite";
 import { sha256 } from "../src/features/portal/projects/projectAssetTransport.js";
 import { readProjectArchive } from "../src/features/portal/projects/projectArchive.js";
 
-let server, assetsApi, configApi, viewerApi, loadBindingObject;
+let server, assetsApi, configApi, viewerApi, loadBindingObject, prepareImages;
 const records = new Map();
+const textures = new Map();
 const originalFetch = globalThis.fetch;
 const originalProgressEvent = globalThis.ProgressEvent;
 before(async () => {
@@ -22,9 +23,12 @@ before(async () => {
     assetsApi = await server.ssrLoadModule("/src/features/portal/projects/projectAssetApi.js");
   } finally { globalThis.BroadcastChannel = originalChannel; }
   configApi = await server.ssrLoadModule("/src/features/portal/projects/projectConfigurationApi.js");
+  ({ prepareRepresentativeImages: prepareImages } = await server.ssrLoadModule("/src/features/portal/projects/projectRepresentativeImages.js"));
   viewerApi = await server.ssrLoadModule("/src/features/portal/projects/projectViewerApi.js");
   const { equipmentAssetRepository } = await server.ssrLoadModule("/src/features/digitalTwin/editor/api/equipmentAssetRepository.js");
   Object.assign(equipmentAssetRepository, { get: async (id) => records.get(id), put: async (asset) => records.set(asset.id, asset), remove: async (id) => records.delete(id) });
+  const { textureAssetRepository } = await server.ssrLoadModule("/src/features/digitalTwin/editor/api/textureAssetRepository.js");
+  Object.assign(textureAssetRepository, { get: async (id) => textures.get(id), put: async (asset) => textures.set(asset.id, asset), remove: async (id) => textures.delete(id) });
   ({ loadBindingObject } = await server.ssrLoadModule("/src/features/digitalTwin/editor/three/EquipmentAssetViewer.jsx"));
   globalThis.ProgressEvent = class extends Event { constructor(type, init) { super(type); Object.assign(this, init); } };
 });
@@ -36,9 +40,11 @@ after(async () => {
 
 test("editor asset upload -> draft manifest -> clean-cache viewer restore preserves original model bytes", async () => {
   records.clear();
+  textures.clear();
+  const representativeImage = `data:image/jpeg;base64,${Buffer.alloc(1037620, 91).toString("base64")}`;
   const modelText = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3";
   records.set("local-model", { id: "local-model", primaryFileName: "model.obj", files: [{ name: "model.obj", blob: new Blob([modelText]) }] });
-  const layout = { version: 18, hierarchy: { nodes: [{ id: "equipment", type: "EQUIPMENT" }] },
+  const layout = { version: 18, hierarchy: { nodes: [{ id: "equipment", type: "EQUIPMENT", metadata: { representativeImage } }] },
     equipmentAssetBindings: [{ id: "binding", equipmentId: "equipment", assetId: "local-model", sourceType: "UPLOAD", assetType: "OBJ" }] };
   let archive, saved;
   globalThis.fetch = async (url, options = {}) => {
@@ -53,19 +59,22 @@ test("editor asset upload -> draft manifest -> clean-cache viewer restore preser
     if (path.endsWith("/draft")) {
       assert.equal(options.headers["Content-Type"], "application/json");
       saved = JSON.parse(options.body);
+      assert.ok(new Blob([options.body]).size < 1024 * 1024);
       return Response.json({ data: { projectId: "server-project", revision: 1 } });
     }
     if (path.endsWith("/file")) return new Response(archive);
     return Response.json({ data: { project: { id: "server-project", revision: 1, layout: saved.layout, assetManifest: saved.assetManifest } } });
   };
   const references = await assetsApi.uploadProjectAssets("external-project", layout);
-  await configApi.saveProjectConfiguration("server-project", layout, undefined, 0, references);
+  await configApi.saveProjectConfiguration("server-project", (await prepareImages(layout)).layout, undefined, 0, references);
   assert.equal(saved.assetManifest[0].kind, "NATIVE_BUNDLE");
   records.clear(); // Represents another browser with no original file cache.
+  textures.clear();
   const remote = await viewerApi.loadViewerProjectConfiguration("server-project");
   await assetsApi.loadProjectAssets("server-project", remote.revision, remote.layout, undefined, remote.assetManifest);
   assert.equal(await records.get("local-model").files[0].blob.text(), modelText);
   assert.deepEqual(remote.layout.equipmentAssetBindings, layout.equipmentAssetBindings);
+  assert.equal(remote.layout.hierarchy.nodes[0].metadata.representativeImage, representativeImage);
 });
 
 test("server glTF asset is linked to the declared equipment and loaded with original node transforms", async () => {

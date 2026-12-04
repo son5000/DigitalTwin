@@ -1,0 +1,18 @@
+.dialog {
+  width: min(440px, calc(100vw - 32px));
+  box-sizing: border-box;
+  padding: 28px;
+  border: 1px solid #dbe3ef;
+  border-radius: 16px;
+  background: #fff;
+  color: #23354d;
+  box-shadow: 0 18px 60px #10274830;
+}
+.dialog::backdrop { background: #0c1d3a80; }
+.dialog h2 { margin: 18px 0 12px; font-size: 18px; line-height: 1.5; }
+.dialog p { font-size: 14px; line-height: 1.7; margin: 12px 0 0; }
+.stage { color: #285a9d; font-weight: 600; }
+.notice { padding: 10px 12px; background: #edf3fc; border-radius: 8px; }
+.spinner { display: block; width: 26px; height: 26px; border: 3px solid #dbe7f6; border-top-color: #3566a8; border-radius: 50%; animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }

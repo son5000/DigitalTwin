@@ -11,6 +11,8 @@ import DigitalTwinEditorPage from "@/features/digitalTwin/editor/DigitalTwinEdit
 import LandingPage from "@/features/portal/landing/LandingPage";
 import ProjectsPage from "@/features/portal/projects/ProjectsPage";
 import ProjectSaveFailureDialog from "@/features/portal/projects/ProjectSaveFailureDialog";
+import ProjectSaveProgressDialog from "@/features/portal/projects/ProjectSaveProgressDialog";
+import { allowHistoryNavigation } from "./navigationGuard.js";
 import ProjectViewerPage from "@/features/portal/projects/ProjectViewerPage";
 import { getOperationsSection } from "@/features/portal/viewer/operationsNavigation";
 
@@ -18,7 +20,7 @@ function usePathname() {
   const readLocation = () => ({ url: window.location.pathname + window.location.search, record: window.history.state?.operationsRecord ?? null });
   const [pathname, setPathname] = useState(readLocation);
   useEffect(() => {
-    const handleNavigation = () => setPathname(readLocation());
+    const handleNavigation = () => { if (allowHistoryNavigation()) setPathname(readLocation()); };
     window.addEventListener("popstate", handleNavigation);
     return () => window.removeEventListener("popstate", handleNavigation);
   }, []);
@@ -51,7 +53,7 @@ function AppRoute() {
 }
 
 function App() {
-  return <CustomAssetProvider><AppRoute /><ProjectSaveFailureDialog /></CustomAssetProvider>;
+  return <CustomAssetProvider><AppRoute /><ProjectSaveFailureDialog /><ProjectSaveProgressDialog /></CustomAssetProvider>;
 }
 
 export default App;

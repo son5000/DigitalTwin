@@ -8,6 +8,7 @@ import { equipmentAssetRepository } from "../../digitalTwin/editor/api/equipment
 import { textureAssetRepository } from "../../digitalTwin/editor/api/textureAssetRepository.js";
 import { customAssetRepository } from "../../customAssets/storage/customAssetRepository";
 import { setRuntimeCustomAssets } from "../../customAssets/core/customAssetRegistry.js";
+import { restoreRepresentativeImages } from "./projectRepresentativeImages.js";
 
 export async function uploadProjectAssets(projectId, layout, signal) {
   assertProjectId(projectId);
@@ -41,10 +42,11 @@ export async function loadProjectAssets(projectId, revision, layout, signal, ass
       }
     }
   }
-  const restoredLayout = { ...layout, equipmentAssetBindings: bindings,
+  let restoredLayout = { ...layout, equipmentAssetBindings: bindings,
     observationConfig: { ...layout.observationConfig, equipmentAssetBindings: bindings } };
   validateNativeAssets({ format: "digital-twin-assets", version: 2, assets });
   assertAssetsComplete(restoredLayout, assets);
+  restoredLayout = await restoreRepresentativeImages(restoredLayout, assets.textures, signal);
   await restoreAssetRecords(assets, { equipment: equipmentAssetRepository, textures: textureAssetRepository, custom: customAssetRepository }, signal);
   if (assets.custom.length) setRuntimeCustomAssets(await customAssetRepository.list());
   signal?.throwIfAborted();

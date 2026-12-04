@@ -28,6 +28,32 @@
 
 2026-12-02 검증: 관련 Node 테스트 19개, 변경 코드 ESLint와 production 빌드 통과. production preview의 격리 브라우저에서 실제 PLY 첨부 ZIP을 가져오고 새로고침할 때 서버 쓰기 요청 0건, 명시 저장 시 업로드 시작, 모의 413/422의 상세 팝업·세션 로그·JSON 다운로드, 좁은 화면 표시, 재시도 후 중복 프로젝트 생성 없는 초안 저장을 확인했다. 이 검증은 모의 백엔드이며 실제 운영 서버 저장 성공이나 배포 완료를 의미하지 않는다.
 
+## 2026-12-04 대표 이미지 자산 분리·저장 중 이동 보호
+
+첨부 `test.digital-twin (5).zip`(316,674,405바이트)의 대표 이미지가 가져오기 후 Base64 문자열로 layout에 복원되면서 JSON이 1,397,411바이트가 됐다. 모델·텍스처가 누락된 것이 아니라 자산 업로드 이전의 1MiB 사전 검증에서 중단된 사례다.
+
+### 전송·복원 변경
+
+- 새 저장은 layout의 `representativeImage` Base64 이미지를 원본 바이트 그대로 `digital-twin-assets` v2의 기존 `assets.textures[]`에 포함한다. 자동 축소·재인코딩·삭제는 하지 않으며 동일 이미지는 중복 저장하지 않는다.
+- 서버 layout의 해당 문자열은 `asset-image://representative-image-<sha256>`이다. `sha256`은 원래 data URL 헤더(`data:image/jpeg;base64` 등), NUL 바이트, 이미지 원본 바이트를 순서대로 연결한 SHA-256이다. 브라우저의 로컬 layout에는 기존 data URL을 유지한다.
+- ZIP의 이미지 레코드는 `{id,name,type,blob,dataUrlHeader}`이며 `id`는 `representative-image-<sha256>`, `name`은 `대표 이미지`, `dataUrlHeader`는 `image/jpeg;base64`처럼 `data:` 접두사를 제외한 값이다. `blob`은 기존 ZIP codec의 `$file` 참조로 저장한다. 새로운 자산 종류나 별도 이미지 업로드 API는 없다.
+- `POST /project-assets` 성공 후 `{baseRevision,layout,assetManifest,clientRequestId}`로 draft를 저장한다. JSON 전체 1MiB·원본 ZIP 512MiB 제한과 layout v18은 유지한다. 대표 이미지 이외 구성 데이터가 한도를 초과하면 기존 사전 검증에서 중단한다.
+- 새 브라우저의 편집/뷰어는 manifest의 ZIP과 두 SHA-256을 검증한 뒤 이미지 참조의 원본·해시를 다시 확인하고 data URL로 복원한다. 이미지 누락·손상은 오류로 처리하며 빈 이미지로 성공 처리하지 않는다. 기존 inline 이미지·일반 URL은 그대로 읽는다.
+- 새 pendingSave에 `imageAssetsVersion: 1`을 기록한다. 재시도는 같은 원본으로 생성한 서버용 layout과 원격 revision/manifest를 비교한다. 이전 버전의 진행 중 저장은 기존 inline 형식으로 대조하여 호환성을 유지한다.
+- 대용량 native 업로드의 FE 요청 제한 시간을 120초에서 600초로 늘렸다. 서버·리버스 프록시의 제한 시간을 변경한 것은 아니며 실제 운영 제한은 별도 확인한다. 자동 무한 재시도는 없다.
+
+**BE 확인 항목:** 위 참조 문자열과 이미지 레코드의 추가 메타데이터를 허용·원문 보존하고 동일 revision의 layout/manifest를 반환해야 한다. 참조를 HTTP 주소로 치환하거나 data URL로 다시 펼치지 않는다. 이미 layout과 ZIP을 그대로 저장한다면 신규 API·DDL은 필요하지 않다. DTO가 URL 스킴이나 texture 필드를 제한한다면 허용 여부를 확인한다. 이 참조는 업데이트된 FE가 해석하므로 구버전 FE로의 롤백 시 이미지 표시 호환성을 확인한다.
+
+### 사용자 동작 보호
+
+- 프로젝트 목록/편집기의 공용 서버 저장과 게시 검증·게시 동안 진행 단계가 있는 모달을 표시한다. 배경 조작·중복 저장·Escape 닫기를 막고, 앱 내부 링크와 브라우저의 같은 문서 뒤로/앞으로 이동은 저장 화면에 유지한다. 완료 후 이동할 수 있다는 안내를 표시한다.
+- 새로고침·탭 닫기·외부 페이지 이동은 `beforeunload`의 브라우저 기본 경고를 사용한다. 사용자가 강제로 종료하거나 브라우저가 경고를 생략하는 경우 전송 완료를 보장하지 않는다. 재접속 후 **서버 저장 재시도**로 이전 생성/초안 결과를 대조하며 새 프로젝트를 임의로 중복 생성하지 않는다.
+- 성공과 실패 모두 이동 제한을 해제한다. 실패 상세 팝업·콘솔·세션 로그는 유지한다. 창 닫기/요청 취소를 서버 롤백으로 간주하지 않는다. 로컬 개발환경과 배포환경에 동일 적용한다.
+
+### 검증 결과
+
+첨부 ZIP을 실제 codec·저장 함수로 처리하고 모의 API 및 빈 자산 캐시에서 복원했다. 서버 layout은 **13,991바이트**, manifest 등을 포함한 요청 전체는 **14,316바이트**, 자산 ZIP은 **316,626,726바이트**다. 대표 이미지 문자열 및 OBJ·MTL·PNG의 SHA-256이 원본과 일치했다. 별도 production preview 브라우저에서 내부 링크/뒤로 이동/Escape 차단, 새로고침 경고, 390px 모달, 422 실패 후 제한 해제 및 업로드·생성 중복 없는 재시도 성공을 확인했다. 실제 운영 BE 저장·새 브라우저 왕복 인수는 별도다.
+
 ## 실패·재시도
 
 로컬 레코드의 pendingSave에 localId/layout/serverProjectId/expectedRevision/assetManifest/createAttempted/draftAttempted/saved를 보관한다. 인증정보와 Blob은 넣지 않는다. 새로고침 후 카드의 서버 저장 재시도로 이어간다.

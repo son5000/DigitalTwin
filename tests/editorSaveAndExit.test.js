@@ -39,6 +39,7 @@ function harness({ failAt, pauseAt } = {}) {
       return layout;
     },
     setSaveStatus: () => {},
+    reportSaveFailure: () => {},
     setStepTransitionPrompt: (prompt) => calls.push(prompt ? "prompt" : "clearPrompt"),
     setIsSaving: () => {}, setHasUnsavedChanges: () => calls.push("clean"),
     navigateToAppRoute: (route) => calls.push(route), projectApiBase: "/api",

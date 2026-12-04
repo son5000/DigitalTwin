@@ -1,4 +1,5 @@
 import { diagnosticRequest, responseError } from "./projectSaveDiagnostics.js";
+import { beginProtectedSave } from "../../../navigationGuard.js";
 const monitoringBase = (import.meta.env?.VITE_MONITORING_API_BASE || "").trim().replace(/\/+$/, "");
 const configuredProjectBase = (import.meta.env?.VITE_PROJECT_API_BASE || "").trim().replace(/\/+$/, "");
 export const projectApiBase = configuredProjectBase
@@ -78,17 +79,23 @@ export async function saveProjectConfiguration(projectId, layout, signal, baseRe
 export async function publishProjectConfiguration(projectId, revision, signal) {
   assertProjectId(projectId);
   if (!Number.isInteger(revision) || revision < 1) throw new Error("게시할 프로젝트 버전을 확인해 주세요.");
-  const path = `/projects/${encodeURIComponent(projectId)}`;
-  const validation = await projectRequest(`${path}/validate`, { method: "POST", signal, body: JSON.stringify({ revision }) });
-  if (validation?.valid !== true) {
-    const error = responseError(`서버 게시 검증에 실패했습니다. ${validation?.issues?.[0]?.message || "구성과 자산을 확인해 주세요."}`, validation);
-    error.validationIssues = validation?.issues;
-    error.saveStage = "게시 전 구성 검증";
-    throw error;
+  const guard = beginProtectedSave("뷰어에 게시할 구성을 확인하는 중입니다.");
+  try {
+    const path = `/projects/${encodeURIComponent(projectId)}`;
+    const validation = await projectRequest(`${path}/validate`, { method: "POST", signal, body: JSON.stringify({ revision }) });
+    if (validation?.valid !== true) {
+      const error = responseError(`서버 게시 검증에 실패했습니다. ${validation?.issues?.[0]?.message || "구성과 자산을 확인해 주세요."}`, validation);
+      error.validationIssues = validation?.issues;
+      error.saveStage = "게시 전 구성 검증";
+      throw error;
+    }
+    guard.update("저장한 프로젝트를 뷰어에 게시하는 중입니다.");
+    const result = await projectRequest(`${path}/publish`, {
+      method: "POST", signal, body: JSON.stringify({ revision, clientRequestId: crypto.randomUUID() }),
+    });
+    if (result?.projectId !== projectId || result.publishedRevision !== revision) throw responseError("서버의 게시 결과를 확인할 수 없습니다.", result);
+    return result;
+  } finally {
+    guard.release();
   }
-  const result = await projectRequest(`${path}/publish`, {
-    method: "POST", signal, body: JSON.stringify({ revision, clientRequestId: crypto.randomUUID() }),
-  });
-  if (result?.projectId !== projectId || result.publishedRevision !== revision) throw responseError("서버의 게시 결과를 확인할 수 없습니다.", result);
-  return result;
 }

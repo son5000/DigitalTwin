@@ -73,7 +73,7 @@ export async function uploadNativeAssetBundle(projectId, blob, signal, request =
     archive_sha256: archiveHash, clientRequestId: crypto.randomUUID() }));
   let result;
   try {
-    result = await request("/project-assets", { method: "POST", body: form, signal, timeout: 120000 });
+    result = await request("/project-assets", { method: "POST", body: form, signal, timeout: 600000 });
   } catch (error) {
     if ([404, 405, 501].includes(error.status)) throw new Error("백엔드의 원본 자산 저장 API(POST /api/v1/project-assets)가 아직 준비되지 않았습니다. 로컬 저장은 유지됩니다.", { cause: error });
     throw error;

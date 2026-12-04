@@ -58,6 +58,37 @@ test("lost draft response survives reload and reconciles without repeating the w
   assert.equal(result.revision, 1); assert.deepEqual(f.calls.map(c => c[0]), ["upload", "create", "draft"]);
 });
 
+test("large representative image uses compact wire layout; uncertain save reconciles after reload with local image intact", async () => {
+  const f = fixture();
+  const image = `data:image/jpeg;base64,${Buffer.alloc(1037620, 91).toString("base64")}`;
+  f.layout.metadata = { representativeImage: image };
+  f.storage.setItem(repository.PROJECT_STORAGE_KEY, JSON.stringify({ version: 1, activeId: "other", projects: [{ id: "local", layout: f.layout }] }));
+  f.deps.createProjectConfigurationPayload = api.projectPersistenceDeps.createProjectConfigurationPayload;
+  let remote;
+  f.deps.uploadProjectAssets = async (id, layout) => { assert.equal(layout.metadata.representativeImage, image); f.calls.push(["upload"]); return []; };
+  f.deps.saveProjectConfiguration = async (id, layout, signal, base, assetManifest) => {
+    assert.ok(JSON.stringify(layout).length < 1024);
+    assert.match(layout.metadata.representativeImage, /^asset-image:\/\//);
+    remote = { id, layout, revision: base + 1, assetManifest };
+    f.calls.push(["draft"]);
+    throw Error("lost response");
+  };
+  await assert.rejects(api.persistImportedProject("local", f.deps, f), /lost response/);
+  f.deps.projectRequest = async () => ({ project: remote });
+  await api.persistImportedProject("local", f.deps, { storage: f.storage });
+  assert.equal(f.calls.filter(([kind]) => kind === "draft").length, 1);
+  assert.equal(repository.readProjects(f.storage).projects[0].layout.metadata.representativeImage, image);
+});
+
+test("legacy pending saves retain their inline layout for reconciliation", async () => {
+  const f = fixture();
+  const layout = { ...f.layout, metadata: { representativeImage: "data:image/png;base64,YQ==" } };
+  repository.setProjectPendingSave("local", { localId: "local", serverProjectId: "server", layout, expectedRevision: 0, assetManifest: [], draftAttempted: true }, f.storage);
+  f.deps.projectRequest = async () => ({ project: { id: "server", revision: 1, layout, assetManifest: [] } });
+  await api.persistImportedProject("local", f.deps, { storage: f.storage });
+  assert.deepEqual(f.calls, []);
+});
+
 test("conflict never changes expected revision or overwrites another writer", async () => {
   const f = fixture(); f.deps.saveProjectConfiguration = async () => { throw Object.assign(new Error("conflict"), { status: 409 }); };
   await assert.rejects(api.persistImportedProject("local", f.deps, f));

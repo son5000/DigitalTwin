@@ -2,6 +2,8 @@ import * as repository from "./projectRepository.js";
 import * as configuration from "./projectConfigurationApi.js";
 import { uploadProjectAssets } from "./projectAssetApi.js";
 import { listProjectConfigurations } from "./projectListApi.js";
+import { prepareRepresentativeImages } from "./projectRepresentativeImages.js";
+import { beginProtectedSave } from "../../../navigationGuard.js";
 
 export const projectPersistenceDeps = { ...repository, ...configuration, uploadProjectAssets, listProjectConfigurations };
 
@@ -16,7 +18,7 @@ export async function persistImportedProject(localId, deps = projectPersistenceD
   const { signal, storage = window.localStorage } = options;
   let stage = "저장 요청 사전 검증";
   const timeline = [{ stage, at: new Date().toISOString() }];
-  const onProgress = (message) => { stage = message; timeline.push({ stage, at: new Date().toISOString() }); options.onProgress?.(message); };
+  const onProgress = (message) => { stage = message; guard.update(message); timeline.push({ stage, at: new Date().toISOString() }); options.onProgress?.(message); };
   const project = deps.readProjects(storage).projects.find((item) => item.id === localId);
   if (!project) throw new Error("로컬 프로젝트를 찾을 수 없습니다.");
   let checkpoint = options.checkpoint ?? project.pendingSave;
@@ -24,21 +26,25 @@ export async function persistImportedProject(localId, deps = projectPersistenceD
     const serverProjectId = project.serverProjectId ?? (project.storageMode === "SERVER" ? project.id : null);
     const expectedRevision = project.savedRevision ?? (serverProjectId ? null : 0);
     if (!Number.isInteger(expectedRevision) || expectedRevision < 0) throw new Error("서버 편집본의 기준 버전을 먼저 확인하세요.");
-    checkpoint = { localId, layout: structuredClone(project.layout), serverProjectId, expectedRevision, assetManifest: null };
+    checkpoint = { localId, layout: structuredClone(project.layout), serverProjectId, expectedRevision, assetManifest: null, imageAssetsVersion: 1 };
   }
   if (checkpoint.localId !== localId) throw new Error("다른 프로젝트의 저장 작업입니다.");
   if (options.layout && !sameProjectValue({ ...checkpoint.layout, savedAt: null }, { ...options.layout, savedAt: null })) {
     throw new Error("이전 서버 저장이 아직 확인되지 않았습니다. 프로젝트 목록에서 이전 저장 결과를 확인한 뒤 다시 저장하세요.");
   }
   const remember = () => deps.setProjectPendingSave(localId, checkpoint, storage);
+  const guard = beginProtectedSave("서버 저장을 준비하는 중입니다.");
   try {
     signal?.throwIfAborted();
-    // Reject an oversized layout before creating assets or a server project.
-    if (deps.createProjectConfigurationPayload) deps.createProjectConfigurationPayload(checkpoint.layout, checkpoint.expectedRevision, checkpoint.assetManifest ?? []);
+    // Old in-flight saves retain their original wire format and reconciliation rules.
+    const wireLayout = checkpoint.imageAssetsVersion === 1
+      ? (await prepareRepresentativeImages(checkpoint.layout, signal)).layout : checkpoint.layout;
+    // Enforce the same 1 MiB limit after extracting images, before any HTTP mutation.
+    if (deps.createProjectConfigurationPayload) deps.createProjectConfigurationPayload(wireLayout, checkpoint.expectedRevision, checkpoint.assetManifest ?? []);
     // Persist intent before each HTTP mutation, including uncertain outcomes.
     remember();
     if (checkpoint.assetManifest === null) {
-      onProgress("모델·텍스처를 서버에 저장하는 중입니다.");
+      onProgress("대표 이미지·모델·텍스처를 서버에 저장하는 중입니다.");
       checkpoint.assetManifest = await deps.uploadProjectAssets(checkpoint.serverProjectId ?? localId, checkpoint.layout, signal);
       remember();
     }
@@ -75,7 +81,7 @@ export async function persistImportedProject(localId, deps = projectPersistenceD
       const { project: remote } = await deps.projectRequest(`/projects/${encodeURIComponent(checkpoint.serverProjectId)}?mode=editor`, { signal });
       if (remote?.id !== checkpoint.serverProjectId || !Number.isInteger(remote.revision)) throw new Error("서버 편집본의 버전을 확인할 수 없습니다.");
       if (remote.revision === checkpoint.expectedRevision + 1
-        && sameProjectValue(remote.layout, checkpoint.layout) && sameProjectValue(remote.assetManifest ?? [], checkpoint.assetManifest)) {
+        && sameProjectValue(remote.layout, wireLayout) && sameProjectValue(remote.assetManifest ?? [], checkpoint.assetManifest)) {
         checkpoint.saved = { projectId: remote.id, revision: remote.revision };
         remember();
       } else if (remote.revision !== checkpoint.expectedRevision) {
@@ -89,7 +95,7 @@ export async function persistImportedProject(localId, deps = projectPersistenceD
       checkpoint.draftAttempted = true;
       remember();
       onProgress("프로젝트 초안을 서버에 저장하는 중입니다.");
-      checkpoint.saved = await deps.saveProjectConfiguration(checkpoint.serverProjectId, checkpoint.layout, signal,
+      checkpoint.saved = await deps.saveProjectConfiguration(checkpoint.serverProjectId, wireLayout, signal,
         checkpoint.expectedRevision, checkpoint.assetManifest);
       remember();
     }
@@ -102,5 +108,7 @@ export async function persistImportedProject(localId, deps = projectPersistenceD
     error.saveStage = stage;
     error.saveTimeline = timeline;
     throw error;
+  } finally {
+    guard.release();
   }
 }

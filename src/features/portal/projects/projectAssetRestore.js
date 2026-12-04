@@ -1,9 +1,12 @@
 import { getCustomAssetIdFromTemplate } from "../../customAssets/core/customAssetTypes.js";
+import { representativeImageAssetId } from "./projectRepresentativeImages.js";
 
 export function collectAssetReferences(value, result = { equipmentIds: new Set(), textureIds: new Set(), customIds: new Set() }) {
   if (!value || typeof value !== "object" || value instanceof Blob) return result;
   if (value.sourceType === "UPLOAD" && value.assetId) result.equipmentIds.add(value.assetId);
   if (value.textureAssetId) result.textureIds.add(value.textureAssetId);
+  const imageId = representativeImageAssetId(value.representativeImage);
+  if (imageId) result.textureIds.add(imageId);
   if (value.customAssetId) result.customIds.add(value.customAssetId);
   for (const child of Object.values(value)) {
     const id = typeof child === "string" && getCustomAssetIdFromTemplate(child);
