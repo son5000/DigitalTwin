@@ -54338,7 +54338,7 @@
       "group": "SensorSupplement",
       "path": "sensorBindings[].projectionSample.url",
       "type": "string",
-      "rule": "선택한 /samples/sample_숫자.JPG·JPEG·PNG·WebP 경로; 기존 cabinet-vision.jpg 호환",
+      "rule": "선택한 /samples/sample_숫자[_영문·숫자구분자].JPG·JPEG·PNG·WebP 경로; 예: sample_1_A.jpg; 기존 cabinet-vision.jpg 호환",
       "source": "src/features/digitalTwin/editor/components/SensorConnectionFields.jsx",
       "storage": "dt_project_revision.layout_json",
       "rowKey": "(project_id, revision)",
@@ -54642,7 +54642,7 @@
       "group": "SensorSupplement",
       "path": "observationConfig.sensorBindings[].projectionSample.url",
       "type": "string",
-      "rule": "선택한 /samples/sample_숫자.JPG·JPEG·PNG·WebP 경로; 기존 cabinet-vision.jpg 호환",
+      "rule": "선택한 /samples/sample_숫자[_영문·숫자구분자].JPG·JPEG·PNG·WebP 경로; 예: sample_1_A.jpg; 기존 cabinet-vision.jpg 호환",
       "source": "src/features/digitalTwin/editor/components/SensorConnectionFields.jsx",
       "storage": "dt_project_revision.layout_json",
       "rowKey": "(project_id, revision)",
@@ -57386,11 +57386,11 @@
     },
     {
       "file": "src/features/portal/projects/projectAssetTransport.js",
-      "sha256": "52d018148352dcbfc32bb94739f0c0c36004f54c2658c4a34125cc976d5c4990"
+      "sha256": "74acae19af8ba5f1540237fb8b0e83ca6aed7e63f5955b2871c3eb07428ed9e6"
     },
     {
       "file": "src/features/portal/projects/projectBundle.js",
-      "sha256": "da9da107b34b564c9088e4e6a381148ee5081f44a0e1560f37d2cb8ecb1b1d72"
+      "sha256": "6973e7bd0815a97e5157726ebe1a4d28564af3137d6d12414aec2165efb7125c"
     },
     {
       "file": "src/features/portal/projects/projectBundleFiles.js",

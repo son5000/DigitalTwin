@@ -915,7 +915,7 @@ JSON 위치: `sensorBindings[]`, `observationConfig.sensorBindings[]`.
 | `reportedCapabilities[]` | string | 서버 조회 응답 기능 목록 |
 | `calibration` | object&#124;null | SavedCalibration |
 | `projectionSample.enabled` | boolean | 비전 샘플 활성화 |
-| `projectionSample.url` | string | 선택한 /samples/sample_숫자.JPG·JPEG·PNG·WebP 경로; 기존 cabinet-vision.jpg 호환 |
+| `projectionSample.url` | string | 선택한 /samples/sample_숫자[_영문·숫자구분자].JPG·JPEG·PNG·WebP 경로; 예: sample_1_A.jpg; 기존 cabinet-vision.jpg 호환 |
 | `projectionSample.width` | number | px |
 | `projectionSample.height` | number | px |
 | `projectionSample.loadedAt` | string | ISO 시각 |

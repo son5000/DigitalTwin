@@ -69,8 +69,8 @@
 
 ## 비전 샘플 파일 운영
 
-- 저장소 `public/samples/` 바로 아래에 `sample_1.jpg`, `sample_2.png`, `sample_10.webp`처럼 추가한다. 확장자는 JPG/JPEG/PNG/WebP, 번호는 숫자이며 숫자 순으로 목록을 구성한다.
-- 현재 sample_1.jpg, sample_2.jpg, sample_3.jpg가 포함된다. 기존 cabinet-vision.jpg 파일은 sample_1.jpg로 이동했다. 삭제된 이전 URL을 사용한 저장본은 목록에서 현재 샘플을 다시 선택한다.
+- 저장소 `public/samples/` 바로 아래에 `sample_1.jpg`, `sample_1_A.jpg`, `sample_1_B.jpg`, `sample_10.webp`처럼 추가한다. 확장자는 JPG/JPEG/PNG/WebP, 번호는 숫자이며 선택적으로 `_영문·숫자구분자`를 붙일 수 있다. 숫자 순으로 목록을 구성한다.
+- 2026-12-07 샘플은 sample_1_A.jpg부터 sample_4_B.jpg까지 A/B 각 4쌍이다. 기존 sample_1.jpg·sample_2.jpg·sample_3.jpg와 cabinet-vision.jpg처럼 삭제된 URL을 사용한 저장본은 목록에서 현재 샘플을 다시 선택한다.
 - 개발 서버는 `/samples/vision-samples.json` 요청마다 파일 목록을 읽는다. 파일 추가 후 `목록 새로고침`을 사용한다.
 - 운영에서는 빌드 시 manifest가 생성되므로 파일 추가 후 커밋·재빌드·재배포가 필요하다. 운영 서버가 사용자 PC의 public 폴더를 실시간으로 읽는 구조는 아니다.
 - 카메라별 projectionSample과 기존 투영 보정은 독립적으로 유지한다. 이미지 오류 시 이전 샘플을 유지하고, 카메라 전환 시 진행 중 요청을 취소한다.

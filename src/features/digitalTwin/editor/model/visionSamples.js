@@ -1,4 +1,4 @@
-export const VISION_SAMPLE_FILE_PATTERN = /^sample_\d+\.(jpe?g|png|webp)$/i;
+export const VISION_SAMPLE_FILE_PATTERN = /^sample_\d+(?:_[a-z0-9]+)*\.(jpe?g|png|webp)$/i;
 export const VISION_SAMPLE_CATALOG_PATH = "samples/vision-samples.json";
 
 export function isVisionSampleUrl(value) {
