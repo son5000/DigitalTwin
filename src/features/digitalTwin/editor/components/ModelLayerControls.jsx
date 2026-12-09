@@ -2,8 +2,9 @@ import { useLayoutEffect, useId, useRef, useState } from "react";
 import { CloseIcon, ChevronRightIcon } from "@/components/icons/actionIcons";
 import styles from "./ModelLayerControls.module.css";
 import ViewerOverlaySlot from "./ViewerOverlaySlot";
+import { changeSceneOverlay, sceneOverlayVisible } from "../model/sceneOverlayVisibility.js";
 
-export default function ModelLayerControls({ value = {}, onChange, hasScan, scanDefault = true, shapeDefault = true, shapeOpacity = 1, shapeLabel = "설비 외형", showSceneOverlays = false }) {
+export default function ModelLayerControls({ value = {}, onChange, hasScan, scanDefault = true, shapeDefault = true, shapeOpacity = 1, shapeLabel = "설비 외형", showSceneOverlays = false, overlayDefault = false }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef(null);
   const triggerRef = useRef(null);
@@ -44,8 +45,8 @@ export default function ModelLayerControls({ value = {}, onChange, hasScan, scan
       <label><span>불투명도 {Math.round((value[key]?.opacity ?? opacity) * 100)}%</span><input aria-label={`${label} 불투명도`} type="range" min="0" max="100" step="1" value={Math.round((value[key]?.opacity ?? opacity) * 100)} onChange={(event) => onChange({ ...value, [key]: { ...value[key], opacity: Number(event.target.value) / 100 } })} /></label>
     </div>)}
     {showSceneOverlays && <div className={styles.overlayOptions}>
-      {[["SENSORS", "센서 · 카메라 모형"], ["OBSERVATIONS", "ROI · 이름표"]].map(([key, label]) => <label key={key}>
-        <input type="checkbox" checked={value[key]?.visible ?? false} onChange={(event) => onChange({ ...value, [key]: { visible: event.target.checked } })} />{label}
+      {[["SENSORS", "센서 모형"], ["CAMERAS", "카메라 모형"], ["OBSERVATIONS", "ROI · 이름표"]].map(([key, label]) => <label key={key}>
+        <input type="checkbox" checked={sceneOverlayVisible(value, key, overlayDefault)} onChange={(event) => onChange(changeSceneOverlay(value, key, event.target.checked, overlayDefault))} />{label}
       </label>)}
     </div>}
     </div>

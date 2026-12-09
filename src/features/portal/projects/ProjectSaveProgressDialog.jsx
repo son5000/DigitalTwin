@@ -13,12 +13,12 @@ function SaveDialog({ state }) {
     };
   }, []);
   return <dialog ref={ref} className={styles.dialog} aria-labelledby="save-progress-title" aria-describedby="save-progress-help"
-    onCancel={(event) => event.preventDefault()}>
+    onCancel={(event) => event.preventDefault()} onKeyDown={(event) => event.stopPropagation()}>
     <span className={styles.spinner} aria-hidden="true" />
-    <h2 id="save-progress-title">프로젝트를 서버에 저장하고 있습니다</h2>
+    <h2 id="save-progress-title">{state.title || "프로젝트를 서버에 저장하고 있습니다"}</h2>
     <p className={styles.stage} role="status" aria-live="polite">{state.message}</p>
-    <p id="save-progress-help">파일 크기와 네트워크 상태에 따라 시간이 걸릴 수 있습니다. 저장이 끝날 때까지 이 화면을 유지해 주세요.</p>
-    {state.navigationBlocked && <p className={styles.notice} role="alert">저장이 진행 중입니다. 완료 후 이동해 주세요.</p>}
+    <p id="save-progress-help">{state.help || "파일 크기와 네트워크 상태에 따라 시간이 걸릴 수 있습니다. 저장이 끝날 때까지 이 화면을 유지해 주세요."}</p>
+    {state.navigationBlocked && <p className={styles.notice} role="alert">작업이 진행 중입니다. 완료 후 이동해 주세요.</p>}
   </dialog>;
 }
 

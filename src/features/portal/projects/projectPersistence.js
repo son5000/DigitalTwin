@@ -30,10 +30,14 @@ export async function persistImportedProject(localId, deps = projectPersistenceD
   }
   if (checkpoint.localId !== localId) throw new Error("다른 프로젝트의 저장 작업입니다.");
   if (options.layout && !sameProjectValue({ ...checkpoint.layout, savedAt: null }, { ...options.layout, savedAt: null })) {
-    throw new Error("이전 서버 저장이 아직 확인되지 않았습니다. 프로젝트 목록에서 이전 저장 결과를 확인한 뒤 다시 저장하세요.");
+    if (!project.pendingSave && !options.checkpoint) throw new Error("편집 내용을 임시 보관한 뒤 다시 저장하세요.");
+    // Resolve an uncertain previous write before sending the user's newer edits.
+    // A conflict stops here; never guess a revision or overwrite another writer.
+    await persistImportedProject(localId, deps, { ...options, layout: undefined, checkpoint });
+    return persistImportedProject(localId, deps, { ...options, checkpoint: undefined });
   }
   const remember = () => deps.setProjectPendingSave(localId, checkpoint, storage);
-  const guard = beginProtectedSave("서버 저장을 준비하는 중입니다.");
+  const guard = options.navigationGuard ?? beginProtectedSave("서버 저장을 준비하는 중입니다.");
   try {
     signal?.throwIfAborted();
     // Old in-flight saves retain their original wire format and reconciliation rules.
@@ -100,7 +104,7 @@ export async function persistImportedProject(localId, deps = projectPersistenceD
       remember();
     }
     onProgress("서버 저장 확인 후 브라우저 상태를 갱신하는 중입니다.");
-    deps.markProjectSavedRevision(localId, checkpoint.layout, checkpoint.saved.revision, storage, checkpoint.serverProjectId);
+    deps.markProjectSavedRevision(localId, options.layout ?? checkpoint.layout, checkpoint.saved.revision, storage, checkpoint.serverProjectId);
     deps.setProjectPendingSave(localId, null, storage);
     return { localImported: true, serverSaved: true, projectId: checkpoint.serverProjectId, revision: checkpoint.saved.revision };
   } catch (error) {
@@ -109,6 +113,6 @@ export async function persistImportedProject(localId, deps = projectPersistenceD
     error.saveTimeline = timeline;
     throw error;
   } finally {
-    guard.release();
+    if (!options.navigationGuard) guard.release();
   }
 }

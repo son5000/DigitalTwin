@@ -1,13 +1,14 @@
 import { equipmentAssetRepository } from "../../digitalTwin/editor/api/equipmentAssetRepository";
 import { textureAssetRepository } from "../../digitalTwin/editor/api/textureAssetRepository";
-import { createRoiRepository, roiStorageKey } from "../../digitalTwin/editor/api/roiRepository";
+import { createRoiRepository } from "../../digitalTwin/editor/api/roiRepository";
 import { customAssetRepository } from "../../customAssets/storage/customAssetRepository";
 import { getCustomAssetIdFromTemplate } from "../../customAssets/core/customAssetTypes";
 import { isObservationRoi, observationPointToRoi, roiToObservationPoint, validateRoi } from "../../digitalTwin/editor/model/roiMonitoring";
 import { normalizeObservationPoint } from "../../digitalTwin/editor/model/equipmentDetailModel.js";
-import { calibrationPayload } from "../../digitalTwin/editor/model/monitoringContract.js";
-import { PROJECT_STORAGE_KEY, readProjects } from "./projectRepository";
-import { decodeProjectFile, encodeProjectZip, safeBundleName } from "./projectBundleFiles.js";
+import { registerSessionProject } from "./projectSession.js";
+import { migrateCustomAsset } from "../../customAssets/core/customAssetMigrations.js";
+import { setRuntimeCustomAssets } from "../../customAssets/core/customAssetRegistry.js";
+import { decodeProjectFile, encodeProjectZip, projectBundleName } from "./projectBundleFiles.js";
 import { monitoringApiBase } from "../../digitalTwin/editor/api/monitoringClient.js";
 import { projectApiBase } from "./projectConfigurationApi.js";
 import { collectAssetReferences } from "./projectAssetRestore.js";
@@ -22,14 +23,14 @@ function visit(value, callback) {
 export function downloadProjectBundle(blob, project) {
   const url = URL.createObjectURL(blob), link = document.createElement("a");
   link.href = url;
-  link.download = `${safeBundleName(project.layout?.name || project.id)}.digital-twin.zip`;
+  link.download = `${projectBundleName(project)}.zip`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
 // Relative public assets travel with dist/. Uploaded assets and custom models
 // are embedded here; external sensor/media URLs are explicitly inventoried.
-export async function exportProjectBundle(project, { onProgress = () => {}, storage = window.localStorage } = {}) {
+export async function exportProjectBundle(project, { onProgress = () => {}, storage = window.localStorage, namedFolder = true } = {}) {
   // Freeze all configuration before awaiting file reads, including unsaved edits.
   project = structuredClone(project);
   const equipmentIds = new Set(), textureIds = new Set(), customIds = new Set(), references = new Set();
@@ -51,14 +52,13 @@ export async function exportProjectBundle(project, { onProgress = () => {}, stor
   }
   // Export the current editor snapshot without waiting for an unavailable ROI API.
   // In-memory points take precedence over older saved copies of the same ROI.
-  const localRois = createRoiRepository(project.id, storage).listLocal();
+  const localRois = createRoiRepository(project.id, storage).listLocal({ allowDraft: true });
   const points = project.layout.observationConfig?.observationPoints ?? project.layout.observationPoints ?? [];
-  const rois = [...localRois.filter((roi) => !isObservationRoi(roi)),
+  const rois = [...retainedRois(localRois, project.layout, { allowDraft: true }),
     ...points.map((point) => observationPointToRoi(normalizeObservationPoint(point)))];
-  const observationPoints = rois.filter(isObservationRoi).map(roiToObservationPoint);
-  project.layout.observationPoints = observationPoints;
-  project.layout.observationConfig = { ...project.layout.observationConfig, observationPoints };
-  project.layout.importedRois = retainedRois(localRois, project.layout);
+  // Keep editable values as entered, including empty names and incomplete rules.
+  // The parallel rois array is for compatibility, not a replacement for the draft.
+  project.layout.importedRois = retainedRois(localRois, project.layout, { allowDraft: true });
   collect(project.layout);
   collect(rois);
   const assets = { equipment: [], textures: [], custom: [] };
@@ -77,8 +77,8 @@ export async function exportProjectBundle(project, { onProgress = () => {}, stor
     if (!(asset?.blob instanceof Blob)) throw new Error(`등록된 텍스처를 찾을 수 없습니다: ${id}`);
     assets.textures.push(asset);
   }
-  return encodeProjectZip({ format: "digital-twin-project", version: 2, createdAt: new Date().toISOString(), project, rois, assets,
-    externalReferences: [...references], requires: ["동일 버전의 뷰어 빌드와 기본 제공 리소스", "실시간 데이터 사용 시 센서 서버 연결"] }, onProgress);
+  return encodeProjectZip({ format: "digital-twin-project", version: 2, editingSnapshot: true, createdAt: new Date().toISOString(), project, rois, assets,
+    externalReferences: [...references], requires: ["동일 버전의 뷰어 빌드와 기본 제공 리소스", "실시간 데이터 사용 시 센서 서버 연결"] }, onProgress, { folderName: namedFolder ? projectBundleName(project) : "" });
 }
 
 export function collectProjectAssetIds(layout) {
@@ -136,8 +136,10 @@ export async function importProjectBundle(file, storage = window.localStorage, {
   if (source?.format !== "digital-twin-project" || ![1, 2].includes(source.version) || !Array.isArray(source.project?.layout?.hierarchy?.nodes)
     || typeof source.project.id !== "string" || !source.project.id || !Array.isArray(source.rois)
     || ![source.assets?.equipment, source.assets?.textures, source.assets?.custom].every(Array.isArray)) throw new Error("지원하는 디지털 트윈 구성 파일이 아닙니다.");
-  source.rois.forEach(validateRoi);
-  const registry = readProjects(storage);
+  source.rois.forEach((roi) => {
+    if (!roi || typeof roi.id !== "string" || !roi.id) throw new Error("ROI 원문의 식별자를 확인하세요.");
+    if (!source.editingSnapshot) validateRoi(roi);
+  });
   const projectId = crypto.randomUUID();
   const replacements = new Map();
   for (const asset of [...source.assets.equipment, ...source.assets.textures, ...source.assets.custom]) {
@@ -166,51 +168,41 @@ export async function importProjectBundle(file, storage = window.localStorage, {
         return id && !ids.custom.has(id);
       })) throw new Error("설정에 연결된 모델 또는 텍스처가 구성 파일에 빠져 있습니다.");
   });
-  const written = [];
-  const oldRois = storage.getItem(roiStorageKey(projectId));
-  try {
-    for (const [kind, repository] of [["equipment", equipmentAssetRepository], ["textures", textureAssetRepository], ["custom", customAssetRepository]]) {
-      for (const asset of bundle.assets[kind]) {
-        if ((kind === "equipment" && (!asset.files?.length || asset.files.some((entry) => !(entry.blob instanceof Blob))))
-          || (kind === "textures" && !(asset.blob instanceof Blob))) throw new Error("첨부된 모델·텍스처 파일이 손상되었습니다.");
-        written.push({ kind, repository, id: asset.id });
-        onProgress(`파일 저장 중 · ${asset.id}`);
-        if (kind === "custom") await repository.save(asset); else await repository.put(asset);
-      }
+  for (const [kind, assets] of Object.entries(bundle.assets)) {
+    for (const asset of assets) {
+      if ((kind === "equipment" && (!asset.files?.length || asset.files.some((entry) => !(entry.blob instanceof Blob))))
+        || (kind === "textures" && !(asset.blob instanceof Blob))) throw new Error("첨부된 모델·텍스처 파일이 손상되었습니다.");
     }
-    const layout = bundle.project.layout;
-    const equipmentById = new Map(Object.values(layout.equipmentByFloorId ?? {}).flat().map((equipment) => [equipment.id, equipment]));
-    if (Array.isArray(layout.sensorBindings)) {
-      layout.sensorBindings = layout.sensorBindings.map((sensor) => {
-        const equipment = equipmentById.get(sensor.equipmentIds?.[0]);
-        if (!equipment || !sensor.calibration && !sensor.calibrationConfirmationModel) return sensor;
-        const payload = calibrationPayload(projectId, equipment, sensor, layout.equipmentAssetBindings ?? []);
-        return { ...sensor, ...(sensor.calibrationConfirmationModel ? { calibrationConfirmationModel: payload.model.version } : {}),
-          ...(sensor.calibration ? { calibration: { ...sensor.calibration, payload, signature: JSON.stringify(payload), storage: "LOCAL", revision: 0 } } : {}) };
-      });
-      if (layout.observationConfig) layout.observationConfig.sensorBindings = layout.sensorBindings;
-    }
-    {
-      const existingPoints = layout.observationConfig?.observationPoints ?? layout.observationPoints ?? [];
-      const additions = bundle.rois.filter((roi) => isObservationRoi(roi) && !existingPoints.some((point) => point.id === roi.id)).map(roiToObservationPoint);
-      layout.observationPoints = [...existingPoints, ...additions];
-      if (layout.observationConfig) layout.observationConfig.observationPoints = layout.observationPoints;
-    }
-    const pointIds = new Set((layout.observationConfig?.observationPoints ?? layout.observationPoints ?? []).map((point) => point.id));
-    const originals = new Map((layout.importedRois ?? []).map((roi) => [roi.id, roi]));
-    bundle.rois.forEach((roi) => originals.set(roi.id, roi));
-    layout.importedRois = retainedRois([...originals.values()].filter((roi) => !pointIds.has(roi.id)), layout);
-    storage.setItem(roiStorageKey(projectId), JSON.stringify(layout.importedRois));
-    // The existing active editor document is left intact. Publish last, only
-    // after all dependencies have been imported successfully.
-    storage.setItem(PROJECT_STORAGE_KEY, JSON.stringify({ ...registry, projects: [...registry.projects, { id: projectId, layout, storageMode: "LOCAL" }] }));
-  } catch (error) {
-    for (const { kind, repository, id } of written.reverse()) {
-      try { if (kind === "custom") await repository.delete(id); else await repository.remove(id); } catch { /* Preserve the original failure. */ }
-    }
-    if (oldRois === null) storage.removeItem(roiStorageKey(projectId)); else storage.setItem(roiStorageKey(projectId), oldRois);
-    throw error;
   }
-  window.dispatchEvent(new StorageEvent("storage", { key: roiStorageKey(projectId) }));
+  bundle.assets.custom = bundle.assets.custom.map((asset) => {
+    const migrated = migrateCustomAsset(asset);
+    if (!migrated) throw new Error("첨부된 커스텀 모델 구성을 읽을 수 없습니다.");
+    return migrated;
+  });
+  const layout = bundle.project.layout;
+  // Import is a local editing operation, not calibration/API validation. Preserve
+  // draft settings and re-sign the already remapped payload without recalculating it.
+  if (Array.isArray(layout.sensorBindings)) {
+    layout.sensorBindings = layout.sensorBindings.map((sensor) => {
+      if (!sensor.calibration?.payload) return sensor;
+      return { ...sensor, calibration: { ...sensor.calibration, signature: JSON.stringify(sensor.calibration.payload), storage: "LOCAL", revision: 0 } };
+    });
+    if (layout.observationConfig) layout.observationConfig.sensorBindings = layout.sensorBindings;
+  }
+  const existingPoints = layout.observationConfig?.observationPoints ?? layout.observationPoints ?? [];
+  const additions = bundle.rois.filter((roi) => {
+    if (!isObservationRoi(roi) || existingPoints.some((point) => point.id === roi.id)) return false;
+    try { validateRoi(roi); return true; } catch { return false; }
+  }).map(roiToObservationPoint);
+  layout.observationPoints = [...existingPoints, ...additions];
+  if (layout.observationConfig) layout.observationConfig.observationPoints = layout.observationPoints;
+  const pointIds = new Set(layout.observationPoints.map((point) => point.id));
+  const originals = new Map((layout.importedRois ?? []).map((roi) => [roi.id, roi]));
+  bundle.rois.forEach((roi) => originals.set(roi.id, roi));
+  layout.importedRois = retainedRois([...originals.values()].filter((roi) => !pointIds.has(roi.id)), layout, { allowDraft: Boolean(source.editingSnapshot) });
+  onProgress("임시 프로젝트를 준비하는 중입니다.");
+  registerSessionProject({ id: projectId, layout, sourceFileName: file.name }, bundle.assets, storage);
+  if (bundle.assets.custom.length) setRuntimeCustomAssets(bundle.assets.custom, { merge: true });
+  window.dispatchEvent(new Event("custom-assets:changed"));
   return projectId;
 }

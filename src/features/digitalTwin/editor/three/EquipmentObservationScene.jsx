@@ -4,6 +4,8 @@ import EnclosureDoorControls from "../components/EnclosureDoorControls";
 import { advanceEnclosureDoors, captureEnclosureDoorState, enclosureDoorOverride, enclosureDoorOverrideFromState, getEnclosure, getEnclosureScanSlot, getEnclosureSurfaces, getSensorMountPose, projectSensorMount, withDoorOverrides } from "../model/equipmentEnclosure";
 import { modelToScanSlot, scanSlotForModelPosition, scanSlotToModel } from "../model/equipmentCoordinateFrame.js";
 import { createSensorSceneLayer } from "./sensorSceneLayer";
+import { sceneOverlayKey } from "../model/sceneOverlayVisibility.js";
+import { isImageOnlyBinding } from "../model/visionSurfaceBinding.js";
 import { createSensorFrustumLayer } from "./sensorFrustumLayer.js";
 import ModelLayerControls from "../components/ModelLayerControls";
 import { applyModelLayerAppearance } from "./modelLayerAppearance";
@@ -607,6 +609,7 @@ export default function EquipmentObservationScene({
       defaultOverlayVisible, addCameraFrustum: frustumLayer.addCameraFrustum });
     const sensorMarkers = sensorLayer.markers;
     let sensorState = null;
+    let sensorDisplayLayers = null, lastOverlayViewId = null, lastHighlightedPointId = null;
     let lastDoorOverrides = doorOverridesRef.current;
     let selectedMarker = null;
     let viewSensor = null;
@@ -616,20 +619,28 @@ export default function EquipmentObservationScene({
     const transform = createDualTransformControls(camera, renderer.domElement, scene, { translationSnap: 0.001 });
     function syncSensors() {
       const next = sensorStateRef.current;
+      const displayLayers = modelLayersRef.current;
+      const displayKey = sceneOverlayKey(displayLayers);
+      const viewSensorId = sensorViewRef.current;
+      const highlightedPointId = monitoringOptionsRef.current?.highlightRoiId;
+      const overlaysChanged = sensorDisplayLayers !== displayKey || lastOverlayViewId !== viewSensorId || lastHighlightedPointId !== highlightedPointId;
       const readings = monitoringOptionsRef.current?.readings;
       const tick = Math.floor((monitoringOptionsRef.current?.now ?? 0) / 1000);
       const readingKey = readings?.length ? tick : 0;
-      if (!next || (sensorState === next && readingsRef.current?.readings === readings && readingsRef.current?.tick === readingKey) || dragging) return false;
-      if (sensorState === next) {
+      if (!next || (!overlaysChanged && sensorState === next && readingsRef.current?.readings === readings && readingsRef.current?.tick === readingKey) || dragging) return false;
+      if (!overlaysChanged && sensorState === next) {
         readingsRef.current = { readings, tick: readingKey };
         sensorLayer.updateReadings(readings, monitoringOptionsRef.current?.now, next.previewReadings, next.selectedPointId, next.sensors);
         return false;
       }
       sensorState = next;
+      sensorDisplayLayers = displayKey;
+      lastOverlayViewId = viewSensorId;
+      lastHighlightedPointId = highlightedPointId;
       readingsRef.current = { readings, tick: readingKey };
       const { selectedSensorId, transformTools } = next;
       detachDualTransformControls(transform);
-      sensorLayer.update({ ...next, readings, now: monitoringOptionsRef.current?.now });
+      sensorLayer.update({ ...next, readings, now: monitoringOptionsRef.current?.now, displayLayers, viewSensorId, highlightedPointId });
       selectedMarker = pointOptionsRef.current?.editing && next.selectedPointId ? sensorLayer.pointMarkers.get(next.selectedPointId) : sensorMarkers.get(selectedSensorId);
       if ((!editorStageRef.current || editorStageRef.current === "SENSOR" || (editorStageRef.current === "POINT" && selectedMarker?.userData.observationPointId)) && !pointOptionsRef.current?.placing && !placingSensorRef.current && !projectionPickingRef.current && !sensorViewRef.current && selectedMarker && sensorCallbacksRef.current.onSensorChange) attachDualTransformControls(transform, selectedMarker, transformTools, { camera });
       else { transform.translate.enabled = false; transform.rotate.enabled = false; }
@@ -849,6 +860,7 @@ export default function EquipmentObservationScene({
       }
       if (placingSensorRef.current) {
         const sensor = sensorStateRef.current.sensors.find((item) => item.id === placingSensorRef.current);
+        if (isImageOnlyBinding(sensor)) { setPlacingSensorId(null); return; }
         const entry = renderedEquipment.get(sensor?.equipmentIds?.[0]);
         if (!entry || !sensor) return;
         const visible = (object) => { for (let current = object; current; current = current.parent) if (!current.visible) return false; return true; };
@@ -1399,9 +1411,9 @@ export default function EquipmentObservationScene({
     </div>}
     {!renderError && <>
     {!renderError && renderAttempt > 0 && doorBinding && modelLayers[doorEquipment?.id]?.ACTUAL?.visible === false && <div className={styles.status} role="status">스캔 표시를 일시 중지했습니다. ‘설비 화면 구성’에서 다시 켤 수 있습니다.</div>}
-    {!overview && doorEquipment && <ModelLayerControls value={modelLayers[doorEquipment.id]} hasScan={Boolean(doorBinding)} scanDefault={Boolean(doorBinding && doorBinding.displayMode !== "PROXY")} shapeDefault={!doorBinding || ["PROXY", "COMPARE"].includes(doorBinding.displayMode) || doorBinding.includeProxy || hasCombinedDoorVision(sensors, doorEquipment.id)} shapeOpacity={doorEquipment.enclosure?.enabled ? getEnclosure(doorEquipment).opacity : doorEquipment.appearance?.opacity ?? 1} shapeLabel={doorEquipment.enclosure?.enabled ? "외관" : "설비 외형"} showSceneOverlays={!onSensorChange} onChange={(value) => setModelLayers((current) => ({ ...current, [doorEquipment.id]: value }))} />}
+    {!overview && doorEquipment && <ModelLayerControls value={modelLayers[doorEquipment.id]} hasScan={Boolean(doorBinding)} scanDefault={Boolean(doorBinding && doorBinding.displayMode !== "PROXY")} shapeDefault={!doorBinding || ["PROXY", "COMPARE"].includes(doorBinding.displayMode) || doorBinding.includeProxy || hasCombinedDoorVision(sensors, doorEquipment.id)} shapeOpacity={doorEquipment.enclosure?.enabled ? getEnclosure(doorEquipment).opacity : doorEquipment.appearance?.opacity ?? 1} shapeLabel={doorEquipment.enclosure?.enabled ? "외관" : "설비 외형"} showSceneOverlays overlayDefault={defaultOverlayVisible} onChange={(value) => setModelLayers((current) => ({ ...current, [doorEquipment.id]: value }))} />}
     {onSensorChange && (!editorStage || editorStage === "SENSOR") && selectedSensorId && !sensorViewId && <div className={styles.surfacePlacement} data-camera-safe-ui>
-      {hasVisibleEnclosure && <button type="button" aria-pressed={placingSensorId === selectedSensorId} onClick={() => { setPlacingSensorId(placingSensorId === selectedSensorId ? null : selectedSensorId); setProjectionPicking(null); setPlacementNotice(""); }}>{placingSensorId === selectedSensorId ? "부착 취소" : "외관에 센서 부착"}</button>}
+      {hasVisibleEnclosure && !isImageOnlyBinding(sensors.find((sensor) => sensor.id === selectedSensorId)) && <button type="button" aria-pressed={placingSensorId === selectedSensorId} onClick={() => { setPlacingSensorId(placingSensorId === selectedSensorId ? null : selectedSensorId); setProjectionPicking(null); setPlacementNotice(""); }}>{placingSensorId === selectedSensorId ? "부착 취소" : "외관에 센서 부착"}</button>}
       {sensors.find((sensor) => sensor.id === selectedSensorId)?.textureProjection?.enabled && <button type="button" aria-pressed={projectionPicking === selectedSensorId} onClick={() => { setProjectionPicking(projectionPicking === selectedSensorId ? null : selectedSensorId); setPlacingSensorId(null); setPlacementNotice(""); }}>{projectionPicking === selectedSensorId ? "적용면 선택 취소" : "영상 적용면 선택"}</button>}
       {(placingSensorId === selectedSensorId || projectionPicking === selectedSensorId) && <span role="status">{placementNotice || (projectionPicking ? "영상이 표시될 부분을 클릭하세요." : "벽이나 문의 부착 위치를 클릭하세요.")}</span>}
     </div>}

@@ -81,7 +81,7 @@ export default function EquipmentDetailWorkspace({
         </div>}
         {worldView && cloneElement(worldView, { cameraMemory, cameraResetVersion, cameraScope: "DETAIL", cameraController, onAlignmentChange,
           ...(viewMode === "ALL" ? { equipment: null, equipmentList } : {}), editorStage: setup.currentStep,
-          sensorViewId: sensorStep && comparisonSensorId === selectedSensor?.id ? comparisonSensorId : null,
+          sensorViewId: sensorStep && selectedSensor?.placementMode !== "IMAGE_ONLY" && comparisonSensorId === selectedSensor?.id ? comparisonSensorId : null,
           pointOptions: { ...pointOptions,
             editing: setup.currentStep === "POINT" || Boolean(sensorStep && placingRoi?.onPick && placingRoi.sensorId === selectedSensor?.id && placingRoi.equipmentId === equipment.id),
             placing: Boolean(placingRoi && placingRoi.equipmentId === equipment.id && (placingRoi.onPick ? sensorStep && placingRoi.sensorId === selectedSensor?.id : setup.currentStep === "POINT")),

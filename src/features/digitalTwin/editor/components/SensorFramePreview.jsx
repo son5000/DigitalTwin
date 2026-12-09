@@ -6,6 +6,7 @@ import { activeThermalSample } from "../model/thermalFrame";
 import useSensorProjectionFrames from "../store/useSensorProjectionFrames";
 import useThermalImage from "../store/useThermalImage";
 import styles from "./EquipmentDetailWorkspace.module.css";
+import { isImageOnlyBinding } from "../model/visionSurfaceBinding.js";
 
 export default function SensorFramePreview({ sensor, sensorView, onSensorViewChange }) {
   const [error, setError] = useState("");
@@ -26,7 +27,8 @@ export default function SensorFramePreview({ sensor, sensorView, onSensorViewCha
     {latest.error && <p role="alert">{latest.error}</p>}
     {sample && <small>샘플 이미지 · 실시간 수신 아님</small>}
     {error && <p role="alert">{error}</p>}
-    <button type="button" aria-pressed={sensorView} onClick={() => onSensorViewChange?.(!sensorView)}>{sensorView ? "자유 시점으로 돌아가기" : "센서 정면 시점 확인"}</button>
-    <small>{sensorView ? "센서 위치·회전·화각을 조정하면 3D 시점도 함께 움직입니다. 여백은 영상 종횡비를 맞추기 위한 영역입니다." : "청록색 화살표가 센서의 정면입니다. 센서 정면 시점에서 바라보는 설비 위치를 확인하세요."}</small>
+    {!isImageOnlyBinding(sensor) && <><button type="button" aria-pressed={sensorView} onClick={() => onSensorViewChange?.(!sensorView)}>{sensorView ? "자유 시점으로 돌아가기" : "센서 정면 시점 확인"}</button>
+    <small>{sensorView ? "센서 위치·회전·화각을 조정하면 3D 시점도 함께 움직입니다. 여백은 영상 종횡비를 맞추기 위한 영역입니다." : "청록색 화살표가 센서의 정면입니다. 센서 정면 시점에서 바라보는 설비 위치를 확인하세요."}</small></>}
+    {isImageOnlyBinding(sensor) && <small>카메라 모형 없이 영상만 연결됩니다. 이미지·텍스처에서 적용면과 범위를 지정하세요.</small>}
   </aside>;
 }

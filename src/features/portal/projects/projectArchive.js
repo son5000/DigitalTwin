@@ -84,11 +84,11 @@ export async function readProjectArchive(blob) {
     if ((flags & 1) || ![0, 8].includes(method) || view.getUint16(offset + 34, true) || start + 30 > directoryOffset) invalid();
     if (!validPath(path) || entries.has(path) || size > MAX_ARCHIVE_BYTES || (method === 0 && compressed !== size)) invalid();
     total += size;
-    if (total > MAX_ARCHIVE_BYTES || (path === "project.json" && size > MAX_CONFIG_BYTES)) invalid();
+    if (total > MAX_ARCHIVE_BYTES || (/^(?:[^/]+\/)?project\.json$/.test(path) && size > MAX_CONFIG_BYTES)) invalid();
     entries.set(path, { flags, method, crc, compressed, size, start });
     offset += 46 + nameLength + extraLength + commentLength;
   }
-  if (offset !== directorySize || !entries.has("project.json")) invalid();
+  if (offset !== directorySize || ![...entries.keys()].some((path) => /^(?:[^/]+\/)?project\.json$/.test(path))) invalid();
   return {
     entries,
     async read(path, type = "application/octet-stream") {

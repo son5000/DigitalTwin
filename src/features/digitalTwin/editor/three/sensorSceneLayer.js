@@ -10,6 +10,8 @@ import { planeOrientation } from "../model/observationGeometry.js";
 import { createSensorHeatmap } from "./sensorHeatmap.js";
 import { heatmapPreviewPosition } from "../model/sensorHeatmap.js";
 import { resolveImageObservation } from "../model/imageObservation.js";
+import { sceneOverlayVisible, sensorOverlayKind } from "../model/sceneOverlayVisibility.js";
+import { isImageOnlyBinding } from "../model/visionSurfaceBinding.js";
 
 // Own only sensor markers, point markers and links. Never dispose equipment/scans.
 export function createSensorSceneLayer({ root, renderedEquipment, origin, theme = "dark", defaultOverlayVisible = true, addCameraFrustum = () => {} }) {
@@ -46,36 +48,46 @@ export function createSensorSceneLayer({ root, renderedEquipment, origin, theme 
     for (const object of objects) { object.removeFromParent(); disposeObject3D(object); }
     objects.length = 0; markers.clear(); pointMarkers.clear(); pointBadges.clear();
   }
-  function update({ sensors = [], observationPoints = [], bindings = [], selectedSensorId, selectedPointId, previewReadings, readings, now, editorStage }) {
+  function update({ sensors = [], observationPoints = [], bindings = [], selectedSensorId, selectedPointId, previewReadings, readings, now, editorStage, displayLayers = {}, viewSensorId = null, highlightedPointId = null }) {
     clear();
     const sensorPositions = new Map();
-    sensors.filter((sensor) => sensor.equipmentIds?.some((id) => renderedEquipment.has(id))).forEach((sensor) => {
+    sensors.filter((sensor) => !isImageOnlyBinding(sensor) && sensor.equipmentIds?.some((id) => renderedEquipment.has(id))).forEach((sensor) => {
+      const equipmentId = sensor.equipmentIds.find((id) => renderedEquipment.has(id));
+      const overlayKind = sensorOverlayKind(sensor);
+      const showMarker = sceneOverlayVisible(displayLayers[equipmentId], overlayKind, defaultOverlayVisible);
+      const needsPose = sensor.id === viewSensorId || (sensor.textureProjection?.enabled && sensor.textureProjection.kind === "THERMAL");
+      if (!showMarker && !needsPose) return;
       const host = sensor.mountMode === "EQUIPMENT" ? renderedEquipment.get(sensor.surfaceMount?.equipmentId ?? sensor.equipmentIds?.[0]) : null;
       const mountPose = host ? getSensorMountPose(sensor, host.item) : null;
       if ((sensor.surfaceMount || sensor.scanSlotMount) && !mountPose) return;
       const base = host ? new THREE.Vector3() : new THREE.Vector3(-(Number(origin.x) || 0), -(Number(origin.y) || 0), -(Number(origin.z) || 0));
       const position = base.clone().add(new THREE.Vector3(Number(sensor.position?.x) || 0, Number(sensor.position?.y) || 0, Number(sensor.position?.z) || 0));
-      const marker = createSensorMarker(sensor, sensor.id === selectedSensorId);
+      // Thermal projection and camera views need a pose, not a rendered model.
+      const marker = showMarker ? createSensorMarker(sensor, sensor.id === selectedSensorId) : new THREE.Object3D();
+      marker.visible = showMarker;
+      marker.userData.overlayPoseOnly = !showMarker;
       marker.position.copy(mountPose?.position ?? position);
       if (mountPose) marker.rotation.copy(mountPose.rotation);
       else marker.rotation.set(Number(sensor.rotation?.x) || 0, Number(sensor.rotation?.y) || 0, Number(sensor.rotation?.z) || 0);
       marker.userData.surfaceMount = sensor.surfaceMount ?? null;
       marker.userData.sensorId = sensor.id;
+      marker.userData.overlayKind = overlayKind;
       marker.userData.sensorEquipmentId = sensor.equipmentIds.find((id) => renderedEquipment.has(id));
       marker.userData.sensorBase = base.toArray();
-      if (getSensorCapabilities(sensor).includes("THERMAL")) addCameraFrustum(marker, sensor);
+      if (showMarker && getSensorCapabilities(sensor).includes("THERMAL")) addCameraFrustum(marker, sensor);
 
       (host?.object ?? root).add(marker);
-      sensorPositions.set(sensor.id, marker.getWorldPosition(new THREE.Vector3()));
+      if (showMarker) sensorPositions.set(sensor.id, marker.getWorldPosition(new THREE.Vector3()));
       markers.set(sensor.id, marker);
       objects.push(marker);
-      if (editorStage === "SENSOR" && sensor.id === selectedSensorId && sensor.heatmap?.preview && getSensorCapabilities(sensor).includes("ULTRASONIC")) {
+      if (showMarker && editorStage === "SENSOR" && sensor.id === selectedSensorId && sensor.heatmap?.preview && getSensorCapabilities(sensor).includes("ULTRASONIC")) {
         const previewEquipmentId = sensor.heatmap.equipmentId ?? sensor.equipmentIds[0];
         const previewHost = sensor.equipmentIds.includes(previewEquipmentId) ? renderedEquipment.get(previewEquipmentId) : null;
         if (previewHost) {
           const p = heatmapPreviewPosition(sensor.heatmap, previewHost.item, sensor);
           const heatmap = createSensorHeatmap(sensor.heatmap, [p.x, p.y, p.z]);
           heatmap.userData.sensorEquipmentId = previewEquipmentId;
+          heatmap.userData.overlayKind = overlayKind;
           heatmap.userData.samplePreview = true;
           previewHost.object.add(heatmap); objects.push(heatmap);
         }
@@ -84,7 +96,8 @@ export function createSensorSceneLayer({ root, renderedEquipment, origin, theme 
 
     const pointPositions = new Map();
     const pointIndices = new Map();
-    observationPoints.filter((point) => renderedEquipment.has(point.equipmentId)).map(normalizeObservationPoint)
+    observationPoints.filter((point) => renderedEquipment.has(point.equipmentId)
+      && (highlightedPointId ? point.id === highlightedPointId : sceneOverlayVisible(displayLayers[point.equipmentId], "OBSERVATIONS", defaultOverlayVisible))).map(normalizeObservationPoint)
       .map((point)=>resolveImageObservation(point,renderedEquipment.get(point.equipmentId).item,sensors)).forEach((point) => {
       const host = renderedEquipment.get(point.equipmentId);
       const position = new THREE.Vector3(Number(point.localPosition?.x) || 0, Number(point.localPosition?.y) || 0, Number(point.localPosition?.z) || 0);
@@ -131,6 +144,7 @@ export function createSensorSceneLayer({ root, renderedEquipment, origin, theme 
       line.computeLineDistances();
       line.userData.sensorEquipmentId = binding.equipmentId;
       line.userData.sourceDeviceId = binding.sourceDeviceId;
+      line.userData.overlayKind = markers.get(binding.sourceDeviceId)?.userData.overlayKind;
       line.userData.observationPointId = binding.observationPointId;
       root.add(line);
       objects.push(line);
@@ -153,9 +167,9 @@ export function createSensorSceneLayer({ root, renderedEquipment, origin, theme 
       const entry = renderedEquipment.get(object.userData.sensorEquipmentId);
       const layers = displayLayers[object.userData.sensorEquipmentId];
       object.visible = Boolean(entry && !entry.loading)
+        && !object.userData.overlayPoseOnly
         && !(highlightedPointId && object.userData.sourceDeviceId)
-        && !(object.userData.sensorId && !(layers?.SENSORS?.visible ?? defaultOverlayVisible))
-        && !(object.userData.sourceDeviceId && !(layers?.SENSORS?.visible ?? defaultOverlayVisible))
+        && !(object.userData.overlayKind && !sceneOverlayVisible(layers, object.userData.overlayKind, defaultOverlayVisible))
         && !(object.userData.observationPointId && (highlightedPointId
           ? object.userData.observationPointId !== highlightedPointId
           : !(layers?.OBSERVATIONS?.visible ?? defaultOverlayVisible)))

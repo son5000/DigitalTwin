@@ -67,7 +67,7 @@ export function imageProcessingPayload(projectId, equipment, sensor, assets = []
     imageTransform: imageAnalysisTransform(sensor),
     target: { equipmentId: p.equipmentId ?? equipment.id, model: modelReference(equipment, assets), representation: p.target,
       surfaceId: p.surfaceId, meshPath: p.meshPath, meshName: p.meshName, mapping: "OBJECT_SURFACE_PLANAR",
-      surface: resolveImageSurface(equipment, p), enabled: p.enabled, opacity: p.opacity },
+      surface: resolveImageSurface(equipment, p), targetRegion: p.targetRegion, layerOrder: p.layerOrder, enabled: p.enabled, opacity: p.opacity },
   };
 }
 

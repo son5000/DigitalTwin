@@ -98,6 +98,7 @@ JSON 위치: `sensorBindings[]`, `observationConfig.sensorBindings[]`.
 | `*` | JSON (확장/병합) | device |
 | `id` | string | device.id ?? createId("SENSOR_BINDING") |
 | `equipmentIds` | string[] | equipmentIds |
+| `placementMode` | string | device.placementMode === "IMAGE_ONLY" ? "IMAGE_ONLY" : "PLACED" |
 | `serverKey` | string | device.serverKey ?? device.identifier ?? "" |
 | `serialNumber` | string | device.serialNumber ?? "" |
 | `serverSensorId` | string&#124;null | device.serverSensorId ?? null |
@@ -169,6 +170,8 @@ JSON 위치: `sensorBindings[].textureProjection`, `observationConfig.sensorBind
 | `meshName` | string | typeof source.meshName === "string" ? source.meshName : "" |
 | `imagePlane` | string | Object.hasOwn(IMAGE_PLANES, source.imagePlane) ? source.imagePlane : "FRONT" |
 | `surfaceMapping` | object&#124;null | normalizeImageSurface(source.surfaceMapping) |
+| `targetRegion` | JSON (식 참조) | normalizeSurfaceRegion(source.targetRegion) |
+| `layerOrder` | number | Math.round(number(source.layerOrder, 0, 0, 100)) |
 | `opacity` | number | number(source.opacity, 1, 0, 1) |
 | `scaleX` | number | number(source.scaleX, 1, .01, 100) |
 | `scaleY` | number | number(source.scaleY, 1, .01, 100) |
@@ -221,6 +224,21 @@ JSON 위치: `sensorBindings[].textureProjection.surfaceMapping`, `observationCo
 | `normal` | number[3] | new THREE.Vector3().crossVectors(right, up).toArray() |
 | `width` | number | size(source.width) |
 | `height` | number | size(source.height) |
+
+## VisionTargetRegion
+
+null은 면 전체. 부분 영역은 면의 왼쪽 아래 원점 0..1 좌표. 너비·높이는 최소 0.01. 원본 이미지 crop과 별개.
+
+JSON 위치: `sensorBindings[].textureProjection.targetRegion`, `observationConfig.sensorBindings[].textureProjection.targetRegion`.
+
+원본 저장: `dt_project_revision.layout_json`. 검색용 복제: `dt_sensor_visual.binding_json`. 각 경로별 행 키와 컬럼 내부 경로는 [필드 색인](../data/viewer-json-field-index.json)의 `rowKey`, `dbJsonPointerTemplate`을 따른다. 근거: [src/features/digitalTwin/editor/model/textureSurfaceMapping.js](../../../src/features/digitalTwin/editor/model/textureSurfaceMapping.js).
+
+| 하위 필드 | 자료형 | 생성·정규화·허용값 근거 |
+|---|---|---|
+| `x` | number | x |
+| `y` | number | y |
+| `width` | number | Math.max(.01, Math.min(1 - x, source.width)) |
+| `height` | number | Math.max(.01, Math.min(1 - y, source.height)) |
 
 ## ObservationPoint
 
@@ -552,7 +570,7 @@ JSON 위치: `$imageProcessing`, `$calibration.imageProcessing`, `sensorBindings
 | `bindingId` | string | sensor.id |
 | `serialNumber` | string | sensor.serialNumber ?? "" |
 | `imageTransform` | object | imageAnalysisTransform(sensor) |
-| `target` | object | { equipmentId: p.equipmentId ?? equipment.id, model: modelReference(equipment, assets), representation: p.target, surfaceId: p.surfaceId, meshPath: p.meshPath, meshName: p.meshName, mapping: "OBJECT_SURFACE_PLANAR", surface: resolveImageSurface(equipment, p), enabled: p.enabled, opacity: p.opacity } |
+| `target` | object | { equipmentId: p.equipmentId ?? equipment.id, model: modelReference(equipment, assets), representation: p.target, surfaceId: p.surfaceId, meshPath: p.meshPath, meshName: p.meshName, mapping: "OBJECT_SURFACE_PLANAR", surface: resolveImageSurface(equipment, p), targetRegion: p.targetRegion, layerOrder: p.layerOrder, enabled: p.enabled, opacity: p.opacity } |
 | `target.equipmentId` | string | p.equipmentId ?? equipment.id |
 | `target.model` | object | modelReference(equipment, assets) |
 | `target.representation` | string | p.target |
@@ -561,6 +579,8 @@ JSON 위치: `$imageProcessing`, `$calibration.imageProcessing`, `sensorBindings
 | `target.meshName` | string | p.meshName |
 | `target.mapping` | string | "OBJECT_SURFACE_PLANAR" |
 | `target.surface` | object | resolveImageSurface(equipment, p) |
+| `target.targetRegion` | JSON (식 참조) | p.targetRegion |
+| `target.layerOrder` | JSON (식 참조) | p.layerOrder |
 | `target.enabled` | boolean | p.enabled |
 | `target.opacity` | number | p.opacity |
 

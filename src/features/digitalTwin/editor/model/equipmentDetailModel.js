@@ -142,12 +142,13 @@ export function detachObservationSensor(point, sensorId) {
 
 export function normalizeSensorBinding(device = {}) {
   const equipmentIds = device.equipmentIds ?? (device.equipmentId ? [device.equipmentId] : []);
-  const capabilities = getSensorCapabilities(device);
+  const capabilities = device.placementMode === "IMAGE_ONLY" ? ["VISION"] : getSensorCapabilities(device);
   const sensorType = capabilities.some((value) => ["VISION", "THERMAL"].includes(value)) ? "CAMERA" : "SENSOR";
   return {
     ...device,
     id: device.id ?? createId("SENSOR_BINDING"),
     equipmentIds,
+    placementMode: device.placementMode === "IMAGE_ONLY" ? "IMAGE_ONLY" : "PLACED",
     serverKey: device.serverKey ?? device.identifier ?? "",
     serialNumber: device.serialNumber ?? "",
     serverSensorId: device.serverSensorId ?? null,

@@ -1,3 +1,4 @@
+import { sessionAsset, putSessionAsset, removeSessionAsset } from "../../../portal/projects/projectSession.js";
 const DATABASE_NAME = "digital-twin-equipment-assets";
 const STORE_NAME = "assets";
 const DATABASE_VERSION = 1;
@@ -32,10 +33,13 @@ async function transact(mode, callback) {
 
 export const equipmentAssetRepository = {
   async put(asset) {
+    if (putSessionAsset("equipment", asset)) return asset;
     await transact("readwrite", (store) => store.put(asset));
     return asset;
   },
   async get(id) {
+    const temporary = sessionAsset("equipment", id);
+    if (temporary) return temporary;
     if (!assetCache.has(id)) assetCache.set(id, transact("readonly", (store) => store.get(id)));
     try {
       return await assetCache.get(id);
@@ -45,6 +49,7 @@ export const equipmentAssetRepository = {
     }
   },
   async remove(id) {
+    if (removeSessionAsset("equipment", id)) return;
     assetCache.delete(id);
     return transact("readwrite", (store) => store.delete(id));
   },

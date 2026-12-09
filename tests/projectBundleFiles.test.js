@@ -61,18 +61,18 @@ test("ZIP 가져오기는 프로젝트·파일 ID와 센서 보정 참조를 새
   let originalPut;
   try {
     const { importProjectBundle } = await server.ssrLoadModule("/src/features/portal/projects/projectBundle.js");
-    const { PROJECT_STORAGE_KEY } = await server.ssrLoadModule("/src/features/portal/projects/projectRepository.js");
+    const { readProjects } = await server.ssrLoadModule("/src/features/portal/projects/projectRepository.js");
     const { equipmentAssetRepository } = await server.ssrLoadModule("/src/features/digitalTwin/editor/api/equipmentAssetRepository.js");
-    const files = [];
+    const { sessionAsset } = await server.ssrLoadModule("/src/features/portal/projects/projectSession.js");
     originalPut = equipmentAssetRepository.put;
-    equipmentAssetRepository.put = async (asset) => { files.push(asset); return asset; };
+    equipmentAssetRepository.put = async () => { throw new Error("Import must not persist assets"); };
     const values = new Map();
     const storage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: (key) => values.delete(key) };
     globalThis.window = { localStorage: storage, dispatchEvent() {} };
     globalThis.StorageEvent = class { constructor(type, options) { this.type = type; this.key = options.key; } };
     const sensor = normalizeSensorBinding({ id: "S1", equipmentIds: ["E1"], serverSensorId: "D1", serialNumber: "SERIAL",
       mountMode: "EQUIPMENT", position: { x: .1, y: .2, z: .3 }, calibrationConfirmed: true,
-      calibrationConfirmationModel: "old-model", calibration: { storage: "SERVER", revision: 4, signature: "old-signature" } });
+      calibrationConfirmationModel: "old-model", calibration: { storage: "SERVER", revision: 4, payload: { projectId: "P1", model: { assetId: "A1" } }, signature: "old-signature" } });
     const source = { format: "digital-twin-project", version: 2, project: { id: "P1", layout: {
       hierarchy: { nodes: [{ id: "E1", type: "EQUIPMENT" }] }, equipmentByFloorId: { F1: [{ id: "E1", dimensions: { width: 1, height: 2, depth: 1 } }] },
       equipmentAssetBindings: [{ id: "B1", equipmentId: "E1", assetId: "A1", sourceType: "UPLOAD", sourceKey: "model.ply", assetType: "PLY" }],
@@ -80,11 +80,13 @@ test("ZIP 가져오기는 프로젝트·파일 ID와 센서 보정 참조를 새
     } }, rois: [], assets: { equipment: [{ id: "A1", files: [{ name: "model.ply", blob: new Blob(["sample"]) }] }], textures: [], custom: [] } };
     const zip = await encodeProjectZip(source, () => {});
     const projectId = await importProjectBundle(zip, storage, { onProgress() {} });
-    const registry = JSON.parse(storage.getItem(PROJECT_STORAGE_KEY));
+    const registry = readProjects(storage);
     const imported = registry.projects.find((project) => project.id === projectId);
     assert.ok(imported);
     assert.notEqual(projectId, "P1");
-    assert.equal(files.length, 1);
+    const files = [sessionAsset("equipment", imported.layout.equipmentAssetBindings[0].assetId)];
+    assert.equal(values.size, 0);
+    assert.equal(imported.sessionOnly, true);
     assert.notEqual(files[0].id, "A1");
     assert.equal(imported.layout.equipmentAssetBindings[0].assetId, files[0].id);
     const restoredSensor = imported.layout.sensorBindings[0];

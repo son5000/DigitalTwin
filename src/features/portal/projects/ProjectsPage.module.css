@@ -129,3 +129,5 @@
 
 .headerActions { display: flex; align-items: center; gap: 16px; }
 @media (max-width: 480px) { .headerActions { gap: 8px; } }
+.temporaryNote { margin: 6px 0; color: var(--color-text-muted, #64748b); font-size: 12px; line-height: 1.5; }
+.temporaryNote { margin: 6px 0; color: var(--color-text-muted, #64748b); font-size: 12px; line-height: 1.5; }

@@ -4,6 +4,12 @@ export function safeBundleName(value) {
   // eslint-disable-next-line no-control-regex
   return String(value || "project").split(/[\\/]/).pop().replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_").slice(0, 160) || "project";
 }
+export function projectBundleName(project) {
+  // Keep only the project name; replace filesystem-reserved characters.
+  // eslint-disable-next-line no-control-regex
+  const name = String(project.layout?.name || "프로젝트").trim().replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_").replace(/[. ]+$/g, "").slice(0, 160);
+  return !name || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name) ? `_${name || "프로젝트"}` : name;
+}
 function parseDataUrl(value) {
   const comma = value.indexOf(",");
   if (comma < 0) throw new Error("이미지 데이터 형식이 올바르지 않습니다.");
@@ -20,7 +26,7 @@ function blobDataUrl(blob) {
   });
 }
 
-export async function encodeProjectZip(source, onProgress) {
+export async function encodeProjectZip(source, onProgress, { folderName = "" } = {}) {
   const files = [], entries = [], inlineCache = new Map();
   let bytes = 0;
   function addFile(blob, name, extra = {}) {
@@ -51,7 +57,8 @@ export async function encodeProjectZip(source, onProgress) {
   bundle.files = files;
   const json = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
   if (json.size > MAX_CONFIG_BYTES) throw new Error("설정 JSON이 64MB를 넘습니다.");
-  return writeProjectArchive([{ path: "project.json", blob: json }, ...entries], onProgress);
+  const prefix = folderName ? `${folderName}/` : "";
+  return writeProjectArchive([{ path: "project.json", blob: json }, ...entries].map((entry) => ({ ...entry, path: prefix + entry.path })), onProgress);
 }
 
 export async function decodeProjectFile(file, onProgress) {
@@ -70,17 +77,20 @@ export async function decodeProjectFile(file, onProgress) {
     return decode(source);
   }
   const archive = await readProjectArchive(file);
-  const source = JSON.parse(await (await archive.read("project.json", "application/json")).text());
+  const roots = [...archive.entries.keys()].filter((path) => /^(?:[^/]+\/)?project\.json$/.test(path));
+  if (roots.length !== 1) throw new Error("ZIP에서 프로젝트 설정을 하나만 찾을 수 있어야 합니다.");
+  const prefix = roots[0].slice(0, -"project.json".length);
+  const source = JSON.parse(await (await archive.read(roots[0], "application/json")).text());
   if (source.version !== 2 || !Array.isArray(source.files)) throw new Error("지원하는 ZIP 구성 버전이 아닙니다.");
   const manifest = new Map(), cache = new Map();
   for (const item of source.files) {
-    if (typeof item?.path !== "string" || !item.path.startsWith("files/") || manifest.has(item.path) || archive.entries.get(item.path)?.size !== item.size || typeof item.type !== "string") throw new Error("ZIP 첨부 파일 목록이 올바르지 않습니다.");
+    if (typeof item?.path !== "string" || !item.path.startsWith("files/") || manifest.has(item.path) || archive.entries.get(prefix + item.path)?.size !== item.size || typeof item.type !== "string") throw new Error("ZIP 첨부 파일 목록이 올바르지 않습니다.");
     manifest.set(item.path, item);
   }
   if (archive.entries.size !== manifest.size + 1) throw new Error("ZIP 파일 목록과 설정 JSON의 첨부 목록이 다릅니다.");
   for (const item of manifest.values()) {
     onProgress(`첨부 파일 검사 중 · ${item.name}`);
-    cache.set(item.path, await archive.read(item.path, item.type));
+    cache.set(item.path, await archive.read(prefix + item.path, item.type));
   }
   const inlineCache = new Map();
   async function decode(value) {

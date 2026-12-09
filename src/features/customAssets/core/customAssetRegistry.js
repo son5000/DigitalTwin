@@ -124,8 +124,8 @@ export function customEquipmentAssetToLibraryDefinition(asset) {
   };
 }
 
-export function setRuntimeCustomAssets(assets) {
-  runtimeAssets.clear();
+export function setRuntimeCustomAssets(assets, { merge = false } = {}) {
+  if (!merge) runtimeAssets.clear();
   assets.forEach((asset) => runtimeAssets.set(asset.id, asset));
   listeners.forEach((listener) => listener());
 }

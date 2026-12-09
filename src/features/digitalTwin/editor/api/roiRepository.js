@@ -2,6 +2,7 @@ import { isObservationRoi, observationPointToRoi, roiToObservationPoint, roiFrom
 import { normalizeObservationPoint } from "../model/equipmentDetailModel.js";
 import { readProjects, roiStorageKey, updateProjectObservationPoints } from "../../../portal/projects/projectRepository.js";
 import { projectApiBase } from "../../../portal/projects/projectConfigurationApi.js";
+import { getSessionStorage } from "../../../portal/projects/projectSession.js";
 
 export { roiStorageKey };
 import { monitoringApiBase, monitoringRequest as request, uploadRoiReferenceImage } from "./monitoringClient.js";
@@ -14,6 +15,7 @@ export async function loadMonitoringProject(projectId, signal) {
 }
 
 export function createRoiRepository(projectId, storage = window.localStorage) {
+  storage = getSessionStorage(storage);
   const path = `/projects/${encodeURIComponent(projectId)}/rois`;
   const localProject = readProjects(storage).projects.find((project) => project.id === projectId || project.serverProjectId === projectId);
   const localId = localProject?.id ?? projectId;
@@ -21,16 +23,24 @@ export function createRoiRepository(projectId, storage = window.localStorage) {
   const backendProject = Boolean(projectApiBase) && (!localProject || localProject.storageMode === "SERVER");
   const remoteEnabled = Boolean(monitoringApiBase) && !monitoringApiBase.endsWith("/api/fe/v1") && !backendProject && localProject?.storageMode !== "LOCAL";
   const isShared = () => remoteEnabled && storage.getItem(localModeKey) !== "1";
-  function readLocal() {
+  function readLocal({ allowDraft = false } = {}) {
     const raw = storage.getItem(roiStorageKey(localId));
     const storedLayout = readProjects(storage).projects.find((project) => project.id === localId)?.layout;
     const records = raw ? JSON.parse(raw) : storedLayout?.importedRois ?? [];
     if (!Array.isArray(records)) throw new Error("저장된 ROI를 읽을 수 없습니다. 기존 데이터는 유지됩니다.");
     const layout = readProjects(storage).projects.find((project) => project.id === localId)?.layout;
     const spheres = (layout?.observationConfig?.observationPoints ?? layout?.observationPoints ?? []).map((point) => observationPointToRoi(normalizeObservationPoint(point)));
-    const merged = new Map(records.map((record) => { const roi = validateRoi(roiFromReferencePayload(record)); return [roi.id, roi]; }));
+    const merged = new Map();
+    for (const record of records) {
+      if (allowDraft) { merged.set(record.id, record); continue; }
+      try { const roi = validateRoi(roiFromReferencePayload(record)); merged.set(roi.id, roi); }
+      catch (error) { if (!localProject?.sessionOnly) throw error; }
+    }
     for (const roi of spheres) if (!merged.has(roi.id) || roi.revision >= merged.get(roi.id).revision) merged.set(roi.id, roi);
-    return [...merged.values()].map(validateRoi);
+    if (allowDraft) return [...merged.values()];
+    return [...merged.values()].flatMap((roi) => {
+      try { return [validateRoi(roi)]; } catch (error) { if (!localProject?.sessionOnly) throw error; return []; }
+    });
   }
   function writeLocal(roi, removed = false) {
     const key = roiStorageKey(localId), previous = storage.getItem(key);

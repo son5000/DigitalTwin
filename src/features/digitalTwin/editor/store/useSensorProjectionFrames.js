@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { getSensorFrame, monitoringApiBase } from "../api/monitoringClient";
 import { activeVisionSample } from "../model/sensorImageTransform";
 import { activeThermalSample, loadThermalSample } from "../model/thermalFrame";
-import { nextSensorFrameDelay, sensorFramePollMs } from "../model/sensorFramePolling.js";
+import { fetchProjectionFrames, nextSensorFrameDelay, sensorFramePollMs } from "../model/sensorFramePolling.js";
 import { reportCommunicationError } from "../../../portal/viewer/viewerCommunication.js";
 
 const pollMs = sensorFramePollMs(import.meta.env?.VITE_SENSOR_FRAME_POLL_MS);
@@ -24,18 +24,10 @@ export default function useSensorProjectionFrames(sensors = [], suspended = fals
     const controller = new AbortController(); let timer;
     async function refresh() {
       const startedAt = performance.now();
-      const results = await Promise.allSettled(selected.map(async ([bindingId, sensorId, kind, loadedAt]) => {
-        try {
-          if (loadedAt) {
-            const temperatureGrid = await loadThermalSample();
-            return { bindingId, sensorId, kind, loadedAt, sample: true, dataSource: "SAMPLE", temperatureGrid,
-              resolution: { width: temperatureGrid.width, height: temperatureGrid.height } };
-          }
-          return { ...await getSensorFrame(sensorId, controller.signal, kind), bindingId, kind };
-        } catch (error) { reportCommunicationError(error, { signal: controller.signal }); return { bindingId, kind, error: error.message, quality: "ERROR" }; }
-      }));
+      const results = await fetchProjectionFrames(selected, { getFrame: (id, kind) => getSensorFrame(id, controller.signal, kind),
+        loadSample: loadThermalSample, onError: (error) => reportCommunicationError(error, { signal: controller.signal }) });
       if (controller.signal.aborted) return;
-      setState({ key, frames: results.filter((result) => result.status === "fulfilled").map(({ value }) => ({ ...value, quality: value.quality ?? "GOOD" })) });
+      setState({ key, frames: results.map((value) => ({ ...value, quality: value.quality ?? "GOOD" })) });
       if (selected.some((item) => !item[3])) timer = setTimeout(refresh, nextSensorFrameDelay(pollMs, performance.now() - startedAt));
     }
     void refresh();

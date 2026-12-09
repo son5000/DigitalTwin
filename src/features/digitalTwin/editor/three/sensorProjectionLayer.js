@@ -8,7 +8,7 @@ import { isFreshMeasurement, mediaUrl } from "../model/monitoringContract.js";
 import { sensorImageTransform } from "../model/sensorImageTransform.js";
 import { observationPlane } from "../model/observationGeometry.js";
 import { projectPoint } from "../model/imageHomography.js";
-import { imageSurfaceMatrix, resolveImageSurface } from "../model/textureSurfaceMapping.js";
+import { imageSurfaceMatrix, resolveImageSurface, regionImageSurface } from "../model/textureSurfaceMapping.js";
 import { isProjectionVisible, pickVisionProjection } from "./visionProjectionPicking.js";
 
 export function projectionMeshes(root) {
@@ -214,7 +214,7 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
       const activeIds = new Set(active.map((sensor) => sensor.id));
       const errors = [];
       for (const [id, state] of states) if (!activeIds.has(id)) { clearState(state); states.delete(id); }
-      for (const sensor of active) {
+      for (const [sourceIndex, sensor] of active.entries()) {
         const p = normalizeSensorProjection(sensor.textureProjection), surfaceMapped = p.kind === "VISION", marker = markers.get(sensor.id);
         const entry = renderedEquipment.get(p.equipmentId ?? sensor.equipmentIds?.[0]);
         if (!entry || (!surfaceMapped && !marker)) { const previous = states.get(sensor.id); if (previous) { clearState(previous); states.delete(sensor.id); } continue; }
@@ -231,7 +231,7 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
         marker?.updateWorldMatrix(true, false);
         // Orbiting the viewer does not alter a sensor's projection. Dense scan
         // meshes only need new depth/overlay work when their inputs change.
-        const input = [sensor, entry.item, entry.object, entry.object.matrixWorld.elements.join(","),
+        const input = [sensor, sourceIndex, entry.item, entry.object, entry.object.matrixWorld.elements.join(","),
           ...roots.flatMap(([kind, root]) => [kind, root, root.visible, root.children.length]), marker?.matrixWorld.elements.join(","),
           ...occluderRoots.flatMap(([kind, root]) => [kind, root, root.visible, root.children.length]),
           entry.layerSource, projectionMode, options.continuousVision, options.opacity, options.demo,
@@ -285,7 +285,7 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
                 : object.isPoints ? new THREE.Points(object.geometry, material) : new THREE.Mesh(object.geometry, material);
               overlay.userData.monitoringOverlay = true; overlay.userData.thermalProjection = !surfaceMapped;
               if (!surfaceMapped) overlay.userData.thermalSensorId = sensor.id;
-              overlay.raycast = () => {}; overlay.renderOrder = surfaceMapped ? 3 : 4; overlay.visible = false;
+              overlay.raycast = () => {}; overlay.visible = false;
               const pickOverlay = sampledGeometry ? new THREE.Mesh(object.geometry, material) : null;
               if (pickOverlay) { pickOverlay.userData.monitoringOverlay = true; pickOverlay.visible = false; object.add(pickOverlay); }
               object.add(overlay); state.targets.push({ overlay, pickOverlay, sampleSource: sampledGeometry ? sampleSource : null, object, kind });
@@ -342,12 +342,13 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
         if (show && !surfaceMapped && depthKey !== state.depthKey) {
           state.depthLayers.forEach((layer) => depthPass(state, layer)); state.depthKey = depthKey;
         }
-        const uniformKey = `${depthKey}:${JSON.stringify(p)}:${JSON.stringify(entry.layerSource)}:${show}:${state.texture?.uuid}:${options.opacity}`;
+        const uniformKey = `${sourceIndex}:${depthKey}:${JSON.stringify(p)}:${JSON.stringify(entry.layerSource)}:${show}:${state.texture?.uuid}:${options.opacity}`;
         if (uniformKey === state.uniformKey) continue;
         state.uniformKey = uniformKey;
         const imageTransform = sensorImageTransform(sensor).targetUvToCropUv;
         const sensorFrustum = surfaceMapped ? null : new THREE.Frustum().setFromProjectionMatrix(projection);
         for (const { overlay, object, kind } of state.targets) {
+          overlay.renderOrder = surfaceMapped ? 3 + p.layerOrder / 1000 + sourceIndex / 10000000 : 4;
           object.updateWorldMatrix(true, false);
           overlay.visible = show && visible(object) && (!sensorFrustum || sensorFrustum.intersectsObject(object))
             && !(kind === "PROXY" && p.surfaceId && !surface);
@@ -355,7 +356,7 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
           const doorSurface = surfaceMapped && kind === "PROXY"
             ? getCombinedDoorPanelSurface(entry.item, p.surfaceId, object.userData.enclosurePanel) : null;
           u.projectorMatrix.value.copy(doorSurface
-            ? imageSurfaceMatrix({ ...doorSurface, origin: doorSurface.origin.toArray(), right: doorSurface.right.toArray(), up: doorSurface.up.toArray() }, entry.object.matrixWorld)
+            ? imageSurfaceMatrix(regionImageSurface({ ...doorSurface, origin: doorSurface.origin.toArray(), right: doorSurface.right.toArray(), up: doorSurface.up.toArray() }, p.targetRegion), entry.object.matrixWorld)
             : projection);
           u.projectorFar.value = state.camera.far;
           u.worldNormalMatrix.value.getNormalMatrix(object.matrixWorld);
@@ -414,7 +415,7 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
             projectorMatrix: new THREE.Matrix4().multiplyMatrices(hit.target.overlay.material.uniforms.projectorMatrix.value, entry.object.matrixWorld).toArray() });
         }
       }
-      hits.sort((a,b) => Math.abs(a.distance-b.distance) < 1e-5 ? b.target.overlay.id-a.target.overlay.id : a.distance-b.distance);
+      hits.sort((a,b) => Math.abs(a.distance-b.distance) < 1e-5 ? b.target.overlay.renderOrder-a.target.overlay.renderOrder || b.target.overlay.id-a.target.overlay.id : a.distance-b.distance);
       const hit = hits[0];
       if (!hit) return null;
       const foreground = raycaster.intersectObjects([entry.actual, entry.proxy].filter((o) => o?.visible), true)

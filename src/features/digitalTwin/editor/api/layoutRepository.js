@@ -2,6 +2,7 @@ import { serializeTerrain } from "@/features/digitalTwin/editor/terrain/TerrainP
 import { LAYOUT_STORAGE_KEY } from "@/features/digitalTwin/editor/model/layoutInitialization";
 import { readProjects, roiStorageKey } from "../../../portal/projects/projectRepository.js";
 import { retainedRois } from "../../../portal/projects/projectRawRois.js";
+import { activeSessionProject, getSessionStorage } from "../../../portal/projects/projectSession.js";
 
 const STORAGE_KEY = LAYOUT_STORAGE_KEY;
 
@@ -90,20 +91,21 @@ export function serializeLayout(layout) {
 }
 
 export function saveLayout(layout) {
+  const storage = getSessionStorage();
   const payload = serializeLayout(layout);
   const projectId = readProjects().activeId;
-  const rawRois = localStorage.getItem(roiStorageKey(projectId));
+  const rawRois = storage.getItem(roiStorageKey(projectId));
   if (rawRois !== null || Array.isArray(payload.importedRois)) {
-    payload.importedRois = retainedRois(rawRois === null ? payload.importedRois : JSON.parse(rawRois), payload);
+    payload.importedRois = retainedRois(rawRois === null ? payload.importedRois : JSON.parse(rawRois), payload, { allowDraft: Boolean(activeSessionProject()) });
   }
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+  storage.setItem(STORAGE_KEY, JSON.stringify(payload));
   window.dispatchEvent(new Event("digital-twin-layout-saved"));
 
   return payload;
 }
 
 export function loadLayout() {
-  const savedLayout = localStorage.getItem(STORAGE_KEY);
+  const savedLayout = getSessionStorage().getItem(STORAGE_KEY);
 
   if (!savedLayout) {
     return null;

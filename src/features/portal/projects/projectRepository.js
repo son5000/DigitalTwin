@@ -1,6 +1,7 @@
 import { LAYOUT_STORAGE_KEY, readLocalLayout } from "../../digitalTwin/editor/model/layoutInitialization.js";
 import { getProjectName } from "../../digitalTwin/editor/model/projectMetadata.js";
 import { retainedRois } from "./projectRawRois.js";
+import { activeSessionProject, activateSessionProject, getSessionProject, listSessionProjects, projectStorageBase, removeSessionProject, updateSessionProject } from "./projectSession.js";
 
 export const PROJECT_STORAGE_KEY = "digital-twin-projects-v1";
 export const roiStorageKey = (projectId) => `digital-twin-rois-v1:${projectId}`;
@@ -13,7 +14,8 @@ function isLayout(layout) {
 
 // The editor keeps its existing single working document. This adapter archives
 // that document per project when switching, without changing its schema or assets.
-export function readProjects(storage = window.localStorage) {
+function readStoredProjects(storage) {
+  storage = projectStorageBase(storage);
   const raw = storage.getItem(PROJECT_STORAGE_KEY);
   const registry = raw ? JSON.parse(raw) : { version: 1, activeId: LEGACY_PROJECT_ID, projects: [] };
   if (registry.version !== 1 || typeof registry.activeId !== "string" || !Array.isArray(registry.projects)
@@ -33,8 +35,28 @@ export function readProjects(storage = window.localStorage) {
   return { ...registry, projects };
 }
 
+export function readProjects(storage = window.localStorage) {
+  const registry = readStoredProjects(storage);
+  return { ...registry, activeId: activeSessionProject(storage)?.id ?? registry.activeId,
+    projects: [...registry.projects, ...listSessionProjects(storage)] };
+}
+
+export function cacheRemoteProject(project, storage = window.localStorage) {
+  if (updateSessionProject(project.id, project, storage)) return;
+  storage = projectStorageBase(storage);
+  const registry = readStoredProjects(storage);
+  storage.setItem(PROJECT_STORAGE_KEY, JSON.stringify({ ...registry,
+    projects: [...registry.projects.filter((item) => item.id !== project.id), project] }));
+}
+
 function activateProject(id, layout, storage, projectEntry = null) {
-  const registry = readProjects(storage);
+  if (getSessionProject(id, storage)) {
+    updateSessionProject(id, projectEntry ?? { layout }, storage);
+    activateSessionProject(id, storage);
+    return;
+  }
+  storage = projectStorageBase(storage);
+  const registry = readStoredProjects(storage);
   const previousRegistry = storage.getItem(PROJECT_STORAGE_KEY);
   const previousLayout = storage.getItem(LAYOUT_STORAGE_KEY);
   const previousRois = storage.getItem(roiStorageKey(id));
@@ -49,6 +71,7 @@ function activateProject(id, layout, storage, projectEntry = null) {
     if (layout) storage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(layout));
     else storage.removeItem(LAYOUT_STORAGE_KEY);
     storage.setItem(PROJECT_STORAGE_KEY, JSON.stringify({ ...registry, activeId: id, projects }));
+    activateSessionProject(null, storage);
   } catch (error) {
     if (previousRois === null) storage.removeItem(roiStorageKey(id));
     else storage.setItem(roiStorageKey(id), previousRois);
@@ -79,7 +102,9 @@ export function openRemoteProject(id, layout, revision, storage = window.localSt
 }
 
 export function linkProjectServerId(id, serverProjectId, storage = window.localStorage) {
-  const registry = readProjects(storage);
+  if (updateSessionProject(id, { serverProjectId }, storage)) return;
+  storage = projectStorageBase(storage);
+  const registry = readStoredProjects(storage);
   if (!registry.projects.some((item) => item.id === id)) throw new Error("로컬 프로젝트를 찾을 수 없습니다.");
   storage.setItem(PROJECT_STORAGE_KEY, JSON.stringify({ ...registry, projects: registry.projects.map((item) => item.id === id
     ? { ...item, serverProjectId } : item) }));
@@ -87,7 +112,9 @@ export function linkProjectServerId(id, serverProjectId, storage = window.localS
 
 export function markProjectSavedRevision(id, layout, revision, storage = window.localStorage, serverProjectId = id) {
   if (!isLayout(layout) || !Number.isInteger(revision) || revision < 1) throw new Error("저장 버전이 올바르지 않습니다.");
-  const registry = readProjects(storage);
+  if (updateSessionProject(id, { serverProjectId, storageMode: "SERVER", savedRevision: revision, serverSavedAt: layout.savedAt }, storage)) return;
+  storage = projectStorageBase(storage);
+  const registry = readStoredProjects(storage);
   const project = registry.projects.find((item) => item.id === id);
   if (!project) throw new Error("로컬 프로젝트를 찾을 수 없습니다.");
   storage.setItem(PROJECT_STORAGE_KEY, JSON.stringify({
@@ -99,20 +126,26 @@ export function markProjectSavedRevision(id, layout, revision, storage = window.
 }
 
 export function setProjectPendingSave(id, checkpoint, storage = window.localStorage) {
-  const registry = readProjects(storage);
+  if (updateSessionProject(id, { pendingSave: checkpoint }, storage)) return;
+  storage = projectStorageBase(storage);
+  const registry = readStoredProjects(storage);
   if (!registry.projects.some((item) => item.id === id)) throw new Error("로컬 프로젝트를 찾을 수 없습니다.");
   storage.setItem(PROJECT_STORAGE_KEY, JSON.stringify({ ...registry, projects: registry.projects.map((item) => item.id === id
     ? { ...item, pendingSave: checkpoint } : item) }));
 }
 
 export function markProjectPublishedRevision(id, revision, storage = window.localStorage) {
-  const registry = readProjects(storage);
+  if (updateSessionProject(id, { publishedRevision: revision }, storage)) return;
+  storage = projectStorageBase(storage);
+  const registry = readStoredProjects(storage);
   storage.setItem(PROJECT_STORAGE_KEY, JSON.stringify({ ...registry, projects: registry.projects.map((item) => item.id === id
     ? { ...item, publishedRevision: revision } : item) }));
 }
 
 export function removeProject(id, storage = window.localStorage) {
-  const registry = readProjects(storage);
+  if (removeSessionProject(id, storage)) return;
+  storage = projectStorageBase(storage);
+  const registry = readStoredProjects(storage);
   if (!registry.projects.some((project) => project.id === id)) throw new Error("프로젝트를 찾을 수 없습니다.");
   const previousRegistry = storage.getItem(PROJECT_STORAGE_KEY);
   const previousLayout = storage.getItem(LAYOUT_STORAGE_KEY);
@@ -146,8 +179,13 @@ export function updateProjectObservationPoints(projectId, update, storage = wind
     observationConfig: { ...(project.layout.observationConfig ?? {
       equipmentAssetBindings: project.layout.equipmentAssetBindings ?? [], sensorBindings: project.layout.sensorBindings ?? [], serverBindings: project.layout.serverBindings ?? [],
     }), observationPoints: points } };
+  if (updateSessionProject(projectId, { layout }, storage)) return layout;
+  storage = projectStorageBase(storage);
   if (registry.activeId === projectId) storage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(layout));
-  else storage.setItem(PROJECT_STORAGE_KEY, JSON.stringify({ ...registry, projects: registry.projects.map((item) => item.id === projectId ? { ...item, layout } : item) }));
+  else {
+    const stored = readStoredProjects(storage);
+    storage.setItem(PROJECT_STORAGE_KEY, JSON.stringify({ ...stored, projects: stored.projects.map((item) => item.id === projectId ? { ...item, layout } : item) }));
+  }
   return layout;
 }
 
@@ -188,5 +226,5 @@ export function getProjectDetails(project) {
 }
 
 export function canOpenProjectViewer(project) {
-  return isLayout(project.layout) && project.layout.observationWorkflow?.configured !== false;
+  return isLayout(project.layout) && (project.sessionOnly || project.layout.observationWorkflow?.configured !== false);
 }

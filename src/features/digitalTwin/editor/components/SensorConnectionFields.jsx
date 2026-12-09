@@ -7,6 +7,7 @@ import { demoSensor } from "../model/monitoringDemo";
 import styles from "./MonitoringSettingsPanel.module.css";
 import { referenceFrameKey } from "../model/equipmentCoordinateFrame.js";
 import { sensorLookupChanges, sensorLookupErrorMessage, sensorSerialChanges } from "../model/sensorLookup.js";
+import { canShareVisionSource, isImageOnlyBinding } from "../model/visionSurfaceBinding.js";
 
 export default function SensorConnectionFields({ sensor, equipment, sensors, assets, onChange, section = "all" }) {
   const [busy, setBusy] = useState(false);
@@ -26,14 +27,14 @@ export default function SensorConnectionFields({ sensor, equipment, sensors, ass
     if (!serialNumber) { setMessage("시리얼 번호를 입력하세요."); return; }
     const testCase = serialNumber === "testcase";
     const useDemo = demo || testCase;
-    if (!testCase && sensors.some((item) => item.id !== sensor.id && item.serialNumber?.trim() === serialNumber)) { setMessage("이미 등록된 시리얼 번호입니다. 센서는 하나의 설비에만 연결할 수 있습니다."); return; }
+    if (!testCase && sensors.some((item) => item.id !== sensor.id && item.serialNumber?.trim() === serialNumber && !canShareVisionSource(sensor, item, equipment.id))) { setMessage("이미 등록된 시리얼 번호입니다. 같은 설비의 비전 영상 연결만 함께 사용할 수 있습니다."); return; }
     controller.current?.abort(); const request = new AbortController(); controller.current = request;
     setBusy(true); setMessage("");
     try {
       const result = testCase ? { id: `demo:testcase:${sensor.id}`, serialNumber, equipmentId: equipment.id }
         : demo ? demoSensor(serialNumber, equipment.id, sensor.deviceKind ?? "VISION") : await lookupSensor(serialNumber, equipment.id, request.signal);
       if (request.signal.aborted) return;
-      if (sensors.some((item) => item.id !== sensor.id && item.serverSensorId != null && String(item.serverSensorId) === result.id))
+      if (sensors.some((item) => item.id !== sensor.id && item.serverSensorId != null && String(item.serverSensorId) === result.id && !canShareVisionSource(sensor, item, equipment.id)))
         throw new Error("이미 등록된 센서입니다. 기존 센서 연결을 확인하세요.");
       onChange(sensor.id, sensorLookupChanges(result, sensor, equipment.id, useDemo));
     } catch (error) { if (!request.signal.aborted) setMessage(sensorLookupErrorMessage(error)); }
@@ -67,7 +68,7 @@ export default function SensorConnectionFields({ sensor, equipment, sensors, ass
     }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void connect(); } }} /></label>
     {connected ? <div className={styles.sensorConnectionStatus} data-setup-field="sensor-lookup" role="status" aria-atomic="true">
       <div><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></svg><strong>{demoConnection ? "테스트 연결 완료" : "연결 확인 완료"}</strong></div>
-      <span>{demoConnection ? "화면 검토용 가상 센서입니다." : "설치 위치에서 센서를 배치하세요."}</span>
+      <span>{demoConnection ? "화면 검토용 가상 센서입니다." : isImageOnlyBinding(sensor) ? "이미지·텍스처에서 영상을 표시할 면과 범위를 선택하세요." : "설치 위치에서 센서를 배치하세요."}</span>
     </div> : <>
       <button type="button" data-setup-field="sensor-lookup" disabled={busy || !sensor.serialNumber?.trim()} onClick={() => connect()}>{busy ? "확인 중…" : "센서 확인"}</button>
       {!monitoringApiBase && <button type="button" disabled={busy || !sensor.serialNumber} onClick={() => connect(true)}>입력한 번호로 예시 센서 연결</button>}

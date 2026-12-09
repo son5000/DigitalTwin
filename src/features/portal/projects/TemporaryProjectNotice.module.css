@@ -1,0 +1,19 @@
+.notice {
+  position: fixed;
+  z-index: 40;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(420px, calc(100vw - 32px));
+  padding: 9px 14px;
+  border: 1px solid #b67c28;
+  border-radius: 8px;
+  background: #fff5dc;
+  color: #653c0d;
+  box-shadow: 0 2px 8px #0002;
+  font-size: 12px;
+  line-height: 1.5;
+  pointer-events: none;
+}
+.notice strong, .notice span { display: block; }

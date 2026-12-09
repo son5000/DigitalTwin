@@ -9,8 +9,9 @@ test("saving blocks links, restores the route on back and warns before unload; r
     location: { href: "https://example.com/projects", pathname: "/projects" },
     history: { state: { retained: 1 }, pushState(state, title, url) { calls.push(url); target.location.href = url; } },
   });
-  const guard = beginProtectedSave("uploading");
+  const guard = beginProtectedSave("uploading", { title: "프로젝트 ZIP을 만들고 있습니다", help: "다운로드 준비 중" });
   try {
+    assert.equal(getNavigationGuard().title, "프로젝트 ZIP을 만들고 있습니다");
     navigateTo("/editor");
     assert.deepEqual(calls, []);
     assert.equal(getNavigationGuard().navigationBlocked, true);

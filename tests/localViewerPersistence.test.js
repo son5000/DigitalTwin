@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 
-let server, roiApi, projects, model, bundle, files, loader, client, storage, values;
+let session, server, roiApi, projects, model, bundle, files, loader, client, storage, values;
 const originals = Object.fromEntries(["window", "fetch", "BroadcastChannel", "CustomEvent", "StorageEvent"].map((key) => [key, globalThis[key]]));
 const assetMaps = { equipment: new Map(), textures: new Map() };
 before(async () => {
@@ -18,6 +18,7 @@ before(async () => {
     resolve: { alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) } } });
   const load = (path) => server.ssrLoadModule(`/src/features/${path}`);
   roiApi = await load("digitalTwin/editor/api/roiRepository.js");
+  session = await load("portal/projects/projectSession.js");
   projects = await load("portal/projects/projectRepository.js");
   model = await load("digitalTwin/editor/model/roiMonitoring.js");
   bundle = await load("portal/projects/projectBundle.js");
@@ -121,7 +122,7 @@ test("ZIP exports unsaved ROI, rule, reference photo and model, then opens impor
   assert.equal(imported.layout.observationPoints[0].id, point.id);
   const frame = imported.layout.observationPoints[0].measurements[0].analysisConfig.referenceFrame;
   assert.notEqual(frame.textureAssetId, "photo");
-  assert.equal(await assetMaps.textures.get(frame.textureAssetId).blob.text(), "photo-bytes");
+  assert.equal(await session.sessionAsset("textures", frame.textureAssetId).blob.text(), "photo-bytes");
   assert.equal(requests, 0);
 });
 

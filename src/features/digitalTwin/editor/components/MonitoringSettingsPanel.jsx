@@ -1,6 +1,7 @@
 import ObservationRoiFields from "./ObservationRoiFields";
 import SensorProjectionFields from "./SensorProjectionFields";
 import SensorMountFields from "./SensorMountFields";
+import { isImageOnlyBinding } from "../model/visionSurfaceBinding.js";
 import SensorAppearanceFields from "./SensorAppearanceFields";
 import SensorHeatmapFields from "./SensorHeatmapFields";
 import { flipSensorRotation } from "../three/sensorCamera";
@@ -13,6 +14,7 @@ import { UNIFIED_EQUIPMENT_TEMPLATE_MAP } from "@/features/digitalTwin/editor/co
 import { CloseIcon } from "@/components/icons";
 
 import NumericField from "./NumericField";
+import { NumericFieldPrecisionContext } from "./numericFieldPrecision.js";
 import { SETUP_REQUIREMENTS, canSkipEquipmentSetupStep, getEquipmentModelMode, getEquipmentSetup, getEquipmentSetupSteps, updateEquipmentSetup, getSetupStepValidation } from "../model/equipmentSetup";
 import styles from "./MonitoringSettingsPanel.module.css";
 import SensorConnectionFields from "./SensorConnectionFields";
@@ -33,7 +35,8 @@ export default function MonitoringSettingsPanel({
   workspaceViewControllerRef, cameraController, onUpdateEquipment, onUploadAssetFiles, viewerPreset, onEquipmentRepresentationChange, onViewerPresetChange, onStartInitialViewFraming, onRequestSave, saveDisabled = false, uploadNotice, onClose,
 }) {
   const [sensorCount, setSensorCount] = useState(1);
-  const [sensorSection, setSensorSection] = useState("TEXTURE");
+  const [requestedSensorSection, setSensorSection] = useState("TEXTURE");
+  const sensorSection = isImageOnlyBinding(sensorSelection) && ["PLACEMENT", "HEATMAP"].includes(requestedSensorSection) ? "CONNECTION" : requestedSensorSection;
   const [photoError, setPhotoError] = useState("");
   const [uploading, setUploading] = useState(false);
   const [stepError, setStepError] = useState(null);
@@ -186,6 +189,7 @@ export default function MonitoringSettingsPanel({
         {activeSteps.map(({ id, label }, index) => <option key={id} value={id} disabled={singleEquipment && selectedEquipment.metadata?.initialModelPending && id !== "BASIC" && setup.steps.BASIC !== "DONE"}>{index + 1}. {label} · {STATUS_TEXT[setup.steps[id]]}</option>)}
       </select>
     </label>
+    <NumericFieldPrecisionContext value={["ASSET", "SCAN", "SENSOR", "VIRTUAL_CAMERA"].includes(tab) ? 2 : null}>
     <div className={styles.stepBody} key={tab}>
     <p className={styles.stepDescription} data-setup-field="step-start">{tab === "BASIC" && singleEquipment ? "관측할 설비의 기본 정보를 먼저 입력하세요. 모델 구성과 파일은 다음 단계에서 정합니다." : tab === "ASSET" && selectedEquipment.metadata?.initialModelPending ? "스캔, 외관 도형 또는 두 방식을 함께 사용할지 먼저 선택하세요." : tab === "ASSET" ? modelMode === "SCAN" ? "스캔 파일의 실제 크기와 설치 위치를 맞추고 관제 표시를 설정하세요." : modelMode === "BOTH" ? "외관 도형을 선택하고 관제 표시를 설정하세요. 스캔은 다음 단계에서 연결합니다." : "외관 도형을 선택하고 크기와 기준좌표를 확인하세요." : step.description}</p>
     <p className={styles.requirements}>{tab === "BASIC" && singleEquipment ? "필수: 설비명. 대표 사진·제조사 등은 선택 사항이며 모델은 다음 단계에서 등록합니다." : tab === "ASSET" && selectedEquipment.metadata?.initialModelPending ? "필수: 관측 방식을 선택하세요." : tab === "ASSET" && modelMode === "BOTH" ? "외관 도형과 문을 설정하세요. 스캔 파일은 다음 단계에서 연결합니다." : tab === "ASSET" && modelMode === "SCAN" ? "스캔 파일을 등록하고 실제 크기·방향·위치와 기준좌표를 확인하세요." : tab === "ASSET" ? "외관의 실제 크기와 기준좌표를 확인하세요." : SETUP_REQUIREMENTS[tab]}</p>
@@ -255,28 +259,31 @@ export default function MonitoringSettingsPanel({
       <details className={styles.settingsGroup} data-setup-field="sensor-add" open={scopedSensors.length === 0 ? true : undefined}><summary>센서 추가</summary>
         <NumericField displayPrecision={0} label="추가할 센서 수" min={1} step={1} value={sensorCount} onChange={(value) => setSensorCount(Math.max(1, Math.min(50, Math.floor(value))))} />
         <div className={styles.actionRow}><button type="button" onClick={() => { onAddSensor(selectedEquipment.id, "SENSOR", sensorCount); setSensorSection("CONNECTION"); }}>일반 센서 추가</button><button type="button" className={styles.primaryAction} onClick={() => { onAddSensor(selectedEquipment.id, "CAMERA", sensorCount); setSensorSection("TEXTURE"); }}>비전카메라 추가</button></div>
+        <button type="button" onClick={() => { onAddSensor(selectedEquipment.id, "VISION_IMAGE", sensorCount); setSensorSection("CONNECTION"); }}>비전 영상만 연결</button>
+        <p className={styles.help}>카메라를 월드에 배치하지 않고 시리얼 번호와 영상 적용면만 설정합니다. 같은 면에 영상을 더 추가할 수도 있습니다.</p>
       </details>
       {selectedSensor && <>
         <nav className={styles.sensorNavigation} aria-label="센서 설정 항목">
-          {[["CONNECTION", "센서 연결"], ["PLACEMENT", "설치 위치"], ["TEXTURE", "이미지·텍스처"], ...(getSensorCapabilities(selectedSensor).includes("ULTRASONIC") ? [["HEATMAP", "소음 히트맵"]] : [])].map(([value, label]) => <button type="button" key={value} aria-pressed={sensorSection === value} onClick={() => setSensorSection(value)}>{label}</button>)}
+          {[["CONNECTION", "센서 연결"], ...(!isImageOnlyBinding(selectedSensor) ? [["PLACEMENT", "설치 위치"]] : []), ["TEXTURE", "이미지·텍스처"], ...(getSensorCapabilities(selectedSensor).includes("ULTRASONIC") ? [["HEATMAP", "소음 히트맵"]] : [])].map(([value, label]) => <button type="button" key={value} aria-pressed={sensorSection === value} onClick={() => setSensorSection(value)}>{label}</button>)}
         </nav>
         {sensorSection === "CONNECTION" && <fieldset className={styles.settingsGroup}><legend>센서 정보·서버 연결</legend>
           <label className={styles.field} data-setup-field="sensor-name"><span>센서 이름 · 필수</span><input required value={selectedSensor.name} onChange={(event) => onUpdateSensor(selectedSensor.id, { name: event.target.value })} /></label>
           <SensorConnectionFields key={selectedSensor.id} section="connection" sensor={selectedSensor} equipment={selectedEquipment} sensors={sensorBindings} assets={scopedAssets} onChange={onUpdateSensor} />
-          <details className={styles.transformDetails}><summary>측정 기능 · 복수 선택</summary><div className={styles.checkGrid}>{Object.entries(SENSOR_DEVICE_CAPABILITIES).map(([key, label]) => <label className={styles.check} key={key}><input type="checkbox" checked={getSensorCapabilities(selectedSensor).includes(key)} onChange={(event) => {
+          {getSensorCapabilities(selectedSensor).length === 1 && getSensorCapabilities(selectedSensor).includes("VISION") && <label className={styles.check}><input type="checkbox" checked={!isImageOnlyBinding(selectedSensor)} onChange={(event) => onUpdateSensor(selectedSensor.id, { placementMode: event.target.checked ? "PLACED" : "IMAGE_ONLY", textureProjection: { ...selectedSensor.textureProjection, enabled: true, kind: "VISION", equipmentId: selectedEquipment.id } })} />월드에 카메라 모형 배치</label>}
+          {!isImageOnlyBinding(selectedSensor) && <details className={styles.transformDetails}><summary>측정 기능 · 복수 선택</summary><div className={styles.checkGrid}>{Object.entries(SENSOR_DEVICE_CAPABILITIES).map(([key, label]) => <label className={styles.check} key={key}><input type="checkbox" checked={getSensorCapabilities(selectedSensor).includes(key)} onChange={(event) => {
             const capabilities = getSensorCapabilities(selectedSensor);
             const thermalAdded = key === "THERMAL" && event.target.checked;
             onUpdateSensor(selectedSensor.id, { capabilities: event.target.checked ? [...capabilities, key] : capabilities.filter((value) => value !== key),
               ...(thermalAdded && !sensorHasImaging(selectedSensor) && selectedSensor.appearance === "BOX_SENSOR" ? { appearance: "BULLET_CAMERA" } : {}),
               ...(thermalAdded && !capabilities.includes("VISION") ? { textureProjection: { ...selectedSensor.textureProjection, kind: "THERMAL" } } : {}) });
-          }} />{label}</label>)}</div><p className={styles.help}>게이지·스위치 감지는 5단계에서 관측 영역별로 지정하세요.</p></details>
+          }} />{label}</label>)}</div><p className={styles.help}>게이지·스위치 감지는 5단계에서 관측 영역별로 지정하세요.</p></details>}
         </fieldset>}
-        {sensorSection === "PLACEMENT" && <fieldset className={styles.settingsGroup}><legend>월드의 센서 설치 위치</legend>
+        {sensorSection === "PLACEMENT" && !isImageOnlyBinding(selectedSensor) && <fieldset className={styles.settingsGroup}><legend>월드의 센서 설치 위치</legend>
           <SensorAppearanceFields sensor={selectedSensor} onChange={onUpdateSensor} />
           <p className={styles.help}>실제 설치 위치와 방향을 표시합니다. 비전 이미지의 크기·회전·적용면에는 영향을 주지 않습니다.</p>
           <SensorMountFields equipment={selectedEquipment} sensor={selectedSensor} onChange={onUpdateSensor} />
           <fieldset className={styles.settingsGroup}><legend>설치 방향</legend>
-            <div className={styles.rangeGrid}>{["x", "y", "z"].map((axis) => <NumericField displayPrecision={3} key={axis} label={`${axis.toUpperCase()}축 회전`} unit="°" step={.1} value={(selectedSensor.rotation?.[axis] ?? 0) * 180 / Math.PI} onChange={(value) => onUpdateSensor(selectedSensor.id, { rotation: { [axis]: value * Math.PI / 180 } })} />)}</div>
+            <div className={styles.rangeGrid}>{["x", "y", "z"].map((axis) => <NumericField displayPrecision={2} key={axis} label={`${axis.toUpperCase()}축 회전`} unit="°" step={.1} value={(selectedSensor.rotation?.[axis] ?? 0) * 180 / Math.PI} onChange={(value) => onUpdateSensor(selectedSensor.id, { rotation: { [axis]: value * Math.PI / 180 } })} />)}</div>
             <div className={styles.actionRow}><button type="button" onClick={() => onUpdateSensor(selectedSensor.id, { rotation: flipSensorRotation(selectedSensor.rotation) })}>정면·후면 뒤집기</button><button type="button" onClick={() => onUpdateSensor(selectedSensor.id, { rotation: { x: 0, y: 0, z: 0 } })}>방향 초기화</button></div>
           </fieldset>
           <NumericField displayPrecision={1} label="모형 표시 크기 · 가장 긴 변" unit="cm" min={0.5} step={0.5} value={getSensorMarkerDiameter(selectedSensor) * 100} onChange={(value) => onUpdateSensor(selectedSensor.id, { markerDiameter: Math.max(0.005, Math.min(2, value / 100)) })} />
@@ -312,6 +319,7 @@ export default function MonitoringSettingsPanel({
     {tab === "POINT" && <ObservationRoiFields virtualCameraOnly equipment={selectedEquipment} points={scopedPoints} selectedPoint={selectedPoint} sensors={scopedSensors} onSelect={onSelectPoint} onChange={onUpdatePoint} onRemove={onRemovePoint} />}
 
     </div>
+    </NumericFieldPrecisionContext>
     <footer className={styles.stepFooter}>
       {stepError?.equipmentId === selectedEquipment.id && stepError.step === tab && <p id={errorId} role="alert">{stepError.message}</p>}
       {tab === "REVIEW" ? <div><button type="button" onClick={() => setStep(activeSteps[stepIndex - 1].id)}>이전 단계</button><button type="button" disabled={uploading || saveDisabled} onClick={() => { if (setStep("REVIEW", "DONE")) onRequestSave?.(selectedEquipment.id); }}>이대로 저장</button></div>

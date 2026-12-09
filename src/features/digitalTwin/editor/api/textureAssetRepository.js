@@ -1,3 +1,4 @@
+import { sessionAsset, putSessionAsset, removeSessionAsset } from "../../../portal/projects/projectSession.js";
 const DATABASE_NAME = "digital-twin-texture-assets";
 const STORE_NAME = "textures";
 const DATABASE_VERSION = 1;
@@ -30,8 +31,8 @@ async function transact(mode, callback) {
 }
 
 export const textureAssetRepository = {
-  async put(asset) { await transact("readwrite", (store) => store.put(asset)); return asset; },
-  async get(id) { return transact("readonly", (store) => store.get(id)); },
-  async remove(id) { return transact("readwrite", (store) => store.delete(id)); },
+  async put(asset) { if (!putSessionAsset("textures", asset)) await transact("readwrite", (store) => store.put(asset)); return asset; },
+  async get(id) { return sessionAsset("textures", id) ?? transact("readonly", (store) => store.get(id)); },
+  async remove(id) { if (!removeSessionAsset("textures", id)) return transact("readwrite", (store) => store.delete(id)); },
   async clear() { return transact("readwrite", (store) => store.clear()); },
 };

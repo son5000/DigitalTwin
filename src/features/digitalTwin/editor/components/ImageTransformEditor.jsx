@@ -1,4 +1,5 @@
-import { useId, useRef, useState } from "react";
+import { useContext, useId, useRef, useState } from "react";
+import { NumericFieldPrecisionContext, numericFieldPolicy } from "./numericFieldPrecision.js";
 import { DEFAULT_IMAGE_TRANSFORM, normalizeSensorProjection, sensorImageTransform } from "../model/sensorImageTransform";
 import { DEFAULT_PERSPECTIVE, IMAGE_CORNERS, UNIT_QUAD, homographyFromQuads, projectPoint } from "../model/imageHomography";
 import ProjectiveImage from "./ProjectiveImage";
@@ -6,24 +7,28 @@ import styles from "./ImageTransformEditor.module.css";
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const snapshot = (p) => Object.fromEntries([...Object.keys(DEFAULT_IMAGE_TRANSFORM), "opacity"].map((key) => [key, p[key]]));
-const rounded = (value) => Number(value.toFixed(6));
+const rounded = (value) => Number(value.toFixed(2));
 
 function PrecisionField({ label, value, unit, step, min = -Infinity, max = Infinity, onChange }) {
+  const maxPrecision = useContext(NumericFieldPrecisionContext);
+  const policy = numericFieldPolicy({ displayPrecision: 6, step, min, maxPrecision });
+  const display = (value) => Number(value.toFixed(policy.precision));
+  const change = (value) => onChange(policy.round(clamp(value, policy.min, max)));
   const inputId = useId();
   const [draft, setDraft] = useState(null);
   const commit = () => {
     const next = Number(draft);
-    if (draft !== null && draft.trim() && Number.isFinite(next)) onChange(clamp(next, min, max));
+    if (draft !== null && draft.trim() && Number.isFinite(next)) change(next);
     setDraft(null);
   };
   return <div className={styles.precisionField}>
     <label htmlFor={inputId}>{label} <small>{unit}</small></label>
     <span className={styles.numberControl}>
-      <button type="button" aria-label={`${label} 감소`} disabled={value <= min} onClick={() => onChange(clamp(rounded(value - step), min, max))}>−</button>
-      <input id={inputId} type="number" step={step} min={Number.isFinite(min) ? min : undefined} max={Number.isFinite(max) ? max : undefined}
-        value={draft ?? rounded(value)} onChange={(event) => setDraft(event.target.value)} onBlur={commit}
+      <button type="button" aria-label={`${label} 감소`} disabled={value <= policy.min} onClick={() => change(display(value - policy.step))}>−</button>
+      <input id={inputId} type="number" step={policy.step} min={Number.isFinite(policy.min) ? policy.min : undefined} max={Number.isFinite(max) ? max : undefined}
+        value={draft ?? display(value)} onChange={(event) => setDraft(event.target.value)} onBlur={commit}
         onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); if (event.key === "Escape") { event.stopPropagation(); setDraft(null); } }} />
-      <button type="button" aria-label={`${label} 증가`} disabled={value >= max} onClick={() => onChange(clamp(rounded(value + step), min, max))}>+</button>
+      <button type="button" aria-label={`${label} 증가`} disabled={value >= max} onClick={() => change(display(value + policy.step))}>+</button>
     </span>
   </div>;
 }

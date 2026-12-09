@@ -20,7 +20,7 @@ function FailureDialog({ report }) {
   return <dialog ref={ref} className={styles.dialog} aria-labelledby="save-failure-title" aria-describedby="save-failure-summary"
     onCancel={(event) => { event.preventDefault(); dismissSaveFailure(); }}>
     <h2 id="save-failure-title">서버 저장 결과를 확인하지 못했습니다</h2>
-    <div id="save-failure-summary" role="alert"><p>{report.message}</p><p>{report.localSaved ? "브라우저 저장본은 유지됩니다." : "로컬 저장 상태도 확인해 주세요."} {confirmedRevision != null ? `서버 초안 버전 ${confirmedRevision}까지 확인됐습니다.` : "서버 저장 완료로 처리하지 않았습니다."}</p></div>
+    <div id="save-failure-summary" role="alert"><p>{report.message}</p><p>{report.temporary ? "현재 탭에 임시 보관 중입니다. 새로고침·탭 닫기 전에 다시 저장하거나 ZIP으로 내보내 주세요." : report.localSaved ? "브라우저 저장본은 유지됩니다." : "로컬 저장 상태도 확인해 주세요."} {confirmedRevision != null ? `서버 초안 버전 ${confirmedRevision}까지 확인됐습니다.` : "서버 저장 완료로 처리하지 않았습니다."}</p></div>
     <dl><dt>실패 단계</dt><dd>{report.stage}</dd><dt>발생 시각</dt><dd>{new Date(report.occurredAt).toLocaleString("ko-KR")}</dd><dt>진단 ID</dt><dd>{report.id}</dd></dl>
     <p>{report.hint}</p><p>로그를 보관한 뒤 프로젝트의 저장 버튼으로 다시 시도하거나 서버본을 확인하세요.</p>
     {SHOW_SAVE_FAILURE_DETAILS && <details open><summary>상세 진단 로그</summary><pre tabIndex={0} aria-label="서버 저장 상세 진단 로그">{log}</pre></details>}

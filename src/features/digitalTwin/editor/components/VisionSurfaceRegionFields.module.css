@@ -1,0 +1,3 @@
+.region { display: block; width: 100%; max-height: 260px; border-radius: 6px; overflow: hidden; touch-action: none; cursor: crosshair; border: 1px solid var(--color-border); }
+.face { fill: var(--color-input); }
+.selection { fill: rgb(var(--color-accent-rgb) / 25%); stroke: var(--color-accent-strong); stroke-width: 2px; vector-effect: non-scaling-stroke; }

@@ -2,6 +2,7 @@ import { getEquipmentCoordinateFrame } from "./equipmentCoordinateFrame.js";
 import { getEnclosure, getEnclosureDoorEntries, getEnclosureInteriorScanEntries, getEnclosureScanSlot, getSensorMountPose } from "./equipmentEnclosure.js";
 import { equipmentScanBindings, scanBindingForSlot, scanSlotKey } from "./equipmentScanBindings.js";
 import { sensorHasImaging } from "./equipmentDetailModel.js";
+import { canShareVisionSource, isImageOnlyBinding } from "./visionSurfaceBinding.js";
 import { calibrationPayload } from "./monitoringContract.js";
 import { referenceFrameKey } from "./equipmentCoordinateFrame.js";
 import { imageObservationIssue, isImageObservationMetric } from "./imageObservation.js";
@@ -183,6 +184,11 @@ export function getSetupStepValidation(step, context) {
       if (!sensor.name?.trim()) return sensorIssue("sensor-name", "이름을 입력하세요.");
       if (!sensor.serialNumber?.trim()) return sensorIssue("sensor-serial", "시리얼 번호를 입력하세요.");
       if (!sensor.serverSensorId) return sensorIssue("sensor-lookup", "시리얼 번호로 센서를 조회하세요.");
+      if (sensors.some((other) => other.id !== sensor.id && other.serverSensorId === sensor.serverSensorId && !canShareVisionSource(sensor, other, equipment.id))) return sensorIssue("sensor-lookup", "동일한 센서가 중복 배치되어 있습니다. 추가 영상은 ‘비전 영상만 연결’로 설정하세요.");
+      if (isImageOnlyBinding(sensor)) {
+        if (!sensor.textureProjection?.enabled || sensor.textureProjection.kind !== "VISION") return sensorIssue("sensor-texture", "비전 영상 표시를 켜고 적용면을 지정하세요.", "TEXTURE");
+        continue;
+      }
       const pose = sensor.surfaceMount || sensor.scanSlotMount ? getSensorMountPose(sensor, equipment) : null;
       if ((sensor.surfaceMount || sensor.scanSlotMount) && (!pose || pose.adjusted)) return sensorIssue("sensor-mount", "부착면·서랍과 위치를 다시 확인하세요.", "PLACEMENT");
       if ([sensor.position, sensor.rotation].some((vector) => !vector || ["x", "y", "z"].some((axis) => !finite(vector[axis])))) return sensorIssue("sensor-mount", "설치 위치와 방향을 올바르게 입력하세요.", "PLACEMENT");

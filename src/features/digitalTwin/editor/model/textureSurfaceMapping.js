@@ -17,7 +17,7 @@ export function normalizeImageSurface(source) {
 
 // These axes belong to the object. Neither the physical sensor nor the viewer
 // camera participates in this mapping. A selected enclosure face follows its door.
-export function resolveImageSurface(equipment, projection = {}) {
+function fullImageSurface(equipment, projection = {}) {
   const face = projection.target !== "ACTUAL" && projection.surfaceId
     ? getEnclosureSurfaces(equipment).find((surface) => surface.id === projection.surfaceId) : null;
   if (face) return normalizeImageSurface({ origin: face.origin.toArray(), right: face.right.toArray(), up: face.up.toArray(), width: face.width, height: face.height });
@@ -34,6 +34,26 @@ export function resolveImageSurface(equipment, projection = {}) {
   };
   const [origin, right, up, width, height] = planes[projection.imagePlane] ?? planes.FRONT;
   return normalizeImageSurface({ origin, right, up, width, height });
+}
+
+// Region coordinates use the selected face's bottom-left origin, never image pixels.
+export function normalizeSurfaceRegion(source) {
+  if (!source || ![source.x, source.y, source.width, source.height].every(Number.isFinite)) return null;
+  const x = Math.max(0, Math.min(.99, source.x)), y = Math.max(0, Math.min(.99, source.y));
+  return { x, y, width: Math.max(.01, Math.min(1 - x, source.width)), height: Math.max(.01, Math.min(1 - y, source.height)) };
+}
+
+export function regionImageSurface(surface, source) {
+  const region = normalizeSurfaceRegion(source);
+  if (!region) return surface;
+  return { ...surface, origin: new THREE.Vector3(...surface.origin)
+    .addScaledVector(new THREE.Vector3(...surface.right), surface.width * region.x)
+    .addScaledVector(new THREE.Vector3(...surface.up), surface.height * region.y).toArray(),
+  width: surface.width * region.width, height: surface.height * region.height };
+}
+
+export function resolveImageSurface(equipment, projection = {}) {
+  return regionImageSurface(fullImageSurface(equipment, projection), projection.kind === "THERMAL" ? null : projection.targetRegion);
 }
 
 export function imageSurfaceMatrix(surface, equipmentMatrix = new THREE.Matrix4()) {

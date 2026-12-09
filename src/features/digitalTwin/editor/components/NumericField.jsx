@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { NumericFieldPrecisionContext, numericFieldPolicy } from "./numericFieldPrecision.js";
 
 import styles from "./NumericField.module.css";
 
@@ -19,7 +20,9 @@ export default function NumericField({
   disabled = false,
   onChange,
 }) {
-  const precision = Math.min(10, Math.max(0, Math.trunc(displayPrecision)));
+  const maxPrecision = useContext(NumericFieldPrecisionContext);
+  const policy = numericFieldPolicy({ displayPrecision, step, min, maxPrecision });
+  const { precision } = policy;
   const [draftValue, setDraftValue] = useState(() => formatValue(value, precision));
   const isEditingRef = useRef(false);
   const editedRef = useRef(false);
@@ -44,7 +47,9 @@ export default function NumericField({
     const nextValue = Number(nextDraft);
 
     if (Number.isFinite(nextValue)) {
-      onChange(nextValue);
+      const rounded = policy.round(nextValue);
+      if (rounded !== nextValue) setDraftValue(formatValue(rounded, precision));
+      onChange(rounded);
     }
   }
 
@@ -61,9 +66,9 @@ export default function NumericField({
       return;
     }
 
-    const committedValue = min === undefined
+    const committedValue = policy.round(policy.min === undefined
       ? parsedValue
-      : Math.max(min, parsedValue);
+      : Math.max(policy.min, parsedValue));
     setDraftValue(formatValue(committedValue, precision));
 
     if (committedValue !== Number(value)) {
@@ -81,11 +86,11 @@ export default function NumericField({
         <input
           type="number"
           value={draftValue}
-          min={min}
-          step={step}
+          min={policy.min}
+          step={policy.step}
           disabled={disabled}
           inputMode="decimal"
-          title={Number.isFinite(Number(value)) ? `정밀 값: ${Number(value)}${unit ? ` ${unit}` : ""}` : undefined}
+          title={Number.isFinite(Number(value)) ? `${maxPrecision === null ? Number(value) : formatValue(value, precision)}${unit ? ` ${unit}` : ""}` : undefined}
           onFocus={() => {
             isEditingRef.current = true;
             editedRef.current = false;

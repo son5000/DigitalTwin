@@ -1,4 +1,4 @@
-import { IMAGE_PLANES, normalizeImageSurface } from "./textureSurfaceMapping.js";
+import { IMAGE_PLANES, normalizeImageSurface, normalizeSurfaceRegion } from "./textureSurfaceMapping.js";
 import { isVisionSampleUrl } from "./visionSamples.js";
 import { activeThermalSample, THERMAL_PALETTES } from "./thermalFrame.js";
 import { DEFAULT_PERSPECTIVE, IDENTITY_3, UNIT_QUAD, homographyFromQuads, inverse3, multiply3, normalizePerspective, projectPoint } from "./imageHomography.js";
@@ -27,6 +27,8 @@ export function normalizeSensorProjection(source = {}) {
     meshName: typeof source.meshName === "string" ? source.meshName : "",
     imagePlane: Object.hasOwn(IMAGE_PLANES, source.imagePlane) ? source.imagePlane : "FRONT",
     surfaceMapping: normalizeImageSurface(source.surfaceMapping),
+    targetRegion: normalizeSurfaceRegion(source.targetRegion),
+    layerOrder: Math.round(number(source.layerOrder, 0, 0, 100)),
     opacity: number(source.opacity, 1, 0, 1),
     scaleX: number(source.scaleX, 1, .01, 100), scaleY: number(source.scaleY, 1, .01, 100),
     zoom: number(source.zoom, 1, .01, 100),

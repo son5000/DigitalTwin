@@ -39,10 +39,11 @@ import { SITE_INTERACTION_MODES } from "@/features/digitalTwin/editor/constants/
 import { MOVEMENT_PLAYBACK_STATES } from "@/features/digitalTwin/editor/model/movementPath";
 import { getProjectDetails, PROJECT_STORAGE_KEY } from "./projectRepository";
 import { projectApiBase } from "./projectConfigurationApi";
-import { findLocalViewerProject, loadProjectForViewer } from "./projectViewerLoader";
+import { findLocalViewerProject, loadProjectForViewer, localViewerProject } from "./projectViewerLoader";
 import useViewerLiveStatus from "./useViewerLiveStatus";
 import styles from "./ProjectsPage.module.css";
 import viewerStyles from "./ProjectViewerPage.module.css";
+import TemporaryProjectNotice from "./TemporaryProjectNotice.jsx";
 
 const EMPTY_ITEMS = [];
 const VIEWER_MOVEMENT_PLAYBACK = { status: MOVEMENT_PLAYBACK_STATES.PLAYING, currentTime: 0, revision: 0 };
@@ -56,11 +57,11 @@ function ProjectViewerContent({ projectId, requestedEquipmentId = null, operatio
   const [result, setResult] = useState(() => {
     try {
       const project = findLocalViewerProject(projectId);
-      if (projectApiBase && (!project || project.storageMode === "SERVER" && project.layout.savedAt === project.serverSavedAt)) return { loading: true };
-      return project ? { project: { ...project, storageMode: "LOCAL" } } : { error: "프로젝트를 찾을 수 없습니다." };
+      if (projectApiBase && (!project || !project.sessionOnly && project.storageMode === "SERVER" && project.layout.savedAt === project.serverSavedAt)) return { loading: true };
+      return project ? { project: localViewerProject(project) } : { error: "프로젝트를 찾을 수 없습니다. 임시 프로젝트였다면 ZIP을 다시 가져와 주세요." };
     } catch (error) { return projectApiBase ? { loading: true } : { error: error.message }; }
   });
-  const localImport = Boolean(result.project && result.project.storageMode !== "SERVER");
+  const localImport = Boolean(result.project && (result.project.sessionOnly || result.project.storageMode !== "SERVER"));
   useEffect(() => {
     if (!projectApiBase || localImport) return;
     const controller = new AbortController();
@@ -366,6 +367,7 @@ function SavedWorldViewer({ project, requestedEquipmentId, operationsSection, op
   if (requestedEquipmentId && !linkedNode) return <main className={styles.page}><p role="alert">이 프로젝트에서 링크의 설비를 찾을 수 없습니다.</p><a href={viewerLink(project.id)}>공간 전체 보기</a></main>;
 
   return <div className={portalStyles.page} data-theme={theme}>
+    <TemporaryProjectNotice projectId={project.id} />
     <div className={activeService ? portalStyles.worldViewInactive : undefined} inert={Boolean(activeService)} aria-hidden={activeService ? true : undefined}>
     <WorldMenu open={mobileMenuOpen} onToggle={toggleMenu} sidebarOpen={sidebarVisible} onSidebarToggle={toggleSidebar}
       detailOpen={detailOpen} onDetailToggle={() => setDetailOpen((value) => !value)}

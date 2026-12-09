@@ -33,6 +33,16 @@ function fixture() {
   return { storage, layout, calls, deps };
 }
 
+test("an editor-owned progress guard remains active after draft save for the publish step", async () => {
+  const { storage, deps } = fixture();
+  let released = 0;
+  const messages = [];
+  const navigationGuard = { update: (message) => messages.push(message), release: () => released++ };
+  await api.persistImportedProject("local", deps, { storage, navigationGuard });
+  assert.ok(messages.length > 0);
+  assert.equal(released, 0);
+});
+
 test("import saves draft only and keeps exact opaque values and server revision", async () => {
   const f = fixture();
   assert.equal((await api.persistImportedProject("local", f.deps, f)).revision, 1);

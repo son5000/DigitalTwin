@@ -8,3 +8,23 @@ export function sensorFramePollMs(value) {
 export function nextSensorFrameDelay(pollMs, elapsedMs) {
   return Math.max(0, pollMs - elapsedMs);
 }
+
+// Several surface connections can share one physical camera within a project.
+// Fetch once per source per cycle; retain each binding ID for ROI/frame matching.
+export async function fetchProjectionFrames(selected, { getFrame, loadSample, onError = () => {} }) {
+  const requests = new Map();
+  return Promise.all(selected.map(async ([bindingId, sensorId, kind, loadedAt]) => {
+    const key = JSON.stringify([sensorId, kind, loadedAt]);
+    if (!requests.has(key)) requests.set(key, (async () => {
+      try {
+        if (loadedAt) {
+          const temperatureGrid = await loadSample();
+          return { sensorId, kind, loadedAt, sample: true, dataSource: "SAMPLE", temperatureGrid,
+            resolution: { width: temperatureGrid.width, height: temperatureGrid.height } };
+        }
+        return { ...await getFrame(sensorId, kind), kind };
+      } catch (error) { onError(error); return { kind, error: error.message, quality: "ERROR" }; }
+    })());
+    return { ...await requests.get(key), bindingId };
+  }));
+}

@@ -13,6 +13,8 @@ import { activeThermalSample, loadThermalSample, temperatureSummary, THERMAL_SAM
 import ThermalFramePreview from "./ThermalFramePreview";
 import ThermalCameraPlacement from "./ThermalCameraPlacement";
 import VisionSamplePicker from "./VisionSamplePicker";
+import VisionSurfaceRegionFields from "./VisionSurfaceRegionFields";
+import { isImageOnlyBinding } from "../model/visionSurfaceBinding.js";
 import styles from "./MonitoringSettingsPanel.module.css";
 
 export default function SensorProjectionFields({ sensor, equipment, assets = [], onChange, cameraController, workspaceController }) {
@@ -95,7 +97,7 @@ export default function SensorProjectionFields({ sensor, equipment, assets = [],
     <fieldset className={styles.settingsGroup} data-setup-field="sensor-texture"><legend>오브젝트 텍스처</legend>
     <label className={styles.check}><input type="checkbox" checked={p.enabled} onChange={(event) => update({ enabled: event.target.checked })} />영상·온도 분포 입히기</label>
     {p.enabled && <>
-      <label className={styles.field}><span>표시할 데이터</span><select value={p.kind} onChange={(event) => update({ kind: event.target.value })}><option value="VISION">비전 영상</option><option value="THERMAL">열화상·온도 분포</option></select></label>
+      {!isImageOnlyBinding(sensor) && <label className={styles.field}><span>표시할 데이터</span><select value={p.kind} onChange={(event) => update({ kind: event.target.value })}><option value="VISION">비전 영상</option><option value="THERMAL">열화상·온도 분포</option></select></label>}
       <label className={styles.field}><span>적용할 모델</span><select value={p.target} onChange={(event) => update({ target: event.target.value, meshPath: null, meshName: "", surfaceMapping: null, surfaceId: "" })}><option value="ACTUAL">스캔</option><option value="PROXY">도형</option><option value="BOTH">스캔 + 도형</option></select></label>
       {p.target !== "ACTUAL" && <label className={styles.field}><span>도형 적용면</span><select value={p.surfaceId} onChange={(event) => update({ surfaceId: event.target.value, surfaceMapping: null })}><option value="">{p.kind === "VISION" ? "오브젝트 기준 방향 사용" : "카메라에 보이는 면"}</option>{p.surfaceId && !surfaces.some((s) => s.id === p.surfaceId) && <option value={p.surfaceId}>적용면을 다시 선택하세요</option>}{surfaces.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select></label>}
       {p.kind === "VISION" && !p.surfaceId && <label className={styles.field}><span>이미지를 붙일 방향</span><select value={p.surfaceMapping ? "PICKED" : p.imagePlane} onChange={(event) => update({ imagePlane: event.target.value, surfaceMapping: null })}>
@@ -104,6 +106,7 @@ export default function SensorProjectionFields({ sensor, equipment, assets = [],
       {p.meshPath !== null && <p className={styles.help}>선택한 스캔 부분: {p.meshName || "이름 없음"} <button type="button" onClick={() => update({ meshPath: null, meshName: "", surfaceMapping: null })}>전체로 변경</button></p>}
       <p className={styles.help}>{p.kind === "VISION" ? "3D 화면의 ‘영상 적용면 선택’으로 붙일 면을 고르세요. 센서 설치 위치·방향·화각을 바꿔도 이미지 배치는 유지됩니다." : "3D 화면의 ‘영상 적용면 선택’으로 부분을 고르세요. 열화상은 센서의 방향·화각·관측 거리에 맞춰 표시됩니다."}</p>
       <label className={styles.field}><span>영상 불투명도 · {Math.round(p.opacity * 100)}%</span><input type="range" min="0" max="1" step=".01" value={p.opacity} onChange={(event) => update({ opacity: Number(event.target.value) })} /></label>
+      {p.kind === "VISION" && <VisionSurfaceRegionFields key={`${sensor.id}:${p.surfaceId}:${p.meshPath}:${p.imagePlane}`} region={p.targetRegion} surface={resolveImageSurface(equipment, { ...p, targetRegion: null })} layerOrder={p.layerOrder} onChange={update} />}
       <ImageTransformEditor sensor={editingSensor} source={source} surface={p.kind === "VISION" ? imageSurface : { width: sensor.aspectRatio || 1, height: 1 }} onChange={update} onExport={exportImage} />
       <details className={styles.transformDetails}><summary>현재 변환 수치·내보내기</summary>
         <p className={styles.help}>가로 {(p.scaleX * p.zoom * 100).toFixed(1)}% · 세로 {(p.scaleY * p.zoom * 100).toFixed(1)}% · 회전 {p.rotation}° · 기준점 ({p.pivotX}, {p.pivotY})</p>

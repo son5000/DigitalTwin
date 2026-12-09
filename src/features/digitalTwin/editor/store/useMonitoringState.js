@@ -146,10 +146,12 @@ export default function useMonitoringState({ equipment }) {
     const count = Math.max(1, Math.min(50, Math.floor(Number(requestedCount) || 1)));
     const host = equipment.find((item) => item.id === equipmentId);
     const surface = getEnclosureSurfaces(host)[0];
+    const imageOnly = sourceType === "VISION_IMAGE";
     const additions = Array.from({ length: count }, (_, index) => normalizeSensorBinding({
       id: createId("SENSOR_BINDING"), equipmentIds: [equipmentId], sensorType: sourceType, sourceType,
-      name: sourceType === "CAMERA" ? "비전 카메라" : "센서", serverKey: "", mountMode: "EQUIPMENT",
-      surfaceMount: surface ? { equipmentId, surfaceId: surface.id, u: surface.width * (index + 1) / (count + 1), v: surface.height / 2, offset: .025 } : null,
+      name: imageOnly ? "비전 영상" : sourceType === "CAMERA" ? "비전 카메라" : "센서", serverKey: "", mountMode: "EQUIPMENT",
+      ...(imageOnly ? { placementMode: "IMAGE_ONLY", capabilities: ["VISION"], textureProjection: { enabled: true, kind: "VISION", equipmentId, target: host?.enclosure?.enabled ? "PROXY" : "ACTUAL" } } : {}),
+      surfaceMount: !imageOnly && surface ? { equipmentId, surfaceId: surface.id, u: surface.width * (index + 1) / (count + 1), v: surface.height / 2, offset: .025 } : null,
       position: { x: 0, y: (host?.dimensions?.height ?? 2) / 2, z: (host?.dimensions?.depth ?? 1) / 2 + .025 }, rotation: { x: 0, y: 0, z: 0 }, fieldOfView: 50, aspectRatio: 16 / 9, near: 0.1, far: 10,
     }));
     setSensorBindings((items) => [...items, ...additions.map((sensor, index) => ({ ...sensor, name: `${sensor.name} ${items.filter((item) => item.equipmentIds.includes(equipmentId)).length + index + 1}` }))]);
