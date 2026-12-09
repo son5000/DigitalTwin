@@ -42001,7 +42001,7 @@
     },
     {
       "file": "src/features/digitalTwin/editor/model/equipmentDetailModel.js",
-      "sha256": "7fafa305cec8ffca2f8bdd6801d20bb036a7301ed0b29738383a5f7020b9a575"
+      "sha256": "85fcdc21298dfeba9abb0e446b4bd73602a01cc92c2d91a38f88cccf533c7d8c"
     },
     {
       "file": "src/features/digitalTwin/editor/model/floorSpatialModel.js",

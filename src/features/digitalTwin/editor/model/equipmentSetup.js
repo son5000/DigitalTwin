@@ -11,7 +11,7 @@ import { observationProfileIssue } from "./observationProfiles.js";
 export const EQUIPMENT_SETUP_STEPS = Object.freeze([
   { id: "BASIC", number: 1, label: "기본 정보", description: "설비 정보와 모델·재질·텍스처 파일을 등록합니다." },
   { id: "ASSET", number: 2, label: "모델·관제 화면", description: "설비의 크기·정면·기준좌표와 관제 표시를 설정하세요." },
-  { id: "SENSOR", number: 3, label: "센서 배치·연결", description: "센서 기능과 연결 정보를 등록하고, 위치·촬영 방향을 맞추세요." },
+  { id: "SENSOR", number: 3, label: "센서 배치·연결", description: "센서를 배치하거나, 카메라 모형 없이 비전 영상을 적용면에 연결하세요." },
   { id: "VIRTUAL_CAMERA", number: 4, label: "가상 카메라", description: "원하는 관측 시점을 저장하고 목록에서 다시 확인하세요." },
   { id: "POINT", number: 5, label: "관측 영역·임계치", description: "관측할 항목을 먼저 선택한 뒤 영역 형태와 경보 기준을 설정하세요. 영상 분석은 비전 텍스처에 연결합니다." },
   { id: "REVIEW", number: 6, label: "최종 확인", description: "고객 뷰어의 시작 화면과 설비 설정을 확인하고 저장하세요." },
@@ -119,7 +119,7 @@ export const SETUP_REQUIREMENTS = Object.freeze({
   BASIC: "필수: 설비명. 모델 파일·사진·제조사 정보는 선택 사항입니다.",
   ASSET: "필수: 표시할 모델, 유효한 크기, 기준좌표 적용.",
   SCAN: "전체 또는 문별 스캔 파일을 연결하고 크기·방향·위치·기준좌표를 확인하세요.",
-  SENSOR: "필수: 센서 이름·시리얼, 센서 조회, 유효한 설치 위치, 위치·화각 보정 확인. 텍스처는 사용할 때 설정하세요.",
+  SENSOR: "공통: 이름·시리얼과 센서 확인. 배치형 센서는 위치·화각 보정, 영상만 연결은 적용면·범위를 설정하세요.",
   VIRTUAL_CAMERA: "관측에 사용할 시점을 저장하세요. 가상 카메라 없이 진행하려면 건너뛰기를 선택하세요.",
   POINT: "필수: 영역 이름과 관측 항목. 가상 카메라 이미지에서 영역을 지정하면 2D 좌표와 설비 표면 좌표가 함께 저장됩니다.",
   REVIEW: "고객 뷰어의 시작 화면을 확인하거나 직접 지정하세요. 완료 처리한 단계의 필수 설정도 다시 확인합니다.",

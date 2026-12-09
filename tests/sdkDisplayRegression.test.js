@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { setImmediate } from "node:timers/promises";
-import { sensorFramePollMs, nextSensorFrameDelay } from "../src/features/digitalTwin/editor/model/sensorFramePolling.js";
+import { fetchProjectionFrames, sensorFramePollMs, nextSensorFrameDelay } from "../src/features/digitalTwin/editor/model/sensorFramePolling.js";
 import { observationReadings } from "../src/features/digitalTwin/editor/model/observationReadings.js";
 
 const now = Date.parse("2026-12-01T00:00:00Z");
@@ -64,7 +64,9 @@ test("영상 조회가 끝난 뒤에만 다음 요청을 예약하고 취소 후
   let time = 0, calls = 0, cleanup, resolve, state;
   const timers = new Map();
   const hook = runInNewContext(`${source}\nuseSensorProjectionFrames`, {
-    testEnv: {}, performance: { now: () => time }, AbortController, sensorFramePollMs, nextSensorFrameDelay,
+    testEnv: {}, performance: { now: () => time }, AbortController, sensorFramePollMs, nextSensorFrameDelay, fetchProjectionFrames,
+    loadThermalSample: () => assert.fail("A live vision frame must not load a thermal sample"),
+    reportCommunicationError: (error) => assert.fail(error.message),
     useState: () => [{ key: "", frames: [] }, (next) => { state = next; }],
     useEffect: (effect) => { cleanup = effect(); },
     monitoringApiBase: "/api/fe/v1", activeVisionSample: () => null, activeThermalSample: () => null,

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { setImmediate } from "node:timers";
+import { beginProtectedSave, getNavigationGuard, showProtectedProgress, allowAppNavigation } from "../src/navigationGuard.js";
 
 const source = readFileSync(new URL("../src/features/digitalTwin/editor/DigitalTwinEditorPage.jsx", import.meta.url), "utf8");
 function callback(name, context) {
@@ -11,21 +12,31 @@ function callback(name, context) {
   return runInNewContext(`(${source.slice(start, end)})`, context);
 }
 
-function harness({ failAt, pauseAt } = {}) {
+function harness(t, { failAt, pauseAt, temporary = false } = {}) {
   const calls = [];
+  const previousWindow = globalThis.window;
+  globalThis.window = Object.assign(new EventTarget(), {
+    location: { href: "https://example.com/editor" }, history: { state: null }, localStorage: {},
+  });
+  t.after(() => {
+    assert.equal(getNavigationGuard(), null, "Every completion path must release the navigation guard");
+    globalThis.window = previousWindow;
+  });
   let resume;
   let savedLayout;
   const remote = async (stage, signal, result) => {
     calls.push(stage);
     assert.ok(savedLayout, "Local save must finish before any remote work");
     assert.ok(signal instanceof AbortSignal);
+    assert.ok(getNavigationGuard(), "Navigation must stay blocked during draft save and publish");
     if (stage === pauseAt) await new Promise((resolve) => { resume = resolve; });
     if (stage === failAt) throw new Error(stage);
-    // Intentionally resolve after cancellation to check stale completion handling.
     return result;
   };
   const context = {
     AbortController, isSaving: false, pendingAssetUploads: 0,
+    beginProtectedSave, getNavigationGuard, showProtectedProgress,
+    activeSessionProject: () => temporary ? { id: "local-id" } : null,
     projectSaveControllerRef: { current: null },
     getCurrentSetupSummary: () => ({ equipmentCount: 1, pendingCount: 3 }),
     OBSERVATION_SCOPE_TYPES: { SINGLE_EQUIPMENT: "SINGLE", MULTI_EQUIPMENT: "MULTI" },
@@ -33,6 +44,7 @@ function harness({ failAt, pauseAt } = {}) {
     editor: { observationWorkflow: { configured: true, scopeType: "SINGLE" }, projectName: "TR-L1",
       allMonitoringEquipment: [{}], layoutDocument: { name: "TR-L1" } },
     saveLayout: (layout) => {
+      assert.ok(getNavigationGuard(), "The guard must cover serialization as well as upload");
       calls.push("local");
       if (failAt === "local") throw new Error("QuotaExceededError");
       savedLayout = layout;
@@ -41,27 +53,33 @@ function harness({ failAt, pauseAt } = {}) {
     setSaveStatus: () => {},
     reportSaveFailure: () => {},
     setStepTransitionPrompt: (prompt) => calls.push(prompt ? "prompt" : "clearPrompt"),
-    setIsSaving: () => {}, setHasUnsavedChanges: () => calls.push("clean"),
-    navigateToAppRoute: (route) => calls.push(route), projectApiBase: "/api",
+    setIsSaving: (value) => { context.isSaving = value; }, setHasUnsavedChanges: () => calls.push("clean"),
+    navigateToAppRoute: (route) => {
+      assert.equal(allowAppNavigation(), true, "Release the guard before navigating on completion");
+      calls.push(route);
+    }, projectApiBase: "/api",
     readProjects: () => ({ activeId: "local-id", projects: [] }),
-    persistImportedProject: async (id, dependencies, { signal, layout }) => {
+    persistImportedProject: async (id, dependencies, { signal, layout, navigationGuard }) => {
       assert.equal(id, "local-id");
       assert.equal(layout, savedLayout);
+      assert.equal(typeof navigationGuard.release, "function");
       await remote("persist", signal);
       signal.throwIfAborted();
       return { projectId: "server-id", revision: 1 };
     },
     publishProjectConfiguration: (id, revision, signal) => remote("publish", signal),
-    markProjectPublishedRevision: () => calls.push("published"), window: { localStorage: {} },
+    markProjectPublishedRevision: () => calls.push("published"), window: globalThis.window,
   };
-  return { calls, context, save: callback("saveAndReturnToProjects", context),
-    leave: callback("returnWithLocalSave", context),
+  context.saveAndReturnToProjects = callback("saveAndReturnToProjects", context);
+  return { calls, context, save: context.saveAndReturnToProjects,
+    leave: callback("requestReturnToProjects", context),
+    action: callback("handleStepTransitionAction", context),
     resume: () => resume(), layout: () => savedLayout };
 }
 
 for (const failAt of [undefined, "persist"]) {
-  test(`unfinished setup saves a local draft and exits: ${failAt ?? "server success"}`, async () => {
-    const h = harness({ failAt });
+  test(`unfinished setup saves a local draft and exits: ${failAt ?? "server success"}`, async (t) => {
+    const h = harness(t, { failAt });
     await h.save();
     assert.equal(h.layout().projectStatus, "DRAFT");
     assert.equal(h.calls.includes("prompt"), false);
@@ -69,16 +87,16 @@ for (const failAt of [undefined, "persist"]) {
   });
 }
 
-test("local storage failure keeps the editor and does not offer an unsaved exit", async () => {
-  const h = harness({ failAt: "local" });
+test("local storage failure keeps the editor and releases the guard for retry", async (t) => {
+  const h = harness(t, { failAt: "local" });
   await h.save();
-  h.leave();
   assert.deepEqual(h.calls, ["local", "prompt"]);
+  assert.equal(h.context.isSaving, false);
 });
 
 for (const pauseAt of ["persist", "publish"]) {
-  test(`exit with local save immediately while ${pauseAt} is pending; ignore late completion`, async () => {
-    const h = harness({ pauseAt });
+  test(`block duplicate save and exit while ${pauseAt} is pending; finish before navigating`, async (t) => {
+    const h = harness(t, { pauseAt });
     h.context.getCurrentSetupSummary = () => ({ equipmentCount: 0 });
     const pending = h.save("READY");
     let finished = false;
@@ -88,12 +106,26 @@ for (const pauseAt of ["persist", "publish"]) {
     await h.save();
     assert.equal(h.calls.filter((call) => call === "local").length, 1, "Repeated clicks must not start another save");
     const signal = h.context.projectSaveControllerRef.current.signal;
+    const callsWhileSaving = [...h.calls];
     h.leave();
-    assert.equal(signal.aborted, true);
-    assert.equal(h.calls.at(-1), "/projects", "Navigation must not wait for the server");
-    const callsAtExit = [...h.calls];
+    h.action("cancel");
+    assert.equal(signal.aborted, false);
+    assert.equal(allowAppNavigation(), false);
+    assert.deepEqual(h.calls, callsWhileSaving, "Exit and cancel must not change state during save");
     h.resume();
     await pending;
-    assert.deepEqual(h.calls, callsAtExit, "Late responses must not update metadata or navigate again");
+    assert.equal(h.calls.filter((call) => call === "/projects").length, 1);
+    assert.ok(h.calls.indexOf("published") < h.calls.indexOf("/projects"));
+    assert.equal(h.context.projectSaveControllerRef.current, null);
+    assert.equal(h.context.isSaving, false);
   });
 }
+
+test("temporary project remains editable after a failed server save", async (t) => {
+  const h = harness(t, { failAt: "persist", temporary: true });
+  await h.save();
+  assert.equal(h.calls.includes("/projects"), false);
+  assert.equal(h.calls.includes("clean"), false);
+  assert.equal(h.context.isSaving, false);
+  assert.equal(getNavigationGuard(), null);
+});

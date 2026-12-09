@@ -973,6 +973,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
     } finally { guard.release(); setIsSaving(false); }
   }, [editor.allMonitoringEquipment.length, editor.layoutDocument, editor.observationWorkflow.configured, editor.observationWorkflow.scopeType, editor.projectName, getCurrentSetupSummary, isSaving, pendingAssetUploads]);
   const requestReturnToProjects = useCallback(() => {
+    if (getNavigationGuard()) return;
     if (activeSessionProject()) {
       try { saveLayout(editor.layoutDocument); }
       catch { setSaveStatus("임시 프로젝트를 갱신하지 못했습니다. 편집 화면을 유지합니다."); return; }
@@ -988,6 +989,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
     });
   }, [editor.layoutDocument, editor.observationWorkflow.configured, editor.projectName]);
   const handleStepTransitionAction = useCallback((actionId) => {
+    if (getNavigationGuard()) return;
     if (actionId === STEP_TRANSITION_ACTION_IDS.SAVE_AND_EXIT) {
       saveAndReturnToProjects(stepTransitionPrompt?.projectStatus ?? "DRAFT");
       return;
