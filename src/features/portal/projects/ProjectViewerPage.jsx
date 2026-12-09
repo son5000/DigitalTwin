@@ -58,7 +58,7 @@ function ProjectViewerContent({ projectId, requestedEquipmentId = null, operatio
     try {
       const project = findLocalViewerProject(projectId);
       if (projectApiBase && (!project || !project.sessionOnly && project.storageMode === "SERVER" && project.layout.savedAt === project.serverSavedAt)) return { loading: true };
-      return project ? { project: localViewerProject(project) } : { error: "프로젝트를 찾을 수 없습니다. 임시 프로젝트였다면 ZIP을 다시 가져와 주세요." };
+      return project ? { project: localViewerProject(project) } : { error: "프로젝트를 찾을 수 없습니다. 임시 프로젝트였다면 압축파일을 다시 가져와 주세요." };
     } catch (error) { return projectApiBase ? { loading: true } : { error: error.message }; }
   });
   const localImport = Boolean(result.project && (result.project.sessionOnly || result.project.storageMode !== "SERVER"));

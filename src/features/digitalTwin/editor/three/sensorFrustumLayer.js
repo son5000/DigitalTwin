@@ -73,9 +73,17 @@ export function createSensorFrustumLayer({ renderer, renderedEquipment }) {
         const roots = [entry.actual, entry.proxy].filter(Boolean);
         marker.updateWorldMatrix(true, false);
         entry.object.updateWorldMatrix(true, false);
+        const surfaceState = roots.flatMap(projectionMeshes).map(({ object }) => {
+          object.updateWorldMatrix(true, false);
+          let shown = true;
+          for (let current = object; current; current = current.parent) shown &&= current.visible;
+          return [object.uuid, object.geometry.uuid, object.geometry.attributes.position?.version, shown,
+            object.matrixWorld.elements.join(","),
+            (Array.isArray(object.material) ? object.material : [object.material]).map((m) => [m?.visible, m?.opacity])];
+        });
         const inputs = [sensor, entry.item, entry.actual, entry.proxy, entry.actual?.visible, entry.proxy?.visible,
           entry.actual?.children.length, entry.proxy?.children.length,
-          marker.matrixWorld.elements.join(","), entry.object.matrixWorld.elements.join(",")];
+          marker.matrixWorld.elements.join(","), entry.object.matrixWorld.elements.join(","), JSON.stringify(surfaceState)];
         if (state.inputs?.length === inputs.length && inputs.every((value, index) => value === state.inputs[index])) {
           line.visible = state.hasGuide;
           continue;
@@ -88,7 +96,6 @@ export function createSensorFrustumLayer({ renderer, renderedEquipment }) {
         });
         if (!surfaces.length) { state.hasGuide = false; continue; }
         applySensorView(camera, marker, sensor);
-        fitSensorCameraNear(camera, roots);
         const key = [camera.projectionMatrix.elements, camera.matrixWorld.elements];
         const bounds = new THREE.Box3(), localBounds = new THREE.Box3(), modelView = new THREE.Matrix4();
         for (const object of surfaces) {
@@ -115,19 +122,26 @@ export function createSensorFrustumLayer({ renderer, renderedEquipment }) {
           const previous = renderer.getRenderTarget(), viewport = renderer.getViewport(new THREE.Vector4());
           const scissor = renderer.getScissor(new THREE.Vector4()), scissorTest = renderer.getScissorTest();
           const color = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha();
+          const depthCamera = camera.clone();
+          fitSensorCameraNear(depthCamera, [scene]);
           try {
             renderer.setRenderTarget(target); renderer.setViewport(0, 0, SIZE, SIZE); renderer.setScissorTest(false);
-            renderer.setClearColor(0xffffff, 1); renderer.clear(); renderer.render(scene, camera);
+            renderer.setClearColor(0xffffff, 1); renderer.clear(); renderer.render(scene, depthCamera);
           } finally {
             renderer.setRenderTarget(previous); renderer.setViewport(viewport); renderer.setScissor(scissor);
             renderer.setScissorTest(scissorTest); renderer.setClearColor(color, alpha);
             // Copies borrow geometry and materials; never dispose scan resources.
             scene.clear();
           }
-          const radius = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * length, width = radius * camera.aspect;
-          const corners = [[-width, -length, -radius], [width, -length, -radius], [width, -length, radius], [-width, -length, radius]].map((p) => new THREE.Vector3(...p));
+          // Unproject the same camera used for thermal pixels. Converting back
+          // to marker space cancels any parent scale instead of scaling the FOV.
+          const inverseMarker = marker.matrixWorld.clone().invert();
+          const endZ = new THREE.Vector3(0, 0, -length).applyMatrix4(camera.projectionMatrix).z;
+          const cornersAt = (z) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) =>
+            new THREE.Vector3(x, y, z).unproject(camera).applyMatrix4(inverseMarker));
+          const nearCorners = cornersAt(-1), corners = cornersAt(endZ);
           const points = [];
-          corners.forEach((point, i) => points.push(new THREE.Vector3(), point, point, corners[(i + 1) % 4]));
+          corners.forEach((point, i) => points.push(nearCorners[i], point, point, corners[(i + 1) % 4], nearCorners[i], nearCorners[(i + 1) % 4]));
           line.geometry.dispose(); line.geometry = new THREE.BufferGeometry().setFromPoints(points);
           line.material.uniforms.projectorMatrix.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
           line.material.uniforms.cameraFar.value = camera.far;

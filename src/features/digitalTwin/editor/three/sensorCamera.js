@@ -24,8 +24,8 @@ export function applySensorView(camera, marker, sensor) {
   camera.updateProjectionMatrix(); camera.updateMatrixWorld();
 }
 
-// near is a clipping upper bound, not a physical blind zone. A scan may be only
-// millimetres in front of the sensor, or straddle its origin at an enclosure.
+// Only for the occlusion depth camera: even objects closer than the sensor's
+// measurement range must block surfaces behind them. Never expand the receiving FOV.
 export function fitSensorCameraNear(camera, roots) {
   let nearest = Infinity;
   const viewBounds = new THREE.Box3(), modelView = new THREE.Matrix4();

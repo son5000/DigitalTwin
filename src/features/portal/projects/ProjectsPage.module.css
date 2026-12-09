@@ -131,3 +131,5 @@
 @media (max-width: 480px) { .headerActions { gap: 8px; } }
 .temporaryNote { margin: 6px 0; color: var(--color-text-muted, #64748b); font-size: 12px; line-height: 1.5; }
 .temporaryNote { margin: 6px 0; color: var(--color-text-muted, #64748b); font-size: 12px; line-height: 1.5; }
+
+.card[data-imported="true"] { background: #e0f2f0; border-color: #55a99d; }

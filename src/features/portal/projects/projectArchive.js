@@ -21,7 +21,7 @@ function validPath(path) {
   return path && !path.startsWith("/") && !/[\\:\x00]/.test(path)
     && path.split("/").every((part) => part && part !== "." && part !== "..");
 }
-function invalid() { throw new Error("ZIP 파일이 손상되었거나 지원하지 않는 형식입니다. 원본 ZIP을 다시 선택하세요."); }
+function invalid() { throw new Error("압축파일이 손상되었거나 지원하지 않는 형식입니다. 원본 압축파일을 다시 선택하세요."); }
 
 // STORE mode avoids CPU-heavy compression and base64 expansion of large scans.
 // Feed bounded chunks so a 300MB OBJ never needs one giant ArrayBuffer.
@@ -47,14 +47,14 @@ export async function writeProjectArchive(entries, onProgress = () => {}) {
       processed += chunk.length;
       if (error) throw error;
       const percent = Math.round(processed / Math.max(1, total) * 100);
-      if (percent !== lastPercent) onProgress(`ZIP 생성 중 · ${percent}%`);
+      if (percent !== lastPercent) onProgress(`압축파일 생성 중 · ${percent}%`);
       lastPercent = percent;
     }
     entry.push(new Uint8Array(), true);
   }
   zip.end();
   if (error) throw error;
-  if (size > MAX_ARCHIVE_BYTES) throw new Error("ZIP 파일은 1GB 이하여야 합니다.");
+  if (size > MAX_ARCHIVE_BYTES) throw new Error("압축파일은 1GB 이하여야 합니다.");
   return new Blob(parts, { type: "application/zip" });
 }
 
@@ -93,7 +93,7 @@ export async function readProjectArchive(blob) {
     entries,
     async read(path, type = "application/octet-stream") {
       const entry = entries.get(path);
-      if (!entry) throw new Error(`ZIP에 필요한 파일이 없습니다: ${path}`);
+      if (!entry) throw new Error(`압축파일에 필요한 파일이 없습니다: ${path}`);
       const header = new DataView(await blob.slice(entry.start, entry.start + 30).arrayBuffer());
       if (header.getUint32(0, true) !== 0x04034b50 || header.getUint16(6, true) !== entry.flags || header.getUint16(8, true) !== entry.method) invalid();
       const nameLength = header.getUint16(26, true), extraLength = header.getUint16(28, true);

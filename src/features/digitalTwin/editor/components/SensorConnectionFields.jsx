@@ -56,7 +56,7 @@ export default function SensorConnectionFields({ sensor, equipment, sensors, ass
       } catch { /* Keep the validated calibration in the local project on failure. */ }
       if (request.signal.aborted) return;
       onChange(sensor.id, { calibration: { ...result, payload, signature: JSON.stringify(payload), savedAt: new Date().toISOString(), storage: storedRemotely ? "SERVER" : "LOCAL" } });
-      setMessage(storedRemotely ? "센서 보정값을 서버에 저장했습니다." : "센서 보정값을 로컬 구성에 보관했습니다. 프로젝트 저장·ZIP 내보내기에 포함됩니다.");
+      setMessage(storedRemotely ? "센서 보정값을 서버에 저장했습니다." : "센서 보정값을 로컬 구성에 보관했습니다. 프로젝트 저장·프로젝트 내보내기에 포함됩니다.");
     } catch (error) { if (!controller.current?.signal.aborted) setMessage(error.message); }
     finally { if (!controller.current?.signal.aborted) setBusy(false); }
   }

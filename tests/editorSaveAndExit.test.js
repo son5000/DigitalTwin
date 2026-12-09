@@ -38,6 +38,11 @@ function harness(t, { failAt, pauseAt, temporary = false } = {}) {
     beginProtectedSave, getNavigationGuard, showProtectedProgress,
     activeSessionProject: () => temporary ? { id: "local-id" } : null,
     projectSaveControllerRef: { current: null },
+    exitSnapshotRef: { current: { values: [["layout", null]] } },
+    initialSetupTouchedRef: { current: false }, leavingRef: { current: false },
+    showObservationScopeSelector: false,
+    restoreEditorSnapshot: () => calls.push("restore"),
+    setShowExitDialog: () => calls.push("exitDialog"),
     getCurrentSetupSummary: () => ({ equipmentCount: 1, pendingCount: 3 }),
     OBSERVATION_SCOPE_TYPES: { SINGLE_EQUIPMENT: "SINGLE", MULTI_EQUIPMENT: "MULTI" },
     STEP_TRANSITION_ACTION_IDS: { CANCEL: "cancel", SAVE_AND_EXIT: "save" },
@@ -129,3 +134,33 @@ test("temporary project remains editable after a failed server save", async (t) 
   assert.equal(h.context.isSaving, false);
   assert.equal(getNavigationGuard(), null);
 });
+
+test("explicit save-and-exit choice stays in editor when the server fails", async (t) => {
+  const h = harness(t, { failAt: "persist" });
+  await h.save("DRAFT", { stayOnFailure: true });
+  assert.equal(h.calls.includes("/projects"), false);
+  assert.equal(h.context.isSaving, false);
+  assert.equal(getNavigationGuard(), null);
+});
+
+test("untouched new project returns directly without saving or prompting", (t) => {
+  const h = harness(t);
+  h.context.editor.projectName = "";
+  h.context.editor.observationWorkflow.configured = false;
+  h.leave();
+  assert.deepEqual(h.calls, ["restore", "/projects"]);
+  assert.equal(h.context.leavingRef.current, true);
+});
+
+for (const route of ["reentry", "nameEdited", "existing"]) {
+  test(`scope selector keeps exit choices for ${route}`, (t) => {
+    const h = harness(t);
+    h.context.editor.projectName = "";
+    h.context.editor.observationWorkflow.configured = false;
+    if (route === "reentry") h.context.showObservationScopeSelector = true;
+    if (route === "nameEdited") h.context.initialSetupTouchedRef.current = true;
+    if (route === "existing") h.context.exitSnapshotRef.current.values[0][1] = "{}";
+    h.leave();
+    assert.deepEqual(h.calls, ["exitDialog"]);
+  });
+}

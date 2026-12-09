@@ -1,3 +1,5 @@
+import EditorExitDialog from "./components/EditorExitDialog.jsx";
+import { captureEditorSnapshot, restoreEditorSnapshot } from "@/features/portal/projects/editorExitSnapshot.js";
 import FloorTerrainPanel from "./components/FloorTerrainPanel";
 import { getFloorTerrainEnvironment } from "./terrain/floorTerrain";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -199,6 +201,10 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
   const siteWorldCameraStateRef = useRef(null);
   const representativeSnapshotRef = useRef(null);
   const layoutReadyRef = useRef(false);
+  const exitSnapshotRef = useRef(null);
+  const initialSetupTouchedRef = useRef(false);
+  const leavingRef = useRef(false);
+  const [showExitDialog, setShowExitDialog] = useState(false);
   const hydrateLayoutRef = useRef(null);
 
   useEffect(() => {
@@ -397,6 +403,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
     async function initializeEditor() {
       const result = await initializeLayout({ storage: getSessionStorage() });
       if (cancelled) return;
+      if (result.status !== LAYOUT_INITIALIZATION_STATUS.ERROR && !exitSnapshotRef.current) exitSnapshotRef.current = captureEditorSnapshot();
       if (result.status === LAYOUT_INITIALIZATION_STATUS.SUCCESS) {
         try {
           const hydrated = hydrateLayoutRef.current(result.layout);
@@ -443,7 +450,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
     if (!layoutReadyRef.current) return undefined;
     const timer = window.setTimeout(() => {
       try {
-        if (!projectSaveControllerRef.current) saveLayout(editor.layoutDocument);
+        if (!leavingRef.current && !projectSaveControllerRef.current) saveLayout(editor.layoutDocument);
       } catch {
         // The manual save status remains the user-facing recovery path.
       }
@@ -510,6 +517,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
     if (!isCompositionStep || !hasUnsavedChanges) return undefined;
     const requestId = ++buildingSaveRequestRef.current;
     const timerId = window.setTimeout(() => {
+      if (leavingRef.current) return;
       setIsSaving(true);
       try {
         const payload = saveLayout(editor.layoutDocument);
@@ -901,7 +909,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
     equipment, editor.equipmentAssetBindings,
     { sensors: editor.sensorBindings, points: editor.observationPoints, viewerPreset: editor.viewerPreset },
   ), [editor.allMonitoringEquipment, editor.equipmentAssetBindings, editor.sensorBindings, editor.observationPoints, editor.viewerPreset]);
-  const saveAndReturnToProjects = useCallback(async (projectStatus = "DRAFT") => {
+  const saveAndReturnToProjects = useCallback(async (projectStatus = "DRAFT", { stayOnFailure = false } = {}) => {
     if (isSaving || projectSaveControllerRef.current || getNavigationGuard()) return;
     if (pendingAssetUploads > 0) {
       setSaveStatus("3D 파일 저장이 끝난 후 다시 저장해 주세요.");
@@ -960,7 +968,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
         // The layout was saved locally before attempting the server request.
         setSaveStatus(`${temporary ? "임시 보관 중" : "로컬 저장 완료"} · 서버 저장 실패: ${error.message}`);
         reportSaveFailure(error, { localSaved: !temporary, temporary, stage, confirmedDraftRevision: savedResult?.revision, serverProjectId: savedResult?.projectId });
-        if (temporary) { setStepTransitionPrompt(null); return; }
+        if (temporary || stayOnFailure) { setStepTransitionPrompt(null); return; }
       } finally {
         projectSaveControllerRef.current = null;
         if (!signal.aborted) setIsSaving(false);
@@ -974,20 +982,19 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
   }, [editor.allMonitoringEquipment.length, editor.layoutDocument, editor.observationWorkflow.configured, editor.observationWorkflow.scopeType, editor.projectName, getCurrentSetupSummary, isSaving, pendingAssetUploads]);
   const requestReturnToProjects = useCallback(() => {
     if (getNavigationGuard()) return;
-    if (activeSessionProject()) {
-      try { saveLayout(editor.layoutDocument); }
-      catch { setSaveStatus("임시 프로젝트를 갱신하지 못했습니다. 편집 화면을 유지합니다."); return; }
-      navigateToAppRoute("/projects");
-      return;
+    const untouchedNewProject = exitSnapshotRef.current?.values[0][1] === null
+      && !editor.observationWorkflow.configured && !showObservationScopeSelector
+      && !initialSetupTouchedRef.current && !editor.projectName.trim();
+    if (untouchedNewProject) {
+      try {
+        restoreEditorSnapshot(exitSnapshotRef.current);
+        leavingRef.current = true;
+        navigateToAppRoute("/projects");
+        return;
+      } catch (error) { setSaveStatus(error.message); }
     }
-    setStepTransitionPrompt({
-      caption: "프로젝트 목록", title: "프로젝트 목록으로 돌아가시겠습니까?",
-      message: editor.observationWorkflow.configured || editor.projectName.trim()
-        ? "현재 작업을 프로젝트로 저장합니다. 목록에서 이어서 편집할 수 있습니다."
-        : "아직 작성한 프로젝트가 없습니다. 프로젝트 목록으로 이동합니다.",
-      actions: [{ id: STEP_TRANSITION_ACTION_IDS.CANCEL, label: "계속 편집" }, { id: STEP_TRANSITION_ACTION_IDS.SAVE_AND_EXIT, label: "목록으로 돌아가기" }],
-    });
-  }, [editor.layoutDocument, editor.observationWorkflow.configured, editor.projectName]);
+    setShowExitDialog(true);
+  }, [editor.observationWorkflow.configured, editor.projectName, showObservationScopeSelector]);
   const handleStepTransitionAction = useCallback((actionId) => {
     if (getNavigationGuard()) return;
     if (actionId === STEP_TRANSITION_ACTION_IDS.SAVE_AND_EXIT) {
@@ -1091,7 +1098,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
   }, [hydrateLayout]);
   const handleExportBundle = async () => {
     if (pendingAssetUploads > 0 || isExporting || getNavigationGuard()) return;
-    const guard = beginProtectedSave("설정과 업로드 파일을 확인하고 있습니다…", { title: "프로젝트 ZIP을 만들고 있습니다", help: "현재까지 작업한 설정과 파일을 모으고 있습니다. 다운로드가 준비될 때까지 잠시 기다려 주세요." });
+    const guard = beginProtectedSave("설정과 업로드 파일을 확인하고 있습니다…", { title: "프로젝트 압축파일을 만들고 있습니다", help: "현재까지 작업한 설정과 파일을 모으고 있습니다. 다운로드가 준비될 때까지 잠시 기다려 주세요." });
     setIsExporting(true);
     setSaveStatus("설정과 업로드 파일을 확인하고 있습니다…");
     // Capture now, before loading the ZIP code or reading IndexedDB files.
@@ -1101,9 +1108,11 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
       const { downloadProjectBundle, exportProjectBundle } = await import("@/features/portal/projects/projectBundle");
       const blob = await exportProjectBundle(project, { onProgress: (message) => { setSaveStatus(message); guard.update(message); } });
       downloadProjectBundle(blob, project);
-      setSaveStatus("현재 설정과 파일을 ZIP으로 내보냈습니다. 프로젝트 목록에서 다시 가져올 수 있습니다.");
+      setSaveStatus("프로젝트를 압축파일로 내보냈습니다.");
+      return true;
     } catch (error) {
-      setSaveStatus(`ZIP 내보내기 실패 · ${error.message}`);
+      setSaveStatus(`프로젝트 내보내기 실패 · ${error.message}`);
+      throw error;
     } finally {
       guard.release();
       setIsExporting(false);
@@ -1119,12 +1128,12 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
       const project = { id: readProjects().activeId, layout: serializeLayout(editor.layoutDocument) };
       const { exportProjectBundle, sendProjectBundle } = await import("@/features/portal/projects/projectBundle");
       const blob = await exportProjectBundle(project, { namedFolder: false, onProgress: (message) => { setSaveStatus(message); guard.update(message); } });
-      guard.update("프로젝트 ZIP을 서버에 전송하고 있습니다…");
+      guard.update("프로젝트 압축파일을 서버에 전송하고 있습니다…");
       const result = await sendProjectBundle(project, blob);
-      setSaveStatus(`프로젝트 ZIP을 서버로 전송했습니다 · 저장 버전 ${result.revision}`);
+      setSaveStatus(`프로젝트 압축파일을 서버로 전송했습니다 · 저장 버전 ${result.revision}`);
     } catch (error) {
       setSaveStatus(`서버 저장 실패 · ${error.message}`);
-      reportSaveFailure(error, { localSaved: false, stage: "이전 방식 ZIP 서버 전송" });
+      reportSaveFailure(error, { localSaved: false, stage: "이전 방식 압축파일 서버 전송" });
     } finally {
       guard.release();
       setIsExporting(false);
@@ -1276,6 +1285,21 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
     />
   ) : null;
 
+  const leaveWithoutSaving = () => {
+    restoreEditorSnapshot(exitSnapshotRef.current);
+    leavingRef.current = true;
+    navigateToAppRoute("/projects");
+  };
+  const exitDialog = showExitDialog ? <EditorExitDialog
+    onCancel={() => setShowExitDialog(false)}
+    onSave={async () => {
+      if (!projectApiBase) throw new Error("서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.");
+      await saveAndReturnToProjects("DRAFT", { stayOnFailure: true });
+      setShowExitDialog(false);
+    }}
+    onExport={async () => { if (await handleExportBundle()) leaveWithoutSaving(); }}
+    onLeave={leaveWithoutSaving}
+  /> : null;
   const transitionDialog = stepTransitionPrompt ? (
         <div className={styles.transitionPromptBackdrop} onMouseDown={(event) => {
           if (!isSaving && event.target === event.currentTarget) setStepTransitionPrompt(null);
@@ -1338,7 +1362,6 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
             <div className={styles.brandMark} aria-hidden="true"><img className={styles.brandLogo} src="/portal/check-guard-logo.png" alt="" width="180" height="49" /></div>
           </div>
           <div className={styles.scopeHeaderActions}>
-            <button type="button" disabled={pendingAssetUploads > 0 || isExporting || isSaving} onClick={handleExportBundle}>{isExporting ? "ZIP 생성 중…" : "ZIP 내보내기"}</button>
             <button type="button" className={styles.projectBackButton} disabled={pendingAssetUploads > 0 || isSaving} onClick={requestReturnToProjects}>프로젝트 목록으로 돌아가기</button>
             <button type="button" className={styles.themeToggle} onClick={toggleTheme} aria-label={`${theme === EDITOR_THEMES.DARK ? "라이트" : "다크"} 테마로 전환`}>
               <span aria-hidden="true">{theme === EDITOR_THEMES.DARK ? <MoonIcon size={19} /> : <SunIcon size={19} />}</span>
@@ -1347,14 +1370,14 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
         </header>
         <ObservationScopeSelector
           projectName={editor.projectName}
-          onProjectNameChange={editor.setProjectName}
+          onProjectNameChange={(name) => { initialSetupTouchedRef.current = true; editor.setProjectName(name); }}
           expansion={showObservationScopeSelector}
           currentScopeType={editor.observationWorkflow.scopeType}
           onSelect={handleObservationScopeSelect}
           onCancel={() => setShowObservationScopeSelector(false)}
         />
         <TemporaryProjectNotice />
-        {transitionDialog}
+        {transitionDialog}{exitDialog}
       </main>
     );
   }
@@ -1386,7 +1409,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
             ) : null}
             {isMonitoringStep ? <button type="button" onClick={() => setMonitoringEquipmentPickerOpen(true)}>설비 추가</button> : null}
             <button type="button" className={styles.expandScopeButton} onClick={() => setShowObservationScopeSelector(true)}>관측 범위 변경</button>
-            <button type="button" disabled={pendingAssetUploads > 0 || isSaving || isExporting} onClick={handleExportBundle} title="현재 설정과 대표 이미지·스캔·텍스처를 함께 내보내기">{isExporting ? "ZIP 생성 중…" : "ZIP 내보내기"}</button>
+            <button type="button" disabled={pendingAssetUploads > 0 || isSaving || isExporting} onClick={() => { void handleExportBundle().catch(() => {}); }} title="현재 설정과 대표 이미지·스캔·텍스처를 함께 내보내기">{isExporting ? "압축파일 생성 중…" : "프로젝트 내보내기"}</button>
             {monitoringApiBase && !projectApiBase && <button type="button" disabled={pendingAssetUploads > 0 || isSaving || isExporting} onClick={handleSendBundle} title="설정과 등록된 파일을 프로젝트 서버로 전송">서버로 전송</button>}
             <button type="button" className={styles.projectBackButton} disabled={pendingAssetUploads > 0 || isSaving} onClick={requestReturnToProjects}>프로젝트 목록으로 돌아가기</button>
           </div>
@@ -1776,7 +1799,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
           {saveStatus ? <span className={styles.saveFeedback} role="status">{saveStatus}</span> : null}
         </footer>
       </div>
-      {transitionDialog}
+      {transitionDialog}{exitDialog}
     </main>
   );
 }

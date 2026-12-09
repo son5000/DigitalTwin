@@ -35,8 +35,6 @@ function scanSlotOf(object, root) {
 const vertexShader = `
   uniform mat4 projectorMatrix;
   uniform mat3 worldNormalMatrix;
-  uniform bool sampledPoints;
-  uniform float pointSize;
   varying vec4 projected;
   varying vec3 worldNormal;
   void main() {
@@ -44,32 +42,10 @@ const vertexShader = `
     worldNormal = normalize(worldNormalMatrix * normal);
     projected = projectorMatrix * world;
     vec4 viewPosition = viewMatrix * world;
-    // Offset by a fixed fraction of a millimetre in camera space. A clip-space
-    // depth offset grows into a large world-space jump at distant viewpoints.
-    if (sampledPoints) viewPosition.z += 0.0003;
     gl_Position = projectionMatrix * viewPosition;
-    gl_PointSize = pointSize;
+    gl_PointSize = 2.0;
   }`;
 const DEPTH_SIZE = 1024;
-const THERMAL_SAMPLE_VERTICES = 280000;
-function thermalSampleGeometry(source) {
-  const positions = source.getAttribute("position");
-  if (!positions || positions.count <= THERMAL_SAMPLE_VERTICES * 2) return null;
-  const normals = source.getAttribute("normal");
-  const count = THERMAL_SAMPLE_VERTICES, sampledPositions = new Float32Array(count * 3), sampledNormals = new Float32Array(count * 3);
-  const point = new THREE.Vector3(), normal = new THREE.Vector3();
-  for (let sample = 0; sample < count; sample++) {
-    const index = Math.min(positions.count - 1, Math.floor((sample + .5) * positions.count / count));
-    point.fromBufferAttribute(positions, index).toArray(sampledPositions, sample * 3);
-    if (normals) normal.fromBufferAttribute(normals, index).toArray(sampledNormals, sample * 3);
-    else sampledNormals[sample * 3 + 1] = 1;
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(sampledPositions, 3));
-  geometry.setAttribute("normal", new THREE.BufferAttribute(sampledNormals, 3));
-  geometry.computeBoundingSphere();
-  return geometry;
-}
 // Store linear camera distance; a fixed tolerance in perspective depth changes
 // by orders of magnitude between a close-up scan and a distant one.
 const depthVertexShader = `
@@ -121,7 +97,7 @@ const fragmentShader = `
         ? vec2(dy.y * dzdx - dx.y * dzdy, dx.x * dzdy - dy.x * dzdx) / determinant : vec2(0.0);
       // Compare at the depth texel's centre on the receiver plane. This avoids
       // treating a slanted surface as its own occluder at short distances.
-      vec2 base = (floor(projectedUV.xy / depthTexelSize - 0.5) + 0.5) * depthTexelSize;
+      vec2 base = (floor(projectedUV.xy / depthTexelSize) + 0.5) * depthTexelSize;
       vec2 sampleUV = clamp(base, depthTexelSize * 0.5, 1.0 - depthTexelSize * 0.5);
       float nearestDistance = unpackRGBAToDepth(texture2D(projectorDepth, sampleUV)) * projectorFar;
       float receiverInverse = inverseDistance + dot(slope, sampleUV - projectedUV.xy);
@@ -162,25 +138,10 @@ const fragmentShader = `
 // Overlays share geometry, never modify/dispose scan geometry or its base material.
 export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers, getOptions, getSensors, onError = () => {} }) {
   const states = new Map();
-  const thermalSamples = new Map();
   let disposed = false, lastError = "";
-  function acquireThermalSample(source) {
-    let sample = thermalSamples.get(source);
-    if (!sample) {
-      const geometry = thermalSampleGeometry(source);
-      if (!geometry) return null;
-      sample = { geometry, users: 0 }; thermalSamples.set(source, sample);
-    }
-    sample.users++;
-    return sample.geometry;
-  }
   function clearTargets(state) {
-    for (const { overlay, pickOverlay, sampleSource } of state.targets) {
-      overlay.removeFromParent(); pickOverlay?.removeFromParent(); overlay.material.dispose();
-      if (sampleSource) {
-        const sample = thermalSamples.get(sampleSource);
-        if (sample && --sample.users === 0) { sample.geometry.dispose(); thermalSamples.delete(sampleSource); }
-      }
+    for (const { overlay } of state.targets) {
+      overlay.removeFromParent(); overlay.material.dispose();
     }
     state.targets = [];
   }
@@ -197,11 +158,13 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
     return state;
   }
   function depthPass(state, layer) {
+    const depthCamera = state.camera.clone();
+    fitSensorCameraNear(depthCamera, [layer.scene]);
     const target = renderer.getRenderTarget(), viewport = renderer.getViewport(new THREE.Vector4()), scissor = renderer.getScissor(new THREE.Vector4());
     const scissorTest = renderer.getScissorTest(), color = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha();
     try {
       renderer.setRenderTarget(layer.target); renderer.setViewport(0, 0, DEPTH_SIZE, DEPTH_SIZE); renderer.setScissorTest(false);
-      renderer.setClearColor(0xffffff, 1); renderer.clear(); renderer.render(layer.scene, state.camera);
+      renderer.setClearColor(0xffffff, 1); renderer.clear(); renderer.render(layer.scene, depthCamera);
     } finally {
       renderer.setRenderTarget(target); renderer.setViewport(viewport); renderer.setScissor(scissor); renderer.setScissorTest(scissorTest); renderer.setClearColor(color, alpha);
     }
@@ -225,13 +188,20 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
         const roots = [["ACTUAL", entry.actual], ["PROXY", entry.proxy]].filter(([kind, root]) => root
           && (p.target === "BOTH" || p.target === kind) && (!combinedDoorSurface || kind === "PROXY"));
         const occluderRoots = [["ACTUAL", entry.actual], ["PROXY", entry.proxy]].filter(([, root]) => root);
+        // Nested doors/scans can move without replacing their root or sensor.
+        const occlusionState = surfaceMapped ? "" : occluderRoots.flatMap(([, root]) => projectionMeshes(root).map(({ object }) => {
+          object.updateWorldMatrix(true, false);
+          return [object.uuid, object.geometry.uuid, object.geometry.attributes.position?.version,
+            visible(object), object.matrixWorld.elements.join(","),
+            (Array.isArray(object.material) ? object.material : [object.material]).map((m) => [m?.visible, m?.opacity])];
+        })).map((value) => JSON.stringify(value)).join("|");
         const frame = sensorProjectionFrame(sensor, options.textures, options.now, options.demo);
         const frameKey = frame ? JSON.stringify([frame.url, frame.measuredAt, frame.loadedAt, p.palette]) : "";
         entry.object.updateWorldMatrix(true, false);
         marker?.updateWorldMatrix(true, false);
         // Orbiting the viewer does not alter a sensor's projection. Dense scan
         // meshes only need new depth/overlay work when their inputs change.
-        const input = [sensor, sourceIndex, entry.item, entry.object, entry.object.matrixWorld.elements.join(","),
+        const input = [sensor, sourceIndex, occlusionState, entry.item, entry.object, entry.object.matrixWorld.elements.join(","),
           ...roots.flatMap(([kind, root]) => [kind, root, root.visible, root.children.length]), marker?.matrixWorld.elements.join(","),
           ...occluderRoots.flatMap(([kind, root]) => [kind, root, root.visible, root.children.length]),
           entry.layerSource, projectionMode, options.continuousVision, options.opacity, options.demo,
@@ -266,14 +236,11 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
                   && (slot.side !== sensor.scanSlotMount.side || slot.index !== sensor.scanSlotMount.index)) continue;
               }
               if (kind === "PROXY" && p.surfaceId && !(p.surfaceId === panel || (panel && p.surfaceId.startsWith(`${panel}-`)) || isCombinedDoorSurface(p.surfaceId, panel))) continue;
-              const sampleSource = !surfaceMapped && kind === "ACTUAL" && object.isMesh ? object.geometry : null;
-              const sampledGeometry = sampleSource ? acquireThermalSample(sampleSource) : null;
               const uniforms = {
                 imageMap: { value: state.texture }, projectorDepth: { value: depthLayer?.target.texture ?? null }, surfaceMapped: { value: surfaceMapped },
                 projectorFar: { value: 10 }, depthTexelSize: { value: new THREE.Vector2(1 / DEPTH_SIZE, 1 / DEPTH_SIZE) },
                 projectorMatrix: { value: new THREE.Matrix4() }, worldNormalMatrix: { value: new THREE.Matrix3() },
-                faceNormal: { value: new THREE.Vector3() }, restrictFace: { value: false }, pointCloud: { value: Boolean(object.isPoints || sampledGeometry) },
-                sampledPoints: { value: Boolean(sampledGeometry) }, pointSize: { value: sampledGeometry ? 3 : 2 },
+                faceNormal: { value: new THREE.Vector3() }, restrictFace: { value: false }, pointCloud: { value: Boolean(object.isPoints) },
                 imageTransform: { value: new THREE.Matrix3() }, crop: { value: new THREE.Vector4() }, opacity: { value: 1 },
                 thermalSampleMode: { value: false }, thermalSensorIndex: { value: 0 }, thermalGridSize: { value: new THREE.Vector2(1, 1) },
                 perspectiveEnabled: { value: false }, sourceQuad: { value: Array.from({ length: 4 }, () => new THREE.Vector2()) },
@@ -281,14 +248,12 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
               // Three.js otherwise draws each transparent thermal scan overlay twice.
               const material = new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, transparent: true, depthWrite: false,
                 side: THREE.DoubleSide, forceSinglePass: !surfaceMapped, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-              const overlay = sampledGeometry ? new THREE.Points(sampledGeometry, material)
-                : object.isPoints ? new THREE.Points(object.geometry, material) : new THREE.Mesh(object.geometry, material);
+              // Keep dense meshes continuous; sprites test only their centres and leave gaps.
+              const overlay = object.isPoints ? new THREE.Points(object.geometry, material) : new THREE.Mesh(object.geometry, material);
               overlay.userData.monitoringOverlay = true; overlay.userData.thermalProjection = !surfaceMapped;
               if (!surfaceMapped) overlay.userData.thermalSensorId = sensor.id;
               overlay.raycast = () => {}; overlay.visible = false;
-              const pickOverlay = sampledGeometry ? new THREE.Mesh(object.geometry, material) : null;
-              if (pickOverlay) { pickOverlay.userData.monitoringOverlay = true; pickOverlay.visible = false; object.add(pickOverlay); }
-              object.add(overlay); state.targets.push({ overlay, pickOverlay, sampleSource: sampledGeometry ? sampleSource : null, object, kind });
+              object.add(overlay); state.targets.push({ overlay, object, kind });
             }
           }
           state.geometryKey = geometryKey;
@@ -325,13 +290,13 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
         }
         entry.object.updateWorldMatrix(true, false);
         const imageSurface = surfaceMapped ? resolveImageSurface(entry.item, p) : null;
-        if (!surfaceMapped) { applySensorView(state.camera, marker, sensor); fitSensorCameraNear(state.camera, occluderRoots.map(([, root]) => root)); state.depthMaterial.uniforms.cameraFar.value = state.camera.far; }
+        if (!surfaceMapped) { applySensorView(state.camera, marker, sensor); state.depthMaterial.uniforms.cameraFar.value = state.camera.far; }
         const projection = surfaceMapped ? imageSurfaceMatrix(imageSurface, entry.object.matrixWorld)
           : new THREE.Matrix4().multiplyMatrices(state.camera.projectionMatrix, state.camera.matrixWorldInverse);
         const surface = p.surfaceId ? getEnclosureSurfaces(entry.item).find((s) => s.id === p.surfaceId) : null;
         const surfaceNormal = (surfaceMapped ? new THREE.Vector3(...imageSurface.normal) : surface?.normal.clone())
           ?.applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(entry.object.matrixWorld));
-        const depthParts = [projection.elements.join(","), JSON.stringify(entry.item.enclosure), JSON.stringify(entry.layerSource)];
+        const depthParts = [occlusionState, projection.elements.join(","), JSON.stringify(entry.item.enclosure), JSON.stringify(entry.layerSource)];
         for (const [, root] of occluderRoots) { root.updateWorldMatrix(true, false); depthParts.push(`${root.visible}:${root.matrixWorld.elements.join(",")}`); }
         for (const [kind, layer] of state.depthLayers) for (const { object, depthObject } of layer.occluders) {
           object.updateWorldMatrix(true, false); depthObject.matrix.copy(object.matrixWorld);

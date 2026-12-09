@@ -119,7 +119,7 @@ export async function createProjectAssetArchive(projectId, layout) {
 // The backend owns durable storage. It must validate the ZIP and return the
 // same project ID plus a new revision before the editor reports success.
 export async function sendProjectBundle(project, blob, signal) {
-  if (projectApiBase) throw new Error("현재 백엔드는 프로젝트 ZIP 전송 경로를 제공하지 않습니다. ZIP은 내려받아 보관해 주세요.");
+  if (projectApiBase) throw new Error("현재 백엔드는 프로젝트 압축파일 전송 경로를 제공하지 않습니다. 압축파일은 내려받아 보관해 주세요.");
   if (!monitoringApiBase) throw new Error("프로젝트 서버 주소가 설정되지 않았습니다.");
   const { diagnosticRequest, responseError } = await import("./projectSaveDiagnostics.js");
   const { body: result } = await diagnosticRequest(`${monitoringApiBase}/projects/${encodeURIComponent(project.id)}/bundle`, {

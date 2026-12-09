@@ -28,6 +28,7 @@ export default function ProjectsPage() {
   const [result, setResult] = useState({ projects: [], loading: true, error: "" });
   const [serverResult, setServerResult] = useState({ items: [], nextCursor: null, loading: Boolean(projectApiBase), error: "" });
   const [bundleState, setBundleState] = useState({ busy: false, message: "", error: false });
+  const [importedProjectId, setImportedProjectId] = useState(null);
   const [viewMode, setViewMode] = useState(readProjectView);
   const [searchQuery, setSearchQuery] = useState("");
   const [sortOrder, setSortOrder] = useState("updated-desc");
@@ -124,7 +125,7 @@ export default function ProjectsPage() {
     try {
       const blob = await exportProjectBundle(project, { onProgress: (message) => setBundleState({ busy: true, message, error: false }) });
       downloadProjectBundle(blob, project);
-      setBundleState({ busy: false, message: "설정 JSON과 대표 이미지·스캔·텍스처를 ZIP으로 내보냈습니다. 실시간 센서 데이터는 설치 환경에서 연결하세요.", error: false });
+      setBundleState({ busy: false, message: "설정 JSON과 대표 이미지·스캔·텍스처를 압축파일으로 내보냈습니다. 실시간 센서 데이터는 설치 환경에서 연결하세요.", error: false });
     } catch (error) { setBundleState({ busy: false, message: error.message, error: true }); }
   }
   async function importBundle(event) {
@@ -135,7 +136,9 @@ export default function ProjectsPage() {
     try {
       const localId = await importProjectBundle(file, window.localStorage, { onProgress: (message) => setBundleState({ busy: true, message, error: false }) });
       setResult({ projects: readProjects().projects, loading: false, error: "" });
-      setBundleState({ busy: false, localId, message: "임시 프로젝트를 가져왔습니다. 뷰어·에디터에서 바로 확인하세요. 에디터에서 저장하기 전에는 새로고침하거나 탭을 닫으면 사라집니다.", error: false });
+      setImportedProjectId(localId);
+      setSearchQuery("");
+      setBundleState({ busy: false, localId, message: "", error: false });
     } catch (error) { setBundleState({ busy: false, message: error.message, error: true }); }
     finally { importBusyRef.current = false; }
   }
@@ -157,8 +160,8 @@ export default function ProjectsPage() {
         <div className={styles.bundleRow}>
           <div className={styles.bundleCopy}>
             <h2 id="bundle-import-title">프로젝트 가져오기</h2>
-            <p>ZIP을 풀어 임시 프로젝트로 엽니다. 에디터에서 ‘저장’을 눌러야 서버에 보관됩니다. 저장 전 새로고침·탭 닫기 시 사라집니다.</p>
-            <small id="bundle-import-format">지원 파일: ZIP(최대 1GB), JSON(최대 150MB)</small>
+            <p>압축파일을 풀어 임시 프로젝트로 엽니다. 에디터에서 ‘저장’을 눌러야 서버에 보관됩니다. 저장 전 새로고침·탭 닫기 시 사라집니다.</p>
+            <small id="bundle-import-format">지원 파일: 압축파일(최대 1GB), JSON(최대 150MB)</small>
           </div>
           <label className={styles.filePicker} data-disabled={bundleState.busy}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5" /></svg>
@@ -167,7 +170,6 @@ export default function ProjectsPage() {
           </label>
         </div>
         {bundleState.message && <p className={styles.bundleMessage} data-error={bundleState.error} role={bundleState.error ? "alert" : "status"}>{bundleState.message}</p>}
-        {bundleState.localId && <button type="button" className={styles.filePicker} disabled={bundleState.busy || Boolean(editingId)} onClick={() => enterProject(result.projects.find((project) => project.id === bundleState.localId))}>에디터에서 확인</button>}
       </section>
       {result.loading ? <p role="status">저장된 프로젝트를 확인하는 중입니다.</p> : <>
         {result.error && <p className={styles.notice} role="alert">{result.error}</p>}
@@ -216,7 +218,7 @@ export default function ProjectsPage() {
             const deleteServerId = projectApiBase ? serverProject?.projectId ?? project.serverProjectId ?? (project.storageMode === "SERVER" ? project.id : null) : null;
             const expanded = expandedProjectKey === key;
             const toolsId = `project-tools-${key}`;
-            return <article key={key} className={styles.card} aria-label={details.name}>
+            return <article key={key} className={styles.card} data-imported={isLocal && project.id === importedProjectId} aria-label={details.name}>
               <ProjectThumbnail key={viewMode} source={details.thumbnail} name={details.name} preview={viewMode === "list"} />
               <div className={styles.cardBody}>
                 <div className={styles.cardInfo}>
@@ -233,7 +235,7 @@ export default function ProjectsPage() {
                   <div id={toolsId} className={styles.secondaryActions} hidden={!expanded} onKeyDown={(event) => { if (event.key === "Escape") { setExpandedProjectKey(null); event.currentTarget.previousElementSibling?.querySelector('[aria-expanded]')?.focus(); } }}>
                     {canOpenViewer && !project.sessionOnly && <button type="button" disabled={Boolean(editingId)} onClick={() => setLinkTarget({ id: viewerProjectId, name: details.name, layout: localOnly ? project.layout : null, localOnly, draft: details.isDraft })}>뷰어 링크</button>}
                     {canOpenViewer && canUseDeveloperViewer() && <button type="button" disabled={Boolean(editingId)} onClick={() => navigateTo(`/viewer?project=${encodeURIComponent(viewerProjectId)}&developer=1`)}>테스트 뷰어</button>}
-                    {isLocal && <button type="button" disabled={bundleState.busy || Boolean(editingId)} onClick={() => exportBundle(project)}>ZIP 내보내기</button>}
+                    {isLocal && <button type="button" disabled={bundleState.busy || Boolean(editingId)} onClick={() => exportBundle(project)}>프로젝트 내보내기</button>}
                     {isLocal && project.pendingSave && projectApiBase && <button type="button" disabled={bundleState.busy || Boolean(editingId)} onClick={() => enterProject(project)}>에디터에서 저장 재시도</button>}
                     {isLocal && project.pendingSave && project.serverProjectId && <button type="button" disabled={bundleState.busy || Boolean(editingId)} onClick={() => enterProject({ projectId: project.serverProjectId })}>서버본 확인</button>}
                     <button type="button" className={styles.danger} aria-label={`${details.name} ${deleteServerId ? "프로젝트" : "로컬 저장본"} 삭제`} disabled={Boolean(editingId)} onClick={() => requestDelete(isLocal ? project.id : project.projectId, details.name, deleteServerId)}>{deleteServerId ? "프로젝트 삭제" : "로컬 삭제"}</button>

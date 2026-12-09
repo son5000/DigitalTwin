@@ -29,10 +29,10 @@ export default function ThermalCameraPlacement({ sensor, equipment, onChange, ca
     <div className={styles.rangeGrid}>
       <NumericField label="세로 화각" unit="°" min={10} displayPrecision={2} value={sensor.fieldOfView} onChange={(value) => update({ fieldOfView: Math.max(10, Math.min(160, value)) })} />
       <NumericField label="종횡비" min={.2} displayPrecision={2} value={sensor.aspectRatio} onChange={(value) => update({ aspectRatio: Math.max(.2, value) })} />
-      <NumericField label="근거리 기준" unit="m" min={.01} displayPrecision={2} value={sensor.near} onChange={(value) => update({ near: Math.max(.01, Math.min(sensor.far - .1, value)) })} />
+      <NumericField label="투영 시작 거리" unit="m" min={.01} displayPrecision={2} value={sensor.near} onChange={(value) => update({ near: Math.max(.01, Math.min(sensor.far - .1, value)) })} />
       <NumericField label="투영 끝 거리" unit="m" min={.2} displayPrecision={2} value={sensor.far} onChange={(value) => update({ far: Math.max(sensor.near + .1, value) })} />
     </div>
-    <p className={styles.help}>표면이 근거리 기준보다 가까우면 잘리지 않도록 표시 범위를 자동 조정합니다. 투영 끝 거리와 화각 밖에는 표시하지 않습니다.</p>
+    <p className={styles.help}>설정한 화각과 시작·끝 거리 안에서 카메라에 보이는 표면에만 표시합니다. 샘플 해상도는 화각을 변경하지 않습니다.</p>
     <details className={styles.transformDetails}><summary>실측 치수로 화각 추정</summary>
       <p className={styles.help}>카메라가 평면을 정면으로 볼 때, 이미지 세로 전체에 해당하는 실제 높이와 카메라까지의 수직 거리를 입력하세요. 단위는 m입니다.</p>
       <div className={styles.rangeGrid}><NumericField label="화면 전체의 실제 높이" unit="m" min={.01} displayPrecision={2} value={height} onChange={setHeight} /><NumericField label="카메라와 평면 사이 거리" unit="m" min={.01} displayPrecision={2} value={distance} onChange={setDistance} /></div>

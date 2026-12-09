@@ -24,7 +24,7 @@ export function validateAssetManifest(manifest = []) {
     if (ids.has(reference.asset_id)) throw new Error("서버 자산 목록에 중복 ID가 있습니다.");
     ids.add(reference.asset_id);
   }
-  if (manifest.filter((item) => item.kind === NATIVE_ASSET_KIND).length > 1) throw new Error("프로젝트 원본 자산 ZIP은 하나만 연결할 수 있습니다.");
+  if (manifest.filter((item) => item.kind === NATIVE_ASSET_KIND).length > 1) throw new Error("프로젝트 원본 자산 압축파일은 하나만 연결할 수 있습니다.");
   return manifest;
 }
 
@@ -63,7 +63,7 @@ export async function downloadAssetFile(path, signal, { base = projectApiBase, f
 
 // Proposed backend contract: docs/integration/backend-viewer-asset-handoff.md.
 export async function uploadNativeAssetBundle(projectId, blob, signal, request = projectRequest) {
-  if (blob.size > MAX_REMOTE_ASSET_BYTES) throw new Error("서버에 저장할 원본 자산 ZIP은 512MiB 이하여야 합니다.");
+  if (blob.size > MAX_REMOTE_ASSET_BYTES) throw new Error("서버에 저장할 원본 자산 압축파일은 512MiB 이하여야 합니다.");
   const archiveHash = await sha256(blob);
   const archive = await readProjectArchive(blob);
   const manifestHash = await sha256(await archive.read("project.json", "application/json"));
@@ -82,7 +82,7 @@ export async function uploadNativeAssetBundle(projectId, blob, signal, request =
   try { reference = assertAssetReference(result?.asset); }
   catch (error) { throw responseError(error.message, result); }
   if (reference.kind !== NATIVE_ASSET_KIND || reference.archive_sha256.toLowerCase() !== archiveHash
-    || reference.manifest_sha256.toLowerCase() !== manifestHash) throw responseError("서버가 저장한 원본 ZIP의 해시를 확인할 수 없습니다.", result);
+    || reference.manifest_sha256.toLowerCase() !== manifestHash) throw responseError("서버가 저장한 원본 압축파일의 해시를 확인할 수 없습니다.", result);
   return reference;
 }
 

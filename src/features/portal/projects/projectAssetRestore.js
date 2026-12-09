@@ -19,7 +19,7 @@ export function collectAssetReferences(value, result = { equipmentIds: new Set()
 export function validateNativeAssets(bundle) {
   if (bundle?.format !== "digital-twin-assets" || bundle.version !== 2
     || ![bundle.assets?.equipment, bundle.assets?.textures, bundle.assets?.custom].every(Array.isArray)) {
-    throw new Error("서버 원본 자산 ZIP의 형식이 올바르지 않습니다.");
+    throw new Error("서버 원본 자산 압축파일의 형식이 올바르지 않습니다.");
   }
   const ids = new Set();
   for (const [kind, assets] of Object.entries(bundle.assets)) {

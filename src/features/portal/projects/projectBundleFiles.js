@@ -62,12 +62,12 @@ export async function encodeProjectZip(source, onProgress, { folderName = "" } =
 }
 
 export async function decodeProjectFile(file, onProgress) {
-  if (file.size > MAX_ARCHIVE_BYTES) throw new Error("1GB 이하의 ZIP 파일만 가져올 수 있습니다.");
+  if (file.size > MAX_ARCHIVE_BYTES) throw new Error("1GB 이하의 압축파일만 가져올 수 있습니다.");
   const signature = new Uint8Array(await file.slice(0, 4).arrayBuffer());
   if (signature[0] !== 0x50 || signature[1] !== 0x4b) {
     if (file.size > 150 * 1024 * 1024) throw new Error("기존 JSON 구성 파일은 150MB 이하여야 합니다.");
     const source = JSON.parse(await file.text());
-    if (source.version !== 1) throw new Error("project.json 단독으로는 가져올 수 없습니다. 원본 ZIP 파일을 선택하세요.");
+    if (source.version !== 1) throw new Error("project.json 단독으로는 가져올 수 없습니다. 원본 압축파일을 선택하세요.");
     function decode(value) {
       if (value && typeof value === "object" && "$binary" in value) return parseDataUrl(value.$binary).blob;
       if (Array.isArray(value)) return value.map(decode);
@@ -78,16 +78,16 @@ export async function decodeProjectFile(file, onProgress) {
   }
   const archive = await readProjectArchive(file);
   const roots = [...archive.entries.keys()].filter((path) => /^(?:[^/]+\/)?project\.json$/.test(path));
-  if (roots.length !== 1) throw new Error("ZIP에서 프로젝트 설정을 하나만 찾을 수 있어야 합니다.");
+  if (roots.length !== 1) throw new Error("압축파일에서 프로젝트 설정을 하나만 찾을 수 있어야 합니다.");
   const prefix = roots[0].slice(0, -"project.json".length);
   const source = JSON.parse(await (await archive.read(roots[0], "application/json")).text());
-  if (source.version !== 2 || !Array.isArray(source.files)) throw new Error("지원하는 ZIP 구성 버전이 아닙니다.");
+  if (source.version !== 2 || !Array.isArray(source.files)) throw new Error("지원하는 압축파일 구성 버전이 아닙니다.");
   const manifest = new Map(), cache = new Map();
   for (const item of source.files) {
-    if (typeof item?.path !== "string" || !item.path.startsWith("files/") || manifest.has(item.path) || archive.entries.get(prefix + item.path)?.size !== item.size || typeof item.type !== "string") throw new Error("ZIP 첨부 파일 목록이 올바르지 않습니다.");
+    if (typeof item?.path !== "string" || !item.path.startsWith("files/") || manifest.has(item.path) || archive.entries.get(prefix + item.path)?.size !== item.size || typeof item.type !== "string") throw new Error("압축파일 첨부 파일 목록이 올바르지 않습니다.");
     manifest.set(item.path, item);
   }
-  if (archive.entries.size !== manifest.size + 1) throw new Error("ZIP 파일 목록과 설정 JSON의 첨부 목록이 다릅니다.");
+  if (archive.entries.size !== manifest.size + 1) throw new Error("압축파일 목록과 설정 JSON의 첨부 목록이 다릅니다.");
   for (const item of manifest.values()) {
     onProgress(`첨부 파일 검사 중 · ${item.name}`);
     cache.set(item.path, await archive.read(prefix + item.path, item.type));

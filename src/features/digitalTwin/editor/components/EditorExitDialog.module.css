@@ -1,0 +1,9 @@
+.dialog { width: min(420px, calc(100vw - 32px)); box-sizing: border-box; padding: 24px; border: 1px solid var(--editor-panel-border, #c9d6e5); border-radius: 14px; background: var(--editor-panel-bg, #fff); color: var(--editor-panel-text-body, #172b43); box-shadow: 0 20px 60px #0005; }
+.dialog::backdrop { background: #06142699; }
+.dialog h2 { margin: 0 0 20px; font-size: 18px; }
+.dialog p { font-size: 14px; margin: 0 0 18px; }
+.actions { display: grid; gap: 10px; }
+.actions button { min-height: 44px; padding: 10px 14px; border: 1px solid var(--editor-panel-border, #c9d6e5); border-radius: 8px; background: var(--editor-panel-bg-elevated, #f0f5fc); color: inherit; font: inherit; cursor: pointer; }
+.actions button:hover { filter: brightness(.94); }
+.actions button:focus-visible { outline: 2px solid #3788ed; outline-offset: 2px; }
+.actions button:disabled { opacity: .5; cursor: wait; }

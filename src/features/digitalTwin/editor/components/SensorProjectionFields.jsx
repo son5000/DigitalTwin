@@ -56,7 +56,6 @@ export default function SensorProjectionFields({ sensor, equipment, assets = [],
       const summary = temperatureSummary(grid), current = sensorRef.current;
       onChange(sensor.id, {
         thermalSample: { enabled: true, url: THERMAL_SAMPLE_URL, width: grid.width, height: grid.height, loadedAt: new Date().toISOString() },
-        resolution: { width: grid.width, height: grid.height }, aspectRatio: grid.width / grid.height,
         textureProjection: normalizeSensorProjection({ ...current.textureProjection, enabled: true, kind: "THERMAL", equipmentId: equipment.id,
           palette: "JET",
           temperatureMin: summary.min, temperatureMax: summary.max > summary.min ? summary.max : summary.min + 1,

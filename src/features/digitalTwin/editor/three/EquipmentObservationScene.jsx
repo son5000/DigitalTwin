@@ -40,7 +40,7 @@ import { createWebGLRendererLifecycle } from "./webglRendererLifecycle.js";
 import { bindSurfaceRoiInteraction } from "./surfaceRoiInteraction";
 import InteractionGuide from "../components/InteractionGuide";
 import { captureViewerCamera, restoreEquipmentCamera, rememberViewerCamera, restoreViewerCamera } from "./viewerCameraMemory";
-import { applySensorView, fitSensorCameraNear, sensorPoseFromCamera } from "./sensorCamera";
+import { applySensorView, sensorPoseFromCamera } from "./sensorCamera";
 import { bindMonitoringLayers } from "./monitoringLayers";
 import { bindEquipmentCoordinateFrame } from "./equipmentCoordinateFrameLayer.js";
 import { createImageObservationBinding, moveImageObservation } from "../model/imageObservation.js";
@@ -648,11 +648,6 @@ export default function EquipmentObservationScene({
     }
     function updateSensorCamera() {
       applySensorView(camera, viewMarker, viewSensor);
-      if (viewSensor.textureProjection?.kind === "THERMAL") {
-        const entry = renderedEquipment.get(viewSensor.textureProjection.equipmentId ?? viewSensor.equipmentIds?.[0]);
-        const target = viewSensor.textureProjection.target ?? "PROXY";
-        if (entry) fitSensorCameraNear(camera, [["ACTUAL", entry.actual], ["PROXY", entry.proxy]].filter(([kind]) => target === "BOTH" || target === kind).map(([, root]) => root));
-      }
     }
     function syncSensorView() {
       const id = sensorViewRef.current;
