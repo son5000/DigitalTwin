@@ -300,6 +300,7 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
         for (const [, root] of occluderRoots) { root.updateWorldMatrix(true, false); depthParts.push(`${root.visible}:${root.matrixWorld.elements.join(",")}`); }
         for (const [kind, layer] of state.depthLayers) for (const { object, depthObject } of layer.occluders) {
           object.updateWorldMatrix(true, false); depthObject.matrix.copy(object.matrixWorld);
+          depthObject.matrixWorldNeedsUpdate = true;
           depthObject.visible = visible(object) && (Array.isArray(object.material) ? object.material : [object.material]).some((material) => material?.visible && material.opacity > 0);
           depthParts.push(`${kind}:${object.uuid}:${depthObject.visible}:${object.matrixWorld.elements.join(",")}`);
         }

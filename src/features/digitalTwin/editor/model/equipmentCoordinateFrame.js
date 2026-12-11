@@ -1,5 +1,5 @@
 import { Euler, Quaternion, Vector3 } from "three";
-import { getEnclosureDoorEntries, getEnclosureScanSlot } from "./equipmentEnclosure.js";
+import { getEnclosureDoorEntries, getEnclosureScanSlot, scanSlotPositionToModel, scanSlotModelToPosition } from "./equipmentEnclosure.js";
 
 const vector = (value) => Array.isArray(value) ? new Vector3(...value) : new Vector3(value?.x ?? 0, value?.y ?? 0, value?.z ?? 0);
 const plain = (value) => ({ x: value.x, y: value.y, z: value.z });
@@ -30,16 +30,11 @@ export function referenceToModel(position, frame) {
 // Each compartment has its own lower-left, front-most origin. +X is right
 // when facing its door; +Y is up; -Z points from the door into the cabinet.
 export function modelToScanSlot(position, slot) {
-  const point = vector(position).sub(vector(slot.origin));
-  return { x: point.x * (slot.side === "REAR" ? -1 : 1), y: point.y,
-    z: point.z * (slot.side === "REAR" ? -1 : 1) };
+  return plain(scanSlotModelToPosition(vector(position), slot));
 }
 
 export function scanSlotToModel(position, slot) {
-  const point = vector(position);
-  const direction = slot.side === "REAR" ? -1 : 1;
-  return { x: slot.origin.x + point.x * direction, y: slot.origin.y + point.y,
-    z: slot.origin.z + point.z * direction };
+  return plain(scanSlotPositionToModel(vector(position), slot));
 }
 
 export function scanSlotForModelPosition(equipment, position) {
@@ -55,7 +50,7 @@ export function scanSlotForModelPosition(equipment, position) {
 
 export function scanSlotFrame(equipment, slot) {
   return { id: `${equipment.id}:${slot.id}`, equipmentId: equipment.id, side: slot.side, index: slot.index, ...(slot.kind ? { kind: slot.kind } : {}),
-    origin: [slot.origin.x, slot.origin.y, slot.origin.z], rotationY: slot.rotationY,
+    origin: [slot.origin.x, slot.origin.y, slot.origin.z], ...(slot.basis ? { basis: slot.basis } : { rotationY: slot.rotationY }),
     dimensions: slot.dimensions, unit: "m", axes: { right: "+X", up: "+Y", inward: "-Z" } };
 }
 

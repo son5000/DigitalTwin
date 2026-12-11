@@ -1,0 +1,19 @@
+.content { display: grid; gap: 10px; min-width: 0; padding-top: 10px; }
+.sensorList { max-height: 180px; overflow: auto; padding: 4px; border: 1px solid var(--color-border); border-radius: 4px; }
+.sensorList span { overflow-wrap: anywhere; }
+.label { color: var(--color-text-subtle); font-size: 12px; }
+.anchors { display: grid; grid-template-columns: repeat(3, 40px); gap: 5px; margin-top: 6px; }
+.anchors button { min-height: 36px; padding: 0; color: var(--color-text); background: var(--color-input); border: 1px solid var(--color-border); border-radius: 4px; font-size: 18px; cursor: pointer; }
+.anchors button:hover { background: var(--state-hover); }
+.anchors button[aria-pressed="true"] { color: var(--color-accent-strong); background: rgb(var(--color-accent-rgb) / 16%); border-color: var(--color-accent); }
+.anchors button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.preview { margin: 0; padding: 8px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-input); }
+.preview svg { display: block; width: 100%; max-height: 220px; }
+.face { fill: var(--color-surface); stroke: var(--color-text-muted); stroke-width: 1; }
+.inset { fill: none; stroke: var(--color-text-muted); stroke-dasharray: 3 3; }
+.preview circle { fill: var(--color-accent-strong); stroke: var(--color-surface); }
+.preview text { fill: var(--color-surface); font-size: 9px; font-weight: 700; }
+.preview figcaption { color: var(--color-text-subtle); font-size: 11px; text-align: center; }
+.error, .warning { margin: 0; padding: 8px; border-left: 3px solid currentColor; font-size: 12px; line-height: 1.5; }
+.error { color: var(--color-danger, #c43c46); }
+.warning { color: var(--color-text); background: var(--state-hover); }

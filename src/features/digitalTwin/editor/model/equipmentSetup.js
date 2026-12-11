@@ -1,6 +1,6 @@
 import { getEquipmentCoordinateFrame } from "./equipmentCoordinateFrame.js";
-import { getEnclosure, getEnclosureDoorEntries, getEnclosureInteriorScanEntries, getEnclosureScanSlot, getSensorMountPose } from "./equipmentEnclosure.js";
-import { equipmentScanBindings, scanBindingForSlot, scanSlotKey } from "./equipmentScanBindings.js";
+import { getEnclosure, getEnclosureScanSlot, getSensorMountPose } from "./equipmentEnclosure.js";
+import { equipmentScanBindings } from "./equipmentScanBindings.js";
 import { sensorHasImaging } from "./equipmentDetailModel.js";
 import { canShareVisionSource, isImageOnlyBinding } from "./visionSurfaceBinding.js";
 import { calibrationPayload } from "./monitoringContract.js";
@@ -17,7 +17,7 @@ export const EQUIPMENT_SETUP_STEPS = Object.freeze([
   { id: "REVIEW", number: 6, label: "최종 확인", description: "고객 뷰어의 시작 화면과 설비 설정을 확인하고 저장하세요." },
 ]);
 
-const SCAN_SETUP_STEP = Object.freeze({ id: "SCAN", number: "2.5", label: "스캔 파일·정합", description: "전체 또는 문별 스캔을 연결하고 실제 크기, 방향, 위치와 기준좌표를 맞추세요." });
+const SCAN_SETUP_STEP = Object.freeze({ id: "SCAN", number: "2.5", label: "스캔 파일·정합", description: "필요한 공간에 스캔을 연결하고 크기·방향·위치를 맞추세요. 스캔 없이도 기준좌표를 확인하고 진행할 수 있습니다." });
 const OPTIONAL_SETUP_STEPS = new Set(["SENSOR", "VIRTUAL_CAMERA", "POINT"]);
 
 export function canSkipEquipmentSetupStep(stepId, { equipment, sensors = [], points = [], viewerPreset } = {}) {
@@ -118,7 +118,7 @@ export function getSensorReadingState(point, value) {
 export const SETUP_REQUIREMENTS = Object.freeze({
   BASIC: "필수: 설비명. 모델 파일·사진·제조사 정보는 선택 사항입니다.",
   ASSET: "필수: 표시할 모델, 유효한 크기, 기준좌표 적용.",
-  SCAN: "전체 또는 문별 스캔 파일을 연결하고 크기·방향·위치·기준좌표를 확인하세요.",
+  SCAN: "스캔 파일은 선택 사항입니다. 필요한 공간에만 등록하고 설비 기준좌표를 확인하세요.",
   SENSOR: "공통: 이름·시리얼과 센서 확인. 배치형 센서는 위치·화각 보정, 영상만 연결은 적용면·범위를 설정하세요.",
   VIRTUAL_CAMERA: "관측에 사용할 시점을 저장하세요. 가상 카메라 없이 진행하려면 건너뛰기를 선택하세요.",
   POINT: "필수: 영역 이름과 관측 항목. 가상 카메라 이미지에서 영역을 지정하면 2D 좌표와 설비 표면 좌표가 함께 저장됩니다.",
@@ -155,24 +155,16 @@ export function getSetupStepValidation(step, context) {
     const scans = assets.filter((asset) => asset.equipmentId === equipment?.id && ["OBJ", "PLY", "GLTF", "GLB"].includes(asset.assetType));
     const assigned = scans.filter((asset) => asset.scanSlot);
     const interiorScans = assigned.filter((asset) => asset.scanSlot.kind === "INTERIOR");
-    const wholeScan = scans.some((asset) => !asset.scanSlot);
-    const spaces = getEnclosure(equipment).enabled ? getEnclosureInteriorScanEntries(equipment) : [];
-    if (modelMode === "BOTH" && spaces.length && !assigned.length && !wholeScan)
-      return issue("model-files", "내부 공간별 스캔을 등록하세요.");
     if (modelMode !== "SHAPE" && assigned.length) {
       if (!interiorScans.length && getEnclosure(equipment).bodyLayout !== "BACK_TO_BACK" && assigned.some((asset) => asset.scanSlot.side === "FRONT")
         && assigned.some((asset) => asset.scanSlot.side === "REAR")) return issue("model-files", "앞뒤 문에 각각 스캔을 연결했다면 캐비넷 구조를 ‘앞뒤 두 공간’으로 설정하세요.");
       for (const asset of interiorScans.length ? interiorScans : assigned) {
         if (!getEnclosureScanSlot(equipment, asset.scanSlot.index, asset.scanSlot.side, asset.scanSlot.kind)) return issue("model-files", `${asset.name}: 연결된 공간이 없어 스캔 위치를 확인하세요.`);
       }
-      const required = interiorScans.length ? spaces : modelMode === "BOTH" ? getEnclosureDoorEntries(equipment) : [];
-      for (const space of required) {
-        if (!scanBindingForSlot(scans, equipment.id, space)) return issue(`scan-slot-${scanSlotKey(space)}`, `${space.label} 스캔을 등록하세요.`);
-      }
     }
     const models = modelMode === "SHAPE" ? [] : equipmentScanBindings(equipment, assets);
     const model = models.at(-1);
-    if (modelMode !== "SHAPE" && !model) return issue("model-files", "스캔 파일을 등록하세요.");
+    if (modelMode === "SCAN" && !model) return issue("model-files", "스캔 파일을 등록하세요.");
     if (models.some((scan) => !scan.sourceKey || ["ERROR", "MISSING", "LOADING", "PENDING"].includes(scan.status))) return issue("model-files", "등록한 모델의 파일 연결과 불러오기 상태를 확인하세요.");
     if (equipment?.dimensions && Object.values(equipment.dimensions).some((value) => !finite(value) || Number(value) <= 0)) return issue("model-size", "설비의 가로·높이·깊이를 0보다 크게 입력하세요.");
   }

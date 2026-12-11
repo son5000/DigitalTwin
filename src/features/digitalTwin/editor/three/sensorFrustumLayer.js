@@ -117,7 +117,7 @@ export function createSensorFrustumLayer({ renderer, renderedEquipment }) {
               .map((m) => m?.visible && (!m.transparent || m.opacity > 0.001) ? depthMaterial : hiddenMaterial);
             const copy = object.isPoints ? new THREE.Points(object.geometry, materials[0])
               : new THREE.Mesh(object.geometry, Array.isArray(object.material) ? materials : materials[0]);
-            copy.matrixAutoUpdate = false; copy.matrix.copy(object.matrixWorld); scene.add(copy);
+            copy.matrixAutoUpdate = false; copy.matrix.copy(object.matrixWorld); copy.matrixWorldNeedsUpdate = true; scene.add(copy);
           }
           const previous = renderer.getRenderTarget(), viewport = renderer.getViewport(new THREE.Vector4());
           const scissor = renderer.getScissor(new THREE.Vector4()), scissorTest = renderer.getScissorTest();

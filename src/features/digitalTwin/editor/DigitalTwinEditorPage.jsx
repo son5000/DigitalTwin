@@ -234,7 +234,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
     removeSelectedFloorEquipment, duplicateSelectedFloorEquipment,
     addObservationPoint, updateObservationPoint, removeObservationPoint, selectObservationPoint,
     addAssetBinding, updateAssetBinding, removeAssetBinding, selectAssetBinding,
-    addMonitoringDevice, updateMonitoringDevice, removeMonitoringDevice, selectMonitoringDevice,
+    addMonitoringDevice, updateMonitoringDevice, updateMonitoringDevices, removeMonitoringDevice, selectMonitoringDevice,
     addMonitoringBinding, updateMonitoringBinding, selectMonitoringBinding,
     configureObservationWorkflow, updateObservationViewerSettings,
     updateViewerPreset, updateEquipmentRepresentationOverride,
@@ -1778,7 +1778,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
                 selectedAsset={editor.selectedAssetBinding} selectedPoint={editor.selectedObservationPoint} selectedSensor={editor.selectedSensorBinding} selectedServer={editor.selectedServerBinding}
                 onAddAsset={addAssetBinding} onSelectAsset={selectAssetBinding} onUpdateAsset={updateAssetBinding} onRemoveAsset={removeAssetBinding}
                 onRemovePoint={removeObservationPoint} onSelectPoint={selectObservationPoint} onUpdatePoint={updateObservationPoint}
-                onAddSensor={addMonitoringDevice} onSelectSensor={selectMonitoringDevice} onUpdateSensor={updateMonitoringDevice} onRemoveSensor={removeMonitoringDevice}
+                onAddSensor={addMonitoringDevice} onSelectSensor={selectMonitoringDevice} onUpdateSensor={updateMonitoringDevice} onUpdateSensors={updateMonitoringDevices} onRemoveSensor={removeMonitoringDevice}
                 onAddServer={addMonitoringBinding} onSelectServer={selectMonitoringBinding} onUpdateServer={updateMonitoringBinding}
                 onUpdateEquipment={handleMonitoringEquipmentChange}
                 onUploadAssetFiles={handleMonitoringAssetFiles}

@@ -1,7 +1,7 @@
 // Reuse the ZIP implementation shipped with the installed Three.js build.
 import { Zip, ZipPassThrough, Inflate } from "three/addons/libs/fflate.module.js";
 
-export const MAX_ARCHIVE_BYTES = 1024 * 1024 * 1024;
+export const MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024;
 export const MAX_CONFIG_BYTES = 64 * 1024 * 1024;
 const CHUNK_BYTES = 256 * 1024;
 const MAX_ENTRIES = 10000;
@@ -27,7 +27,7 @@ function invalid() { throw new Error("압축파일이 손상되었거나 지원�
 // Feed bounded chunks so a 300MB OBJ never needs one giant ArrayBuffer.
 export async function writeProjectArchive(entries, onProgress = () => {}) {
   const total = entries.reduce((sum, entry) => sum + entry.blob.size, 0);
-  if (entries.length > MAX_ENTRIES || total > MAX_ARCHIVE_BYTES) throw new Error("설정과 첨부 파일 합계는 1GB 이하여야 합니다.");
+  if (entries.length > MAX_ENTRIES || total > MAX_ARCHIVE_BYTES) throw new Error("설정과 첨부 파일 합계는 2GB 이하여야 합니다.");
   const parts = [], names = new Set();
   let error, size = 0, processed = 0, lastPercent = -1;
   const zip = new Zip((failure, data) => {
@@ -54,7 +54,7 @@ export async function writeProjectArchive(entries, onProgress = () => {}) {
   }
   zip.end();
   if (error) throw error;
-  if (size > MAX_ARCHIVE_BYTES) throw new Error("압축파일은 1GB 이하여야 합니다.");
+  if (size > MAX_ARCHIVE_BYTES) throw new Error("압축파일은 2GB 이하여야 합니다.");
   return new Blob(parts, { type: "application/zip" });
 }
 

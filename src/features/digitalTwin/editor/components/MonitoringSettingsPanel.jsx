@@ -1,6 +1,8 @@
 import ObservationRoiFields from "./ObservationRoiFields";
 import SensorProjectionFields from "./SensorProjectionFields";
 import SensorMountFields from "./SensorMountFields";
+import SensorAlignmentFields from "./SensorAlignmentFields";
+import { planSensorAlignment } from "../model/sensorAlignment.js";
 import { isImageOnlyBinding } from "../model/visionSurfaceBinding.js";
 import SensorAppearanceFields from "./SensorAppearanceFields";
 import SensorHeatmapFields from "./SensorHeatmapFields";
@@ -31,7 +33,7 @@ export default function MonitoringSettingsPanel({
   selectedAsset: assetSelection, selectedPoint: pointSelection, selectedSensor: sensorSelection,
   onUpdateAsset, onRemoveAsset,
   onSelectPoint, onUpdatePoint, onRemovePoint,
-  onAddSensor, onSelectSensor, onUpdateSensor, onRemoveSensor,
+  onAddSensor, onSelectSensor, onUpdateSensor, onUpdateSensors, onRemoveSensor,
   workspaceViewControllerRef, cameraController, onUpdateEquipment, onUploadAssetFiles, viewerPreset, onEquipmentRepresentationChange, onViewerPresetChange, onStartInitialViewFraming, onRequestSave, saveDisabled = false, uploadNotice, onClose,
 }) {
   const [sensorCount, setSensorCount] = useState(1);
@@ -282,9 +284,13 @@ export default function MonitoringSettingsPanel({
           <SensorAppearanceFields sensor={selectedSensor} onChange={onUpdateSensor} />
           <p className={styles.help}>실제 설치 위치와 방향을 표시합니다. 비전 이미지의 크기·회전·적용면에는 영향을 주지 않습니다.</p>
           <SensorMountFields equipment={selectedEquipment} sensor={selectedSensor} onChange={onUpdateSensor} />
+          <SensorAlignmentFields key={selectedEquipment.id} equipment={selectedEquipment} sensors={scopedSensors} selectedSensor={selectedSensor} onApply={onUpdateSensors} />
           <fieldset className={styles.settingsGroup}><legend>설치 방향</legend>
             <div className={styles.rangeGrid}>{["x", "y", "z"].map((axis) => <NumericField displayPrecision={2} key={axis} label={`${axis.toUpperCase()}축 회전`} unit="°" step={.1} value={(selectedSensor.rotation?.[axis] ?? 0) * 180 / Math.PI} onChange={(value) => onUpdateSensor(selectedSensor.id, { rotation: { [axis]: value * Math.PI / 180 } })} />)}</div>
-            <div className={styles.actionRow}><button type="button" onClick={() => onUpdateSensor(selectedSensor.id, { rotation: flipSensorRotation(selectedSensor.rotation) })}>정면·후면 뒤집기</button><button type="button" onClick={() => onUpdateSensor(selectedSensor.id, { rotation: { x: 0, y: 0, z: 0 } })}>방향 초기화</button></div>
+            <div className={styles.actionRow}><button type="button" onClick={() => onUpdateSensor(selectedSensor.id, { rotation: flipSensorRotation(selectedSensor.rotation) })}>정면·후면 뒤집기</button><button type="button" onClick={() => {
+              const result = planSensorAlignment(selectedEquipment, [selectedSensor], null, { applyPosition: false });
+              if (result.patches[0]) onUpdateSensor(selectedSensor.id, result.patches[0].changes);
+            }}>설비 안쪽으로 초기화</button></div>
           </fieldset>
           <NumericField displayPrecision={1} label="모형 표시 크기 · 가장 긴 변" unit="cm" min={0.5} step={0.5} value={getSensorMarkerDiameter(selectedSensor) * 100} onChange={(value) => onUpdateSensor(selectedSensor.id, { markerDiameter: Math.max(0.005, Math.min(2, value / 100)) })} />
           <details className={styles.transformDetails} data-setup-field="sensor-optics"><summary>장치 화각·설치 보정값 · 확인 필수</summary>

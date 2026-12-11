@@ -600,7 +600,7 @@ JSON 위치: `$calibration.model`, `$imageProcessing.target.model`, `observation
 
 ## ScanSlotFrame
 
-FRONT/REAR. kind=INTERIOR는 실제 내부 공간 index 0..24, ID equipmentId:INTERIOR:side:index. kind 누락은 기존 문 index 0..4. +X 오른쪽, +Y 위, -Z 내부.
+기존 FRONT/REAR. kind=INTERIOR는 내부 공간, kind 누락은 DOOR. 센서 kind=FACE는 FRONT/REAR/LEFT/RIGHT/TOP/BOTTOM, index=0, ID equipmentId:FACE:side:0. FACE는 rotationY 대신 basis로 방향을 전달한다. +X 오른쪽, +Y 면의 위, -Z 내부.
 
 JSON 위치: `$calibration.scanSlotMount.slotFrame`, `observationPoints[].scanSlotFrame`, `observationConfig.observationPoints[].scanSlotFrame`.
 
@@ -614,6 +614,7 @@ JSON 위치: `$calibration.scanSlotMount.slotFrame`, `observationPoints[].scanSl
 | `index` | integer | slot.index |
 | `kind` | string | slot.kind |
 | `origin` | array | [slot.origin.x, slot.origin.y, slot.origin.z] |
+| `basis` | JSON (식 참조) | slot.basis |
 | `rotationY` | number | slot.rotationY |
 | `dimensions` | object | slot.dimensions |
 | `unit` | string | "m" |
@@ -758,6 +759,20 @@ JSON 위치: `$calibration.model.scanAssets[]`, `$imageProcessing.target.model.s
 | `sourceKey` | string | scan.sourceKey |
 | `assetType` | string | scan.assetType |
 
+## ScanSlotBasis
+
+FACE 실측 기준의 모델 로컬 단위축. origin + right*x + up*y + outward*z로 변환한다.
+
+JSON 위치: `$calibration.scanSlotMount.slotFrame.basis`, `sensorBindings[].calibration.payload.scanSlotMount.slotFrame.basis`, `observationConfig.sensorBindings[].calibration.payload.scanSlotMount.slotFrame.basis`.
+
+원본 저장: `dt_calibration.payload_json`, `dt_project_revision.layout_json`. 검색용 복제: `dt_sensor_visual.binding_json`. 각 경로별 행 키와 컬럼 내부 경로는 [필드 색인](../data/viewer-json-field-index.json)의 `rowKey`, `dbJsonPointerTemplate`을 따른다. 근거: [src/features/digitalTwin/editor/model/equipmentCoordinateFrame.js](../../../src/features/digitalTwin/editor/model/equipmentCoordinateFrame.js).
+
+| 하위 필드 | 자료형 | 생성·정규화·허용값 근거 |
+|---|---|---|
+| `right` | number[3] | 선택한 면의 오른쪽 +X |
+| `up` | number[3] | 선택한 면의 위쪽 +Y |
+| `outward` | number[3] | 외부 +Z; 실측 안쪽 거리는 음수 Z |
+
 ## ScanSlot
 
 공간별 스캔 식별자. kind를 포함한 키로 저장·교체하고 서버 응답에도 동일하게 전달한다.
@@ -813,13 +828,14 @@ JSON 위치: `sensorBindings[]`, `observationConfig.sensorBindings[]`.
 | `calibrationConfirmationFrame` | string | frame.id:version 또는 MODEL_LOCAL |
 | `calibrationConfirmationModel` | string | geometry-* 모델 지문 |
 | `surfaceMount.equipmentId` | string | 부착 대상 설비 |
-| `surfaceMount.surfaceId` | string | 표면 ID |
+| `surfaceMount.surfaceId` | string | 기존 문·내벽 또는 body-front/back/left/right/top/bottom. body는 본체 고정, 문은 개폐 추적 |
 | `surfaceMount.u` | number | 표면 왼쪽에서 m |
 | `surfaceMount.v` | number | 표면 아래에서 m |
 | `surfaceMount.offset` | number | 표면과 센서 중심 거리 m; 초기 .025 |
 | `scanSlotMount.equipmentId` | string | 슬롯 대상 설비 |
-| `scanSlotMount.side` | string | FRONT/REAR |
-| `scanSlotMount.index` | integer | 0..4 |
+| `scanSlotMount.side` | string | 기존 FRONT/REAR. FACE는 FRONT/REAR/LEFT/RIGHT/TOP/BOTTOM |
+| `scanSlotMount.kind` | string | 생략 시 DOOR, INTERIOR 또는 센서 실측 면 FACE |
+| `scanSlotMount.index` | integer | 기존 슬롯 인덱스; FACE는 0 |
 | `scanSlotMount.position` | object | {x,y,z} m, SCAN_SLOT 기준 |
 | `projectionSample` | object&#124;null | 샘플 표시 설정; 샘플을 실측으로 취급하지 않음 |
 | `thermalSample` | object&#124;null | 열화상 샘플 설정 |

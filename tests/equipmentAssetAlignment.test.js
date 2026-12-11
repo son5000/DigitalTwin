@@ -8,9 +8,38 @@ import { getEnclosureScanSlot, getSensorMountPose, resizeEnclosureDoor } from ".
 import { modelToScanSlot, resultPositionToModel, scanSlotForModelPosition, scanSlotToModel } from "../src/features/digitalTwin/editor/model/equipmentCoordinateFrame.js";
 import { roiToReferencePayload } from "../src/features/digitalTwin/editor/model/roiMonitoring.js";
 import { calibrationPayload, modelReference, validateCalibration } from "../src/features/digitalTwin/editor/model/monitoringContract.js";
+import { planSensorAlignment } from "../src/features/digitalTwin/editor/model/sensorAlignment.js";
 
 let server;
 let applyAssetAlignment;
+test("일괄 각도 보정은 Three 센서 모형 모두에 반영되고 되돌리면 위치·회전을 복원한다", async () => {
+  const { createSensorSceneLayer } = await server.ssrLoadModule("/src/features/digitalTwin/editor/three/sensorSceneLayer.js");
+  const cabinet = { id: "E", dimensions: { width: 1.2, height: 2, depth: .8 }, enclosure: { enabled: true } };
+  const root = new THREE.Group(), host = new THREE.Group(); root.add(host);
+  const layer = createSensorSceneLayer({ root, renderedEquipment: new Map([["E", { object: host, item: cabinet }]]), origin: {} });
+  const sensors = ["body-front", "body-back", "body-left"].map((surfaceId, i) => normalizeSensorBinding({
+    id: `S${i}`, equipmentIds: ["E"], mountMode: "EQUIPMENT", surfaceMount: { equipmentId: "E", surfaceId, u: .2, v: .5, offset: .025 }, rotation: { x: 0, y: 0, z: 0 },
+  }));
+  try {
+    layer.update({ sensors });
+    const before = sensors.map(({ id }) => ({ position: layer.markers.get(id).position.clone(), quaternion: layer.markers.get(id).quaternion.clone() }));
+    const result = planSensorAlignment(cabinet, sensors, null, { applyPosition: false, direction: "ABSOLUTE", angleX: 90, angleY: 30, angleZ: -15 });
+    assert.equal(result.error, "");
+    const applied = sensors.map((sensor, i) => normalizeSensorBinding({ ...sensor, ...result.patches[i].changes }));
+    layer.update({ sensors: applied }); layer.updateMountedPoses(applied);
+    applied.forEach((sensor, i) => {
+      const marker = layer.markers.get(sensor.id), pose = getSensorMountPose(sensor, cabinet);
+      assert.ok(marker.position.distanceTo(before[i].position) < 1e-8);
+      assert.ok(marker.quaternion.angleTo(before[i].quaternion) > .1);
+      assert.ok(marker.quaternion.angleTo(new THREE.Quaternion().setFromEuler(pose.rotation)) < 1e-7);
+    });
+    layer.update({ sensors }); layer.updateMountedPoses(sensors);
+    sensors.forEach(({ id }, i) => {
+      assert.ok(layer.markers.get(id).position.distanceTo(before[i].position) < 1e-8);
+      assert.ok(layer.markers.get(id).quaternion.angleTo(before[i].quaternion) < 1e-7);
+    });
+  } finally { layer.dispose(); }
+});
 before(async () => {
   server = await createServer({ configFile: false, server: { middlewareMode: true, hmr: false, watch: null },
     optimizeDeps: { noDiscovery: true, include: [] },
@@ -176,6 +205,34 @@ test("서랍 안 센서의 실측 좌표는 배치·서버 보정·수신 히트
     const outside = { ...sensor, scanSlotMount: { ...sensor.scanSlotMount, position: { ...local, x: slot.dimensions.width + .01 } } };
     assert.throws(() => validateCalibration(calibrationPayload("PROJECT", cabinet, outside)), /서랍/);
   }
+});
+
+test("캐비넷 6개 면의 실측 센서 좌표와 보정 기준축은 저장·변환 후 유지된다", () => {
+  const cabinet = { id: "FACE-CABINET", dimensions: { width: 1.2, height: 2.4, depth: .8 }, enclosure: { enabled: true } };
+  const expected = { FRONT: [0, 1.2, .2], REAR: [0, 1.2, -.2], LEFT: [-.3, 1.2, 0], RIGHT: [.3, 1.2, 0], TOP: [0, 1.8, 0], BOTTOM: [0, .6, 0] };
+  for (const [side, point] of Object.entries(expected)) {
+    const slot = getEnclosureScanSlot(cabinet, 0, side, "FACE");
+    const local = { x: slot.dimensions.width / 2, y: slot.dimensions.height / 2, z: -slot.dimensions.depth / 4 };
+    const mount = { equipmentId: cabinet.id, kind: "FACE", side, index: 0, position: local };
+    const sensor = normalizeSensorBinding(JSON.parse(JSON.stringify({ id: `S-${side}`, equipmentIds: [cabinet.id],
+      serverSensorId: `SERVER-${side}`, serialNumber: `SERIAL-${side}`, mountMode: "EQUIPMENT", scanSlotMount: mount })));
+    assert.deepEqual(sensor.scanSlotMount, mount);
+    almostEqual(Object.values(scanSlotToModel(local, slot)), point);
+    almostEqual(Object.values(modelToScanSlot({ x: point[0], y: point[1], z: point[2] }, slot)), Object.values(local));
+    almostEqual(getSensorMountPose(sensor, cabinet).position.toArray(), point);
+    const payload = validateCalibration(calibrationPayload("PROJECT", cabinet, sensor));
+    almostEqual(payload.pose.position, point);
+    assert.equal(payload.scanSlotMount.kind, "FACE");
+    assert.equal(payload.scanSlotMount.slotFrame.id, `FACE-CABINET:FACE:${side}:0`);
+    assert.deepEqual(payload.scanSlotMount.slotFrame.basis, slot.basis);
+    const reconstructed = new THREE.Vector3(...payload.scanSlotMount.slotFrame.origin);
+    for (const [i, axis] of ["right", "up", "outward"].entries()) reconstructed.addScaledVector(new THREE.Vector3(...slot.basis[axis]), payload.scanSlotMount.position[i]);
+    almostEqual(reconstructed.toArray(), point);
+    almostEqual(resultPositionToModel({ equipmentId: cabinet.id, coordinateSpace: "SCAN_SLOT", scanSlot: mount, position: Object.values(local) }, cabinet), point);
+    assert.equal(getSensorMountPose({ ...sensor, scanSlotMount: { ...mount, position: { ...local, z: -slot.dimensions.depth - .01 } } }, cabinet).adjusted, true);
+  }
+  assert.equal(getEnclosureScanSlot(cabinet, 1, "FRONT", "FACE"), null);
+  assert.equal(getEnclosureScanSlot(cabinet, 0, "UNKNOWN", "FACE"), null);
 });
 
 test("서랍 안 일반 관측 영역만 서랍 상대좌표를 전달하고 비전 영역은 기존 이미지 좌표를 유지한다", () => {

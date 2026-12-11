@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { objectMountSurfaces } from "./objectMountSurfaces.js";
 import { EQUIPMENT_SHAPE_TEMPLATE_MAP } from "../constants/equipmentShapeTemplates.js";
 
 const clamp = (value, min, max, fallback) => Math.max(min, Math.min(max, Number.isFinite(Number(value)) ? Number(value) : fallback));
@@ -191,6 +192,18 @@ export function resizeEnclosureDoor(equipment, side, index, value) {
 // the whole side's interior frame, since a door can open onto several cells.
 // +X follows the door width, +Y is up, and -Z points into that compartment.
 export function getEnclosureScanSlot(equipment, index, side = "FRONT", kind = "DOOR") {
+  if (kind === "FACE") {
+    const c = getEnclosure(equipment);
+    if (!c.enabled || index !== 0) return null;
+    const faceId = { FRONT: "front", REAR: "back", LEFT: "left", RIGHT: "right", TOP: "top", BOTTOM: "bottom" }[side];
+    const face = objectMountSurfaces(c).find((entry) => entry.id === `body-${faceId}`);
+    if (!face) return null;
+    const depth = ["FRONT", "REAR"].includes(side) ? c.depth : ["LEFT", "RIGHT"].includes(side) ? c.width : c.height;
+    return { id: `FACE:${side}:0`, kind, side, index: 0, label: `캐비넷 ${face.label.split(" · ")[1]}`,
+      origin: { x: face.origin.x, y: face.origin.y, z: face.origin.z },
+      dimensions: { width: face.width, height: face.height, depth },
+      basis: { right: face.right.toArray(), up: face.up.toArray(), outward: face.normal.toArray() } };
+  }
   if (side !== "FRONT" && side !== "REAR") return null;
   if (kind === "INTERIOR") {
     const slot = getEnclosureInteriorScanEntries(equipment).find((entry) => entry.side === side && entry.index === index);
@@ -221,6 +234,23 @@ export function getEnclosureScanSlot(equipment, index, side = "FRONT", kind = "D
     dimensions: { width: cell.width - leftInset - rightInset, height: cell.height - bottomInset - topInset, depth },
     centerZ: front ? c.depth / 2 - c.thickness - depth / 2 : -c.depth / 2 + c.thickness + depth / 2,
     rotationY: front ? 0 : Math.PI, cell };
+}
+
+export function scanSlotPositionToModel(position, slot) {
+  if (slot.basis) return new THREE.Vector3(slot.origin.x, slot.origin.y, slot.origin.z)
+    .addScaledVector(new THREE.Vector3(...slot.basis.right), position.x)
+    .addScaledVector(new THREE.Vector3(...slot.basis.up), position.y)
+    .addScaledVector(new THREE.Vector3(...slot.basis.outward), position.z);
+  const direction = slot.side === "REAR" ? -1 : 1;
+  return new THREE.Vector3(slot.origin.x + position.x * direction, slot.origin.y + position.y, slot.origin.z + position.z * direction);
+}
+
+export function scanSlotModelToPosition(position, slot) {
+  const delta = new THREE.Vector3(position.x - slot.origin.x, position.y - slot.origin.y, position.z - slot.origin.z);
+  if (slot.basis) return new THREE.Vector3(delta.dot(new THREE.Vector3(...slot.basis.right)),
+    delta.dot(new THREE.Vector3(...slot.basis.up)), delta.dot(new THREE.Vector3(...slot.basis.outward)));
+  const direction = slot.side === "REAR" ? -1 : 1;
+  return delta.multiply(new THREE.Vector3(direction, 1, direction));
 }
 
 export function getEnclosureDoor(equipment, index, side = "FRONT") {
@@ -320,6 +350,12 @@ export function getEnclosureSurfaces(equipment) {
   return surfaces;
 }
 
+export function getSensorMountSurfaces(equipment) {
+  const enclosure = getEnclosure(equipment);
+  return [...getEnclosureSurfaces(equipment).filter((face) => !face.id.endsWith("-doors-outside")),
+    ...objectMountSurfaces(enclosure.enabled ? enclosure : equipment?.dimensions)];
+}
+
 export function getSensorMountPose(sensor, equipment) {
   const slotMount = sensor?.scanSlotMount;
   if (slotMount) {
@@ -330,13 +366,12 @@ export function getSensorMountPose(sensor, equipment) {
     if (!local || ![local.x, local.y, local.z].every(Number.isFinite)) return null;
     const adjusted = local.x < 0 || local.x > slot.dimensions.width || local.y < 0 || local.y > slot.dimensions.height
       || local.z > 0 || local.z < -slot.dimensions.depth;
-    const direction = slot.side === "REAR" ? -1 : 1;
-    const position = new THREE.Vector3(slot.origin.x + local.x * direction, slot.origin.y + local.y, slot.origin.z + local.z * direction);
+    const position = scanSlotPositionToModel(local, slot);
     const rotation = new THREE.Euler(sensor.rotation?.x ?? 0, sensor.rotation?.y ?? 0, sensor.rotation?.z ?? 0);
     return { position, rotation, slot, adjusted };
   }
   const mount = sensor?.surfaceMount;
-  const surface = mount?.equipmentId === equipment?.id ? getEnclosureSurfaces(equipment).find((item) => item.id === mount.surfaceId) : null;
+  const surface = mount?.equipmentId === equipment?.id ? getSensorMountSurfaces(equipment).find((item) => item.id === mount.surfaceId) : null;
   if (!surface) return null;
   const u = clamp(mount.u, 0, surface.width, surface.width / 2);
   const v = clamp(mount.v, 0, surface.height, surface.height / 2);
@@ -352,6 +387,28 @@ export function getSensorMountPose(sensor, equipment) {
 export function projectSensorMount(surface, point, offset = .025) {
   const delta = point.clone().sub(surface.origin);
   return { u: clamp(delta.dot(surface.right), 0, surface.width, 0), v: clamp(delta.dot(surface.up), 0, surface.height, 0), offset };
+}
+
+// Mount-relative defaults are orthogonal to the face, independent of position.
+// Free/measurement placements use equipment axes; saved manual angles stay intact.
+export function sensorRotationTowardEquipment(equipment, position, surfaceMount = null, scanSlotMount = null) {
+  if (surfaceMount) return { x: 0, y: 0, z: surfaceMount.surfaceId.startsWith("body-") || surfaceMount.surfaceId.endsWith("-outside") ? Math.PI : 0 };
+  const enclosure = getEnclosure(equipment);
+  const height = enclosure.enabled ? enclosure.height : Number(equipment?.dimensions?.height) || 1;
+  const directions = { FRONT: [0, 0, -1], REAR: [0, 0, 1], LEFT: [1, 0, 0], RIGHT: [-1, 0, 0], TOP: [0, -1, 0], BOTTOM: [0, 1, 0] };
+  let direction = directions[scanSlotMount?.side];
+  if (!direction) {
+    const c = enclosure.enabled ? enclosure : equipment?.dimensions;
+    const delta = [(position?.x ?? 0) / (c?.width || 1), ((position?.y ?? height / 2) - height / 2) / height, (position?.z ?? 0) / (c?.depth || 1)];
+    const axis = delta.reduce((best, value, i) => Math.abs(value) > Math.abs(delta[best]) ? i : best, 2);
+    direction = [0, 0, 0]; direction[axis] = delta[axis] < 0 ? 1 : -1;
+  }
+  direction = new THREE.Vector3(...direction);
+  const up = Math.abs(direction.y) > .999 ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0);
+  const facing = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), direction, up))
+    .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2));
+  const rotation = new THREE.Euler().setFromQuaternion(facing, "XYZ");
+  return Object.fromEntries(["x", "y", "z"].map((axis) => [axis, Math.round(rotation[axis] / (Math.PI / 2)) * (Math.PI / 2) || 0]));
 }
 
 export function withDoorOverrides(equipment, override) {

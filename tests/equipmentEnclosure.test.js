@@ -324,14 +324,16 @@ test("공간별 스캔은 각 칸 내부에 맞춰 정합되고 서버 기준좌
   }
 });
 
-test("공간별 스캔 등록을 시작하면 모든 실제 공간을 검증하고 기존 문 기준 파일은 보존한다", async () => {
+test("빈 공간은 스캔 없이 진행하고 등록한 스캔의 연결과 기존 파일은 보존한다", async () => {
   const equipment = { ...cabinet({ doorCount: 1, interiorPartition: { layout: "STACKED", count: 2 } }), metadata: { modelComposition: "BOTH" } };
   equipment.metadata.coordinateFrame = createEquipmentCoordinateFrame(equipment, { x: 0, y: 0, z: 0 }, 0);
   const create = (index, kind) => createEquipmentAssetBinding(equipment.id, { name: "scan.obj", sourceKey: "/scan.obj", assetType: "OBJ" },
     { scanSlot: { side: "FRONT", index, ...(kind ? { kind } : {}) } });
   const legacy = create(0), lower = create(0, "INTERIOR"), upper = create(1, "INTERIOR");
+  assert.equal(getSetupStepValidation("SCAN", { equipment, assets: [] }), null);
   assert.equal(getSetupStepValidation("SCAN", { equipment, assets: [legacy] }), null);
-  assert.equal(getSetupStepValidation("SCAN", { equipment, assets: [legacy, lower] }).target, "scan-slot-INTERIOR:FRONT:1");
+  assert.equal(getSetupStepValidation("SCAN", { equipment, assets: [legacy, lower] }), null);
+  assert.equal(getSetupStepValidation("SCAN", { equipment, assets: [{ ...lower, status: "MISSING" }] }).target, "model-files");
   const assets = [legacy, lower, upper];
   assert.equal(getSetupStepValidation("SCAN", { equipment, assets }), null);
   assert.deepEqual(equipmentScanBindings(equipment, assets).map((scan) => scan.id), [lower.id, upper.id]);
@@ -342,6 +344,13 @@ test("공간별 스캔 등록을 시작하면 모든 실제 공간을 검증하�
   } }, assets: { equipment: [], textures: [], custom: [] } };
   const restored = await decodeProjectFile(await encodeProjectZip(JSON.parse(JSON.stringify(source)), () => {}), () => {});
   assert.deepEqual(restored.project.layout.equipmentAssetBindings.map((scan) => normalizeAssetBinding(scan).scanSlot), assets.map((scan) => scan.scanSlot));
+  for (const partial of [[], [lower]]) {
+    source.project.layout.equipmentAssetBindings = partial;
+    const decoded = await decodeProjectFile(await encodeProjectZip(JSON.parse(JSON.stringify(source)), () => {}), () => {});
+    const layout = decoded.project.layout;
+    assert.equal(layout.equipmentAssetBindings.length, partial.length, "빈 공간에 파일 연결을 만들지 않는다");
+    assert.equal(getSetupStepValidation("SCAN", { equipment: layout.equipmentByFloorId.F1[0], assets: layout.equipmentAssetBindings }), null);
+  }
   equipment.enclosure.interiorPartition = { layout: "SHARED", count: 1 };
   assert.match(getSetupStepValidation("SCAN", { equipment, assets }).message, /연결된 공간/);
 });

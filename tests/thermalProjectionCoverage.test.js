@@ -44,7 +44,7 @@ test("dense thermal receivers retain triangles and respect sensor FOV, rotation 
     assert.ok(clip.z < -1, "GPU projector matrix also excludes the close receiver");
     receiver.position.z = -3; layer.update(); assert.equal(pick(), null, "Past the configured end distance");
     receiver.position.z = 0; blocker.position.set(0, 0, -.05); layer.update();
-    assert.ok(depthNear < .05, "Depth pass includes blockers before the measurement start distance");
+    assert.ok(depthNear < .05, `Depth pass includes blockers before the measurement start distance (near=${depthNear})`);
     assert.equal(pick(), null, "A blocker before the start distance still hides a farther receiver");
     blocker.position.set(1, 0, -1); layer.update();
     const projector = overlay.material.uniforms.projectorMatrix.value.clone();

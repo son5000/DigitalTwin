@@ -1,0 +1,228 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import * as THREE from "three";
+import { planSensorAlignment, SENSOR_LAYOUTS, sensorPlacementSnapshot } from "../src/features/digitalTwin/editor/model/sensorAlignment.js";
+import { getSensorMountPose, getSensorMountSurfaces, sensorRotationTowardEquipment } from "../src/features/digitalTwin/editor/model/equipmentEnclosure.js";
+import { normalizeSensorBinding, createId } from "../src/features/digitalTwin/editor/model/equipmentDetailModel.js";
+
+const equipment = { id: "E", dimensions: { width: 1.2, height: 1, depth: .6 }, enclosure: { enabled: false } };
+const sensors = Array.from({ length: 3 }, (_, i) => normalizeSensorBinding({ id: `S${i}`, equipmentIds: ["E"], name: `센서 ${i}`,
+  mountMode: "EQUIPMENT", position: { x: -.3 + i * .3, y: .25 + i * .25, z: .3 }, rotation: { x: .1, y: .2, z: .3 },
+  serialNumber: `serial-${i}`, serverSensorId: `server-${i}`, calibrationConfirmed: true }));
+const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, `${a} != ${b}`);
+function plan(options = {}, selected = sensors, host = equipment, surface = "body-front") {
+  const result = planSensorAlignment(host, selected, surface, options);
+  assert.equal(result.error, ""); return result;
+}
+
+test("실제 상태 훅에서 복수 센서 생성·일괄 변경·되돌리기는 위치와 광학값을 복원한다", () => {
+  const slots = []; let cursor = 0, updates = 0;
+  const source = readFileSync(new URL("../src/features/digitalTwin/editor/store/useMonitoringState.js", import.meta.url), "utf8")
+    .replace(/^import[\s\S]*?;\r?\n/gm, "").replace("export default function", "function");
+  const hook = runInNewContext(`${source}\nuseMonitoringState`, {
+    useState(initial) {
+      const index = cursor++;
+      if (!(index in slots)) slots[index] = typeof initial === "function" ? initial() : initial;
+      return [slots[index], (next) => { updates++; slots[index] = typeof next === "function" ? next(slots[index]) : next; }];
+    },
+    useCallback: (fn) => fn, useMemo: (fn) => fn(), useEffect() {},
+    readProjects: () => ({ activeId: "test" }),
+    normalizeSensorBinding, createId, getSensorMountSurfaces, sensorRotationTowardEquipment,
+  });
+  const render = () => { cursor = 0; return hook({ equipment: [equipment] }); };
+  let state = render();
+  state.actions.addMonitoringDevice(equipment.id, "CAMERA", 3);
+  state = render();
+  assert.equal(state.sensorBindings.length, 3);
+  const original = state.sensorBindings.map((sensor) => structuredClone(sensorPlacementSnapshot(sensor)));
+  state.sensorBindings.forEach((sensor) => {
+    const pose = getSensorMountPose(sensor, equipment);
+    close(new THREE.Vector3(0, -1, 0).applyEuler(pose.rotation).dot(pose.surface.normal), -1);
+  });
+  const result = planSensorAlignment(equipment, state.sensorBindings, "body-back", {
+    angleX: 15, angleY: 20, applyOptics: true, fieldOfView: 70, near: .2, far: 8,
+  });
+  assert.equal(result.error, "");
+  const expected = result.patches.map(({ changes }, i) => sensorPlacementSnapshot({ ...state.sensorBindings[i], ...changes }));
+  const beforeUpdates = updates;
+  state.actions.updateMonitoringDevices(result.patches);
+  assert.equal(updates - beforeUpdates, 1, "선택한 센서를 한 번의 상태 갱신으로 변경");
+  state = render();
+  state.sensorBindings.forEach((sensor, i) => assert.equal(JSON.stringify(sensorPlacementSnapshot(sensor)), JSON.stringify(expected[i]), "되돌리기 활성 조건"));
+  state.actions.updateMonitoringDevices(state.sensorBindings.map((sensor, i) => ({ id: sensor.id, changes: original[i] })));
+  state = render();
+  state.sensorBindings.forEach((sensor, i) => assert.equal(JSON.stringify(sensorPlacementSnapshot(sensor)), JSON.stringify(original[i])));
+});
+
+test("한 면의 9개 기준 위치에 단일 센서를 배치한다", () => {
+  for (const anchorX of [0, .5, 1]) for (const anchorY of [0, .5, 1]) {
+    const result = plan({ mode: "ALIGN", anchorX, anchorY, left: .1, right: .2, top: .1, bottom: .2 }, [sensors[0]]);
+    close(result.points[0].u, .1 + .9 * anchorX); close(result.points[0].v, .2 + .7 * anchorY);
+  }
+});
+
+test("균등·주변 균등·양끝·고정 간격은 서로 다른 위치를 계산한다", () => {
+  const expected = { EVENLY: [.35, .6, .85], AROUND: [1 / 6 + .1, .6, 5 / 6 + .1], BETWEEN: [.1, .6, 1.1], FIXED: [.5, .6, .7] };
+  for (const [spacing, xs] of Object.entries(expected)) {
+    const result = plan({ spacing, left: .1, right: .1, gap: .1 });
+    result.points.forEach((p, i) => { close(p.u, xs[i]); close(p.v, .5); });
+  }
+});
+
+test("서로 다른 모형 크기를 고려해 빈 간격을 균등하게 배분한다", () => {
+  const selected = sensors.map((s, i) => ({ ...s, markerDiameter: .05 * (i + 1) }));
+  const result = plan({ basis: "EDGES", left: .1, right: .1 }, selected);
+  const gaps = [result.points[0].u - .025 - .1,
+    result.points[1].u - .05 - result.points[0].u - .025,
+    result.points[2].u - .075 - result.points[1].u - .05,
+    1.1 - result.points[2].u - .075];
+  gaps.forEach((gap) => close(gap, .175));
+});
+
+test("가로·세로 맞춤은 다른 축과 기존 묶음의 간격을 보존한다", () => {
+  const horizontal = plan({ mode: "ALIGN_X" }), vertical = plan({ mode: "ALIGN_Y" });
+  horizontal.points.forEach((p, i) => { close(p.u, .6); close(p.v, sensors[i].position.y); });
+  vertical.points.forEach((p, i) => { close(p.u, sensors[i].position.x + .6); close(p.v, .5); });
+  const group = plan({ mode: "ALIGN", anchorX: 0, anchorY: 0 });
+  close(group.points[1].u - group.points[0].u, .3); close(group.points[1].v - group.points[0].v, .25);
+});
+
+test("세로 고정 간격의 위·아래 정렬과 격자 채우기 순서를 보존한다", () => {
+  for (const anchorY of [0, 1]) {
+    const result = plan({ mode: "COLUMN", spacing: "FIXED", gap: .1, anchorY });
+    close(result.points[0].v, anchorY ? .95 : .25); close(result.points[2].v, anchorY ? .75 : .05);
+  }
+  const row = plan({ mode: "GRID", columns: 2 }), col = plan({ mode: "GRID", columns: 2, fill: "COLUMNS" });
+  close(row.points[0].v, row.points[1].v); close(col.points[0].u, col.points[1].u);
+  assert.ok(row.points[0].v > row.points[2].v);
+});
+
+test("대각선과 원형을 포함한 모든 배치 방식은 유효한 면 좌표를 생성한다", () => {
+  for (const mode of Object.keys(SENSOR_LAYOUTS)) {
+    const result = plan({ mode });
+    assert.equal(result.patches.length, 3);
+    for (const patch of result.patches) assert.equal(getSensorMountPose({ ...sensors[0], ...patch.changes }, equipment).adjusted, false);
+  }
+  const up = plan({ mode: "DIAGONAL_UP" }), down = plan({ mode: "DIAGONAL_DOWN" });
+  assert.ok(up.points[0].v < up.points[2].v); assert.ok(down.points[0].v > down.points[2].v);
+  close(plan({ mode: "CIRCLE" }).points[0].u, .6);
+});
+
+test("면 밖 배치·과도한 여백·부족한 공간·비배치형 센서를 차단하고 겹침을 알린다", () => {
+  for (const options of [{ left: 2 }, { gap: 2, spacing: "FIXED" }, { left: 0, right: 0, spacing: "BETWEEN" }, { gap: NaN }]) {
+    assert.ok(planSensorAlignment(equipment, sensors, "body-front", options).error);
+  }
+  assert.ok(planSensorAlignment(equipment, [], "body-front").error);
+  assert.ok(planSensorAlignment(equipment, [{ ...sensors[0], placementMode: "IMAGE_ONLY" }], "body-front").error);
+  assert.ok(planSensorAlignment(equipment, sensors, "deleted-door").error);
+  assert.equal(plan({ spacing: "FIXED", gap: 0 }).warnings.length, 1);
+});
+
+test("정렬 결과는 시리얼·데이터 연결을 바꾸지 않고 저장 후 같은 위치를 복원한다", () => {
+  const result = plan({ mode: "GRID", columns: 2 });
+  const restored = JSON.parse(JSON.stringify(sensors.map((sensor, i) => ({ ...sensor, ...result.patches[i].changes })))).map(normalizeSensorBinding);
+  restored.forEach((sensor, i) => {
+    assert.equal(sensor.serialNumber, sensors[i].serialNumber); assert.equal(sensor.serverSensorId, sensors[i].serverSensorId);
+    assert.equal(sensor.calibrationConfirmed, false);
+    const pose = getSensorMountPose(sensor, equipment);
+    close(pose.position.x, result.points[i].u - .6); close(pose.position.y, result.points[i].v);
+    assert.deepEqual(sensorPlacementSnapshot(sensor), sensorPlacementSnapshot({ ...sensors[i], ...result.patches[i].changes }));
+  });
+});
+
+test("기준 면 6방향과 뒤쪽 문에서도 방향·문 열림을 따르고 전체 기준 면은 고정된다", () => {
+  const cabinet = { ...equipment, shapeTemplateId: "CABINET_SINGLE", enclosure: { enabled: true, width: 1.2, height: 1, depth: .6,
+    doorCount: 1, bodyLayout: "BACK_TO_BACK", rear: { doorCount: 1 } } };
+  const surfaces = getSensorMountSurfaces(cabinet);
+  for (const face of surfaces) {
+    const result = plan({ mode: "ALIGN", direction: "NORMAL" }, [sensors[0]], cabinet, face.id);
+    const applied = { ...sensors[0], ...result.patches[0].changes };
+    const pose = getSensorMountPose(applied, cabinet);
+    const direction = new THREE.Vector3(0, -1, 0).applyEuler(pose.rotation);
+    close(direction.dot(face.normal), 1);
+  }
+  const applied = plan({ mode: "ALIGN" }, [sensors[0]], cabinet, "door-0-inside").patches[0].changes;
+  const before = getSensorMountPose(applied, cabinet);
+  const opened = { ...cabinet, enclosure: { ...cabinet.enclosure, doors: [{ open: true, angle: 90 }] } };
+  const after = getSensorMountPose(applied, opened);
+  assert.ok(before.position.distanceTo(after.position) > .1);
+  const body = plan({ mode: "ALIGN" }, [sensors[0]], cabinet).patches[0].changes;
+  close(getSensorMountPose(body, cabinet).position.distanceTo(getSensorMountPose(body, opened).position), 0);
+});
+
+test("새 면에 정렬하면서 기존 월드 방향을 유지할 수 있다", () => {
+  const host = { ...equipment, position: { x: 3, y: 1, z: 4 }, rotation: { x: 0, y: .6, z: 0 } };
+  const sensor = { ...sensors[0], mountMode: "WORLD" };
+  const applied = plan({ mode: "ALIGN", direction: "KEEP" }, [sensor], host, "body-left").patches[0].changes;
+  const pose = getSensorMountPose(applied, host);
+  const world = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, .6, 0)).multiply(new THREE.Quaternion().setFromEuler(pose.rotation));
+  const original = new THREE.Quaternion().setFromEuler(new THREE.Euler(sensor.rotation.x, sensor.rotation.y, sensor.rotation.z));
+  close(Math.abs(world.dot(original)), 1);
+});
+
+test("앞뒤·양옆·위아래의 여러 위치에서도 기본 방향은 90도 단위의 면 수직 방향이다", () => {
+  for (const face of getSensorMountSurfaces(equipment)) {
+    const result = plan({}, sensors, equipment, face.id);
+    for (const patch of result.patches) {
+      const pose = getSensorMountPose(patch.changes, equipment);
+      const direction = new THREE.Vector3(0, -1, 0).applyEuler(pose.rotation);
+      close(direction.dot(face.normal), -1);
+      close(new THREE.Vector3(0, 0, -1).applyEuler(pose.rotation).dot(face.up), 1);
+      Object.values(patch.changes.rotation).forEach((angle) => close(angle / (Math.PI / 2), Math.round(angle / (Math.PI / 2))));
+    }
+  }
+});
+
+test("복수 센서 회전각·화각을 함께 적용하고 일반 센서의 광학값은 보존한다", () => {
+  const selected = sensors.map((sensor, i) => ({ ...sensor, capabilities: i < 2 ? ["THERMAL"] : ["TEMPERATURE"] }));
+  const baseline = plan({}, selected), result = plan({ angleX: 15, angleY: -20, angleZ: 30, applyOptics: true, fieldOfView: 70, near: .2, far: 8 }, selected);
+  result.patches.forEach((patch, i) => {
+    const oldRotation = baseline.patches[i].changes.rotation;
+    const rotation = patch.changes.rotation;
+    ["x", "y", "z"].forEach((axis, j) => close(rotation[axis], oldRotation[axis] + THREE.MathUtils.degToRad([15, -20, 30][j])));
+    assert.equal(patch.changes.fieldOfView, i < 2 ? 70 : undefined);
+  });
+  assert.ok(planSensorAlignment(equipment, selected, "body-front", { applyOptics: true, near: 2, far: 1 }).error);
+});
+
+test("일괄 각도 지정은 위치·부착 기준을 유지하고 입력값과 일치하며 재적용해도 누적되지 않는다", () => {
+  const selected = sensors.map((sensor, i) => ({ ...sensor, ...(i === 0 ? { surfaceMount: { equipmentId: "E", surfaceId: "body-back", u: .2, v: .3, offset: .025 } }
+    : i === 1 ? { scanSlotMount: { equipmentId: "E", kind: "FACE", side: "LEFT", index: 0, position: { x: .1, y: .2, z: -.03 } } } : { mountMode: "WORLD" }) }));
+  const options = { applyPosition: false, direction: "ABSOLUTE", angleX: 90, angleY: -180, angleZ: 30 };
+  const result = planSensorAlignment(equipment, selected, null, options);
+  assert.equal(result.error, "");
+  const applied = selected.map((sensor, i) => {
+    const patch = result.patches[i].changes;
+    for (const key of ["position", "surfaceMount", "scanSlotMount", "mountMode", "fieldOfView"]) assert.equal(key in patch, false);
+    close(patch.rotation.x, Math.PI / 2); close(patch.rotation.y, -Math.PI); close(patch.rotation.z, Math.PI / 6);
+    return normalizeSensorBinding({ ...sensor, ...patch });
+  });
+  assert.deepEqual(planSensorAlignment(equipment, applied, null, options).patches, result.patches);
+  const added = planSensorAlignment(equipment, applied, null, { ...options, direction: "KEEP", angleX: 10, angleY: 0, angleZ: 0 });
+  added.patches.forEach(({ changes }) => close(changes.rotation.x, THREE.MathUtils.degToRad(100)));
+});
+
+test("화각만 보정하면 회전과 위치를 건드리지 않고 정렬 공간 조건도 적용하지 않는다", () => {
+  const selected = sensors.map((sensor) => ({ ...sensor, capabilities: ["THERMAL"] }));
+  const result = planSensorAlignment(equipment, selected, null, { applyPosition: false, applyRotation: false, applyOptics: true,
+    fieldOfView: 65, near: .3, far: 9, left: 999 });
+  assert.equal(result.error, "");
+  result.patches.forEach(({ changes }) => assert.deepEqual(changes, { fieldOfView: 65, near: .3, far: 9, calibrationConfirmed: false }));
+});
+
+test("실측 면과 열린 문에서도 기본 방향은 지정한 면을 따르며 비스듬한 중심 조준을 하지 않는다", () => {
+  const normals = { FRONT: [0, 0, -1], REAR: [0, 0, 1], LEFT: [1, 0, 0], RIGHT: [-1, 0, 0], TOP: [0, -1, 0], BOTTOM: [0, 1, 0] };
+  for (const [side, normal] of Object.entries(normals)) {
+    const rotation = sensorRotationTowardEquipment(equipment, { x: .12, y: .23, z: -.08 }, null, { side });
+    close(new THREE.Vector3(0, -1, 0).applyEuler(new THREE.Euler(rotation.x, rotation.y, rotation.z)).dot(new THREE.Vector3(...normal)), 1);
+    Object.values(rotation).forEach((angle) => close(angle / (Math.PI / 2), Math.round(angle / (Math.PI / 2))));
+  }
+  const cabinet = { ...equipment, enclosure: { enabled: true, doorCount: 1, doors: [{ open: true, angle: 43 }] } };
+  const surfaceMount = { equipmentId: "E", surfaceId: "door-0-inside", u: .15, v: .2, offset: .025 };
+  const rotation = sensorRotationTowardEquipment(cabinet, null, surfaceMount);
+  assert.deepEqual(rotation, { x: 0, y: 0, z: 0 });
+  const pose = getSensorMountPose({ surfaceMount, rotation }, cabinet);
+  close(new THREE.Vector3(0, -1, 0).applyEuler(pose.rotation).dot(pose.surface.normal), 1);
+});

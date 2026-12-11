@@ -47,7 +47,7 @@ test("스캔과 외관을 함께 쓰면 2.5단계에서 스캔을 따로 확인�
   const assets = [];
   assert.deepEqual(getEquipmentSetupSteps(equipment, assets).map(({ id }) => id), ["BASIC", "ASSET", "SCAN", "SENSOR", "VIRTUAL_CAMERA", "POINT", "REVIEW"]);
   assert.equal(getSetupStepValidation("ASSET", { equipment, assets }), null);
-  assert.match(getSetupStepValidation("SCAN", { equipment, assets }).message, /스캔/);
+  assert.equal(getSetupStepValidation("SCAN", { equipment, assets }).target, "coordinate-frame");
   equipment.metadata.detailSetup = updateEquipmentSetup(equipment, "ASSET", "DONE", assets);
   assert.equal(getEquipmentSetup(equipment, assets).currentStep, "SCAN");
   equipment.metadata.detailSetup = updateEquipmentSetup(equipment, "SCAN", "DONE", assets);
@@ -71,6 +71,19 @@ test("단일 설비 임시 도형은 외관을 명시적으로 선택해야 완�
   assert.equal(hasEquipmentModelPreview(equipment), false);
   assert.equal(hasEquipmentModelPreview(equipment, [{ equipmentId: "A", assetType: "OBJ" }]), true);
   assert.doesNotMatch(getSetupStepIssue("ASSET", { equipment }), /외관에 사용할 도형/);
+});
+
+test("외관이 있으면 스캔 없는 공간으로 최종 완료할 수 있고 스캔 전용은 모델을 요구한다", () => {
+  for (const shapeTemplateId of ["CABINET_SINGLE", "PUMP"]) {
+    const equipment = { id: "A", name: "설비", shapeTemplateId, metadata: { modelComposition: "BOTH",
+      coordinateFrame: { id: "frame" }, detailSetup: { steps: { BASIC: "DONE", ASSET: "DONE", SCAN: "DONE",
+        SENSOR: "SKIPPED", VIRTUAL_CAMERA: "SKIPPED", POINT: "SKIPPED", REVIEW: "DONE" } } } };
+    const context = { equipment: JSON.parse(JSON.stringify(equipment)), assets: [], viewerPreset: {} };
+    assert.equal(getSetupStepValidation("REVIEW", context), null);
+    assert.equal(getEquipmentSetupSaveSummary([context.equipment], [], context).pendingCount, 0);
+    context.equipment.metadata.modelComposition = "SCAN";
+    assert.equal(getSetupStepValidation("ASSET", context).target, "model-files");
+  }
 });
 
 test("모델 변경은 완료 상태를 다시 확인하고 저장 요약은 실제 입력을 검증한다", () => {

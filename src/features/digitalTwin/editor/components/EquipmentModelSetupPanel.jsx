@@ -96,7 +96,7 @@ export default function EquipmentModelSetupPanel({ phase = "ASSET", equipment, b
     {showScanSettings && <>
     <p className={styles.help}>파일 연결 → 방향·크기 → 설치 위치 → 기준좌표 순서로 확인하세요.</p>
     <fieldset className={styles.settingsGroup} data-setup-field="model-files"><legend>설비 스캔 파일</legend>
-      <p className={styles.help}>{spaces.length ? "칸막이로 나뉜 내부 공간마다 스캔 파일을 등록하세요. 문 개수와 관계없이 공간별로 연결됩니다." : "설비 전체를 보여줄 OBJ 또는 PLY 스캔 파일을 등록하세요."}</p>
+      <p className={styles.help}>{spaces.length ? "필요한 내부 공간에만 스캔 파일을 등록하세요. 스캔이 없는 공간은 비워둘 수 있습니다." : mode === "BOTH" ? "스캔 파일은 필요한 경우 등록하세요. 파일 없이 외관 도형만으로도 진행할 수 있습니다." : "설비 전체를 보여줄 OBJ 또는 PLY 스캔 파일을 등록하세요."}</p>
       <p className={styles.help}>모델만 등록하거나 MTL·PNG·JPG·WebP를 함께 선택할 수 있습니다. 관련 파일은 아래 ‘모델·재질·텍스처 파일’에서 나중에 추가할 수 있습니다.</p>
       {legacySlots.length > 0 && <p className={styles.help}>기존 문 기준 스캔은 유지됩니다. 공간별 스캔을 등록하면 공간별 연결이 우선 적용됩니다.</p>}
       <div className={styles.scanSlotList}>{scanSlots.map((space) => {
@@ -147,7 +147,7 @@ export default function EquipmentModelSetupPanel({ phase = "ASSET", equipment, b
         <h4 className={styles.subsectionTitle}>회전</h4>
         <div className={styles.axisGrid}>{["x", "y", "z"].map((axis) => <NumericField displayPrecision={2} key={axis} label={`${axis.toUpperCase()}축`} unit="°" step={1} value={alignment.rotation[axis] * 180 / Math.PI} onChange={(value) => align({ rotation: { [axis]: value * Math.PI / 180 } })} />)}</div>
         <div className={styles.actionRow}>{[["x", "앞뒤 기울이기"], ["y", "정면 돌리기"], ["z", "좌우 기울이기"]].map(([axis, label]) => <button key={axis} type="button" onClick={() => align({ rotation: { [axis]: alignment.rotation[axis] + Math.PI / 2 } })}>{label} 90°</button>)}<button type="button" onClick={() => align({ rotation: { x: 0, y: 0, z: 0 } })}>회전 초기화</button></div>
-      </> : <p className={styles.help}>위에서 OBJ 또는 PLY 스캔 파일을 등록하세요.</p>}
+      </> : <p className={styles.help}>{mode === "BOTH" ? "스캔 파일 없이 진행할 수 있습니다." : "위에서 OBJ 또는 PLY 스캔 파일을 등록하세요."}</p>}
     </fieldset>
     <fieldset className={styles.settingsGroup} data-setup-field="model-size"><legend>실제 크기·배율 · 필수{activeBinding ? ` · ${activeSlotLabel}` : ""}</legend>
       {alignment && <>

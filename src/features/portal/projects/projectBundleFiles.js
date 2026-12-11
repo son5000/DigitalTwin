@@ -31,7 +31,7 @@ export async function encodeProjectZip(source, onProgress, { folderName = "" } =
   let bytes = 0;
   function addFile(blob, name, extra = {}) {
     bytes += blob.size;
-    if (bytes > MAX_ARCHIVE_BYTES) throw new Error("첨부 파일 합계가 1GB를 넘습니다.");
+    if (bytes > MAX_ARCHIVE_BYTES) throw new Error("첨부 파일 합계가 2GB를 넘습니다.");
     const path = `files/${String(files.length + 1).padStart(5, "0")}-${safeBundleName(name)}`;
     files.push({ path, name, size: blob.size, type: blob.type });
     entries.push({ path, blob });
@@ -62,7 +62,7 @@ export async function encodeProjectZip(source, onProgress, { folderName = "" } =
 }
 
 export async function decodeProjectFile(file, onProgress) {
-  if (file.size > MAX_ARCHIVE_BYTES) throw new Error("1GB 이하의 압축파일만 가져올 수 있습니다.");
+  if (file.size > MAX_ARCHIVE_BYTES) throw new Error("2GB 이하의 압축파일만 가져올 수 있습니다.");
   const signature = new Uint8Array(await file.slice(0, 4).arrayBuffer());
   if (signature[0] !== 0x50 || signature[1] !== 0x4b) {
     if (file.size > 150 * 1024 * 1024) throw new Error("기존 JSON 구성 파일은 150MB 이하여야 합니다.");

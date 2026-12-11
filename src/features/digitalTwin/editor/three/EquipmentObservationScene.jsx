@@ -1,7 +1,7 @@
 import { updateEnclosureDoors } from "../generators/EnclosureGenerator";
 import { applyScanAppearance } from "./scanAppearance.js";
 import EnclosureDoorControls from "../components/EnclosureDoorControls";
-import { advanceEnclosureDoors, captureEnclosureDoorState, enclosureDoorOverride, enclosureDoorOverrideFromState, getEnclosure, getEnclosureScanSlot, getEnclosureSurfaces, getSensorMountPose, projectSensorMount, withDoorOverrides } from "../model/equipmentEnclosure";
+import { advanceEnclosureDoors, captureEnclosureDoorState, enclosureDoorOverride, enclosureDoorOverrideFromState, getEnclosure, getEnclosureScanSlot, getEnclosureSurfaces, getSensorMountPose, projectSensorMount, sensorRotationTowardEquipment, withDoorOverrides } from "../model/equipmentEnclosure";
 import { modelToScanSlot, scanSlotForModelPosition, scanSlotToModel } from "../model/equipmentCoordinateFrame.js";
 import { createSensorSceneLayer } from "./sensorSceneLayer";
 import { sceneOverlayKey } from "../model/sceneOverlayVisibility.js";
@@ -869,7 +869,9 @@ export default function EquipmentObservationScene({
         const surface = getEnclosureSurfaces(entry.item).find((surface) => (surface.id === panel || surface.id.startsWith(panel + "-")) && surface.normal.dot(normal) > .9);
         if (!surface) { setPlacementNotice("내벽 또는 문의 앞뒤 면을 선택하세요."); return; }
         const anchor = projectSensorMount(surface, point);
-        sensorCallbacksRef.current.onSensorChange?.(sensor.id, { mountMode: "EQUIPMENT", surfaceMount: { equipmentId: entry.item.id, surfaceId: surface.id, ...anchor }, rotation: { x: 0, y: 0, z: 0 } });
+        const surfaceMount = { equipmentId: entry.item.id, surfaceId: surface.id, ...anchor };
+        sensorCallbacksRef.current.onSensorChange?.(sensor.id, { mountMode: "EQUIPMENT", scanSlotMount: null, surfaceMount,
+          rotation: sensorRotationTowardEquipment(entry.item, null, surfaceMount) });
         setPlacingSensorId(null); setPlacementNotice("");
         return;
       }

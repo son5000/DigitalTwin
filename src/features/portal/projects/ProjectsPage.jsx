@@ -161,7 +161,7 @@ export default function ProjectsPage() {
           <div className={styles.bundleCopy}>
             <h2 id="bundle-import-title">프로젝트 가져오기</h2>
             <p>압축파일을 풀어 임시 프로젝트로 엽니다. 에디터에서 ‘저장’을 눌러야 서버에 보관됩니다. 저장 전 새로고침·탭 닫기 시 사라집니다.</p>
-            <small id="bundle-import-format">지원 파일: 압축파일(최대 1GB), JSON(최대 150MB)</small>
+            <small id="bundle-import-format">지원 파일: 압축파일(최대 2GB), JSON(최대 150MB)</small>
           </div>
           <label className={styles.filePicker} data-disabled={bundleState.busy}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5" /></svg>
