@@ -1,6 +1,6 @@
 import InstallAppButton from "@/pwa/InstallAppButton.jsx";
 import { useEffect, useRef, useState } from "react";
-import { GridViewIcon, ListViewIcon } from "@/components/icons";
+import { GridViewIcon, ListViewIcon, MoreIcon } from "@/components/icons";
 import Brand from "../components/Brand";
 import { navigateTo } from "@/features/customAssets/core/customAssetNavigation";
 import { canOpenProjectViewer, createProject, getProjectDetails, openProject, openRemoteProject, readProjects, removeProject } from "./projectRepository";
@@ -85,7 +85,7 @@ export default function ProjectsPage() {
         openRemoteProject(id, loaded.layout, loaded.revision, window.localStorage, serverId);
       } else openProject(id);
       navigateTo("/editor");
-    } catch (error) { setResult((value) => ({ ...value, error: `프로젝트를 열지 못했습니다. ${error.message}` })); }
+    } catch (error) { setResult((value) => ({ ...value, error: `열지 못했습니다. ${error.message}` })); }
     finally { editControllerRef.current = null; setEditingId(null); }
   }
 
@@ -125,7 +125,7 @@ export default function ProjectsPage() {
     try {
       const blob = await exportProjectBundle(project, { onProgress: (message) => setBundleState({ busy: true, message, error: false }) });
       downloadProjectBundle(blob, project);
-      setBundleState({ busy: false, message: "설정 JSON과 대표 이미지·스캔·텍스처를 압축파일으로 내보냈습니다. 실시간 센서 데이터는 설치 환경에서 연결하세요.", error: false });
+      setBundleState({ busy: false, message: "구성과 첨부 파일을 내보냈습니다.", error: false });
     } catch (error) { setBundleState({ busy: false, message: error.message, error: true }); }
   }
   async function importBundle(event) {
@@ -155,37 +155,40 @@ export default function ProjectsPage() {
   return <div className={styles.page}>
     <header className={styles.header}><Brand /><div className={styles.headerActions}><InstallAppButton /><a href="/" onClick={(event) => { event.preventDefault(); navigateTo("/"); }}>홈으로</a></div></header>
     <main className={styles.main}>
-      <div className={styles.heading}><span>나의 디지털 트윈</span><h1>프로젝트</h1><p>저장한 월드를 관측하거나 새로운 현장을 만들어 보세요.</p></div>
+      <div className={styles.heading}><h1>프로젝트</h1></div>
       <section className={styles.bundleImport} aria-labelledby="bundle-import-title">
         <div className={styles.bundleRow}>
           <div className={styles.bundleCopy}>
-            <h2 id="bundle-import-title">프로젝트 가져오기</h2>
-            <p>압축파일을 풀어 임시 프로젝트로 엽니다. 에디터에서 ‘저장’을 눌러야 서버에 보관됩니다. 저장 전 새로고침·탭 닫기 시 사라집니다.</p>
-            <small id="bundle-import-format">지원 파일: 압축파일(최대 2GB), JSON(최대 150MB)</small>
+            <h2 id="bundle-import-title">가져오기</h2>
+            <p id="bundle-import-guide">미리 준비한 구성 파일을 불러와 이어서 작업하세요.</p>
+            <ul className={styles.fileLimits} id="bundle-import-format" aria-label="지원 형식 및 용량 제한">
+              <li>압축파일 (.zip) <span>최대 2GB</span></li>
+              <li>JSON (.json) <span>최대 150MB</span></li>
+            </ul>
           </div>
           <label className={styles.filePicker} data-disabled={bundleState.busy}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5" /></svg>
             <span>{bundleState.busy ? "처리 중…" : "파일 선택"}</span>
-            <input className={styles.fileInput} type="file" accept=".zip,.json,application/zip,application/json" aria-label="가져올 프로젝트 파일 선택" aria-describedby="bundle-import-format" disabled={bundleState.busy || Boolean(editingId)} onChange={importBundle} />
+            <input className={styles.fileInput} type="file" accept=".zip,.json,application/zip,application/json" aria-label="가져올 파일 선택" aria-describedby="bundle-import-guide bundle-import-format" disabled={bundleState.busy || Boolean(editingId)} onChange={importBundle} />
           </label>
         </div>
         {bundleState.message && <p className={styles.bundleMessage} data-error={bundleState.error} role={bundleState.error ? "alert" : "status"}>{bundleState.message}</p>}
       </section>
-      {result.loading ? <p role="status">저장된 프로젝트를 확인하는 중입니다.</p> : <>
+      {result.loading ? <p role="status">저장된 목록을 확인하는 중입니다.</p> : <>
         {result.error && <p className={styles.notice} role="alert">{result.error}</p>}
-        {serverResult.error && <p className={styles.notice} role="alert">서버 프로젝트 목록을 불러오지 못했습니다. {serverResult.error}</p>}
-        {serverResult.loading && <p role="status">서버 프로젝트 목록을 확인하는 중입니다.</p>}
+        {serverResult.error && <p className={styles.notice} role="alert">서버 목록을 불러오지 못했습니다. {serverResult.error}</p>}
+        {serverResult.loading && <p role="status">서버 목록을 확인하는 중입니다.</p>}
         <div className={styles.listToolbar}>
-          <span role="status">프로젝트 <strong>{projectList.total}</strong>{searchQuery.trim() && <> · 검색 결과 <strong>{projectList.items.length}</strong></>}</span>
+          <span role="status">전체 <strong>{projectList.total}</strong>{searchQuery.trim() && <> · 검색 결과 <strong>{projectList.items.length}</strong></>}</span>
           <div className={styles.toolbarActions}>
-            <div className={styles.viewToggle} role="group" aria-label="프로젝트 보기 방식">
+            <div className={styles.viewToggle} role="group" aria-label="보기 방식">
               <button type="button" aria-pressed={viewMode === "grid"} onClick={() => changeViewMode("grid")}><GridViewIcon size={17} /><span>카드</span></button>
               <button type="button" aria-pressed={viewMode === "list"} onClick={() => changeViewMode("list")}><ListViewIcon size={17} /><span>리스트</span></button>
             </div>
-            <button type="button" className={styles.createButton} disabled={Boolean(editingId)} onClick={() => enterProject()}>{editingId === "new" ? "생성 중…" : "새 프로젝트"}</button>
+            <button type="button" className={styles.createButton} disabled={Boolean(editingId)} onClick={() => enterProject()}>{editingId === "new" ? "생성 중…" : "새로 만들기"}</button>
           </div>
           <div className={styles.listControls}>
-            <label className={styles.searchField}><span>프로젝트 검색</span><input type="search" placeholder="프로젝트 이름 검색" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} /></label>
+            <label className={styles.searchField}><span>검색</span><input type="search" placeholder="이름으로 검색" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} /></label>
             <label className={styles.sortField}><span>정렬</span><select value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}>
               <option value="updated-desc">최근 수정순</option>
               <option value="updated-asc">오래된 수정순</option>
@@ -193,19 +196,18 @@ export default function ProjectsPage() {
               <option value="name-desc">이름 내림차순</option>
             </select></label>
           </div>
-          {serverResult.nextCursor && <small>검색·정렬은 현재 불러온 프로젝트에 적용됩니다. 더 보기를 눌러 나머지 프로젝트를 불러올 수 있습니다.</small>}
+          {serverResult.nextCursor && <small>검색·정렬은 현재 불러온 목록에 적용됩니다. 더 보기를 눌러 나머지 항목을 불러오세요.</small>}
         </div>
-        {!projectList.total && !serverResult.loading && <div className={styles.empty}><h2>등록된 프로젝트가 없습니다</h2><p>새 프로젝트를 생성하거나 구성 파일을 가져오세요.</p></div>}
-        {projectList.total > 0 && !projectList.items.length && <div className={styles.empty}><h2>검색 결과가 없습니다</h2><p>다른 프로젝트 이름으로 검색하거나 검색어를 지워 주세요.</p></div>}
+        {!projectList.total && !serverResult.loading && <div className={styles.empty}><h2>아직 등록된 항목이 없습니다</h2><p>새로 만들거나 준비한 구성 파일을 가져오세요.</p></div>}
+        {projectList.total > 0 && !projectList.items.length && <div className={styles.empty}><h2>검색 결과가 없습니다</h2><p>다른 이름으로 검색하거나 검색어를 지워 주세요.</p></div>}
         <div className={styles.grid} data-view={viewMode}>
           {projectList.items.map(({ project, isLocal, key }) => {
             const scopeType = isLocal ? project.layout.observationWorkflow?.scopeType ?? "SITE" : project.scopeType;
             const scope = scopeNames[scopeType] ?? scopeNames.SITE;
-            const image = scopeType.includes("EQUIPMENT") ? "sensors" : scopeType === "BUILDING" ? "building" : "site";
             const modified = new Date(isLocal ? project.layout.savedAt : project.updatedAt);
             const details = isLocal ? getProjectDetails(project) : {
               name: project.name,
-              thumbnail: project.thumbnailUrl || `/portal/workflow-${image}.svg`,
+              thumbnail: project.thumbnailUrl || null,
               isDraft: project.status === "DRAFT",
               status: project.status === "DRAFT" ? "작업 중" : "저장 완료",
               modified: Number.isNaN(modified.getTime()) ? "수정일 정보 없음" : modified.toLocaleString("ko-KR", { dateStyle: "medium", timeStyle: "short" }),
@@ -222,30 +224,35 @@ export default function ProjectsPage() {
               <ProjectThumbnail key={viewMode} source={details.thumbnail} name={details.name} preview={viewMode === "list"} />
               <div className={styles.cardBody}>
                 <div className={styles.cardInfo}>
-                  <div className={styles.cardHeading}><h2 title={details.name}>{details.name}</h2><span className={styles.status} data-draft={temporary || details.isDraft}>{temporary ? "임시 · 서버 미저장" : project.sessionOnly ? "서버 저장 완료" : details.status}</span></div>
+                  <div className={styles.cardHeading}><h2 title={details.name}>{canOpenViewer && !editingId
+                    ? <a className={styles.worldLink} href={`/viewer?project=${encodeURIComponent(viewerProjectId)}`} aria-label={`${details.name} 월드 열기`} onClick={(event) => {
+                      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                      event.preventDefault();
+                      navigateTo(event.currentTarget.getAttribute("href"));
+                    }}>{details.name}</a>
+                    : details.name}</h2><span className={styles.status} data-draft={temporary || details.isDraft}>{temporary ? "임시 · 서버 미저장" : project.sessionOnly ? "서버 저장 완료" : details.status}</span></div>
                   {temporary && <p className={styles.temporaryNote}>새로고침·탭 닫기 시 사라집니다. 에디터에서 저장해 주세요.</p>}
                   <div className={styles.cardMeta}><span>{scope}</span><span>{Number.isNaN(modified.getTime()) ? details.modified : <>수정 <time dateTime={modified.toISOString()}>{details.modified}</time></>}</span></div>
                 </div>
                 <div className={styles.cardFooter}>
                   <div className={styles.actions}>
-                    {canOpenViewer && <button type="button" className={styles.primary} disabled={Boolean(editingId)} onClick={() => navigateTo(`/viewer?project=${encodeURIComponent(viewerProjectId)}`)}>뷰어</button>}
                     <button type="button" className={!canOpenViewer ? styles.primary : undefined} disabled={Boolean(editingId)} onClick={() => enterProject(project)}>{editingId === (isLocal ? project.id : project.projectId) ? "여는 중…" : "편집"}</button>
-                    <button type="button" className={styles.moreButton} aria-label={`${details.name} 더보기`} aria-expanded={expanded} aria-controls={toolsId} onClick={() => setExpandedProjectKey(expanded ? null : key)}>더보기</button>
+                    <button type="button" className={styles.moreButton} title="더보기" aria-label={`${details.name} 더보기`} aria-expanded={expanded} aria-controls={toolsId} onClick={() => setExpandedProjectKey(expanded ? null : key)}><MoreIcon size={20} /></button>
                   </div>
                   <div id={toolsId} className={styles.secondaryActions} hidden={!expanded} onKeyDown={(event) => { if (event.key === "Escape") { setExpandedProjectKey(null); event.currentTarget.previousElementSibling?.querySelector('[aria-expanded]')?.focus(); } }}>
                     {canOpenViewer && !project.sessionOnly && <button type="button" disabled={Boolean(editingId)} onClick={() => setLinkTarget({ id: viewerProjectId, name: details.name, layout: localOnly ? project.layout : null, localOnly, draft: details.isDraft })}>뷰어 링크</button>}
                     {canOpenViewer && canUseDeveloperViewer() && <button type="button" disabled={Boolean(editingId)} onClick={() => navigateTo(`/viewer?project=${encodeURIComponent(viewerProjectId)}&developer=1`)}>테스트 뷰어</button>}
-                    {isLocal && <button type="button" disabled={bundleState.busy || Boolean(editingId)} onClick={() => exportBundle(project)}>프로젝트 내보내기</button>}
+                    {isLocal && <button type="button" disabled={bundleState.busy || Boolean(editingId)} onClick={() => exportBundle(project)}>내보내기</button>}
                     {isLocal && project.pendingSave && projectApiBase && <button type="button" disabled={bundleState.busy || Boolean(editingId)} onClick={() => enterProject(project)}>에디터에서 저장 재시도</button>}
                     {isLocal && project.pendingSave && project.serverProjectId && <button type="button" disabled={bundleState.busy || Boolean(editingId)} onClick={() => enterProject({ projectId: project.serverProjectId })}>서버본 확인</button>}
-                    <button type="button" className={styles.danger} aria-label={`${details.name} ${deleteServerId ? "프로젝트" : "로컬 저장본"} 삭제`} disabled={Boolean(editingId)} onClick={() => requestDelete(isLocal ? project.id : project.projectId, details.name, deleteServerId)}>{deleteServerId ? "프로젝트 삭제" : "로컬 삭제"}</button>
+                    <button type="button" className={styles.danger} aria-label={`${details.name} ${deleteServerId ? "" : "로컬 저장본 "}삭제`} disabled={Boolean(editingId)} onClick={() => requestDelete(isLocal ? project.id : project.projectId, details.name, deleteServerId)}>{deleteServerId ? "삭제" : "로컬 삭제"}</button>
                   </div>
                 </div>
               </div>
             </article>;
           })}
         </div>
-        {serverResult.nextCursor && <button type="button" disabled={serverResult.loading || Boolean(editingId) || deleteBusy} onClick={loadMoreProjects}>{serverResult.loading ? "불러오는 중…" : "프로젝트 더 보기"}</button>}
+        {serverResult.nextCursor && <button type="button" disabled={serverResult.loading || Boolean(editingId) || deleteBusy} onClick={loadMoreProjects}>{serverResult.loading ? "불러오는 중…" : "더 보기"}</button>}
       </>}
     </main>
     {deleteTarget && <ProjectDeleteDialog name={deleteTarget.name} serverDelete={Boolean(deleteTarget.serverId)} serverCopy={Boolean(result.projects.find((item) => item.id === deleteTarget.id)?.serverProjectId)} busy={deleteBusy} error={deleteError}

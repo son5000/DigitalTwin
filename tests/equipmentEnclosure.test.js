@@ -75,6 +75,16 @@ test("면별 일괄 제어는 앞뒤 모드를 독립적으로 적용하고 일�
   assert.equal(getEnclosure(cabinet({ doorControlMode: "UNKNOWN" })).doorControlMode, "INDIVIDUAL");
 });
 
+test("전체 문을 연 뒤 뒷문 하나만 닫고 전체를 닫을 수 있다", () => {
+  const item = cabinet({ doorCount: 2, doorControlMode: "GROUPED", rear: { doorCount: 2 } });
+  const toggle = (current, index, open, side) => withDoorOverrides(item, enclosureDoorOverride(item, current, index, open, side));
+  const opened = toggle(item, null, true, "ALL");
+  assert.deepEqual(captureEnclosureDoorState(opened), { frontOpen: [true, true], rearOpen: [true, true] });
+  const mixed = toggle(opened, 1, false, "REAR");
+  assert.deepEqual(captureEnclosureDoorState(mixed), { frontOpen: [true, true], rearOpen: [true, false] });
+  assert.deepEqual(captureEnclosureDoorState(toggle(mixed, null, false, "ALL")), { frontOpen: [false, false], rearOpen: [false, false] });
+});
+
 test("앞문 일괄 열기·닫기는 현재 앞문만 변경하고 뒷문·경첩·각도·개별 제어를 보존한다", () => {
   const equipment = cabinet({ doorControlMode: "GROUPED", doors: [{ open: true, angle: 100, hinge: "LEFT" }, { open: false, angle: 125, hinge: "RIGHT" }, { open: true }],
     rear: { doorCount: 2, doorControlMode: "GROUPED", doors: [{ open: false }, { open: true }] } });

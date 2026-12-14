@@ -423,8 +423,8 @@ export function withDoorOverrides(equipment, override) {
 export function enclosureDoorOverride(original, displayed, index, open, side = "FRONT") {
   const c = getEnclosure(displayed);
   return { key: JSON.stringify(original.enclosure),
-    open: c.doors.map((door, i) => side === "FRONT" && (i === index || index === null && i < c.doorCount) ? open : door.open),
-    rearOpen: c.rear.doors.map((door, i) => side === "REAR" && (i === index || index === null && i < c.rear.doorCount) ? open : door.open),
+    open: c.doors.map((door, i) => (side === "FRONT" || side === "ALL") && (i === index || index === null && i < c.doorCount) ? open : door.open),
+    rearOpen: c.rear.doors.map((door, i) => (side === "REAR" || side === "ALL") && (i === index || index === null && i < c.rear.doorCount) ? open : door.open),
   };
 }
 

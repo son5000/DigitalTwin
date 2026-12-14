@@ -56,6 +56,14 @@ test("hidden editor overlays release their geometry and rebuild without changing
     assert.equal(layer.markers.size, 0); assert.equal(layer.pointMarkers.size, 0);
     assert.deepEqual(host.children, [scan]); assert.equal(markerDisposed, true); assert.equal(scanDisposed, false);
     const thermal = normalizeSensorBinding({ id: "thermal", equipmentIds: ["equipment"], capabilities: ["THERMAL"], textureProjection: { enabled: true, kind: "THERMAL" } });
+    for (const sensorsVisible of [true, false]) {
+      layer.update({ sensors: [...sensors, thermal], displayLayers: { equipment: {
+        SENSORS: { visible: sensorsVisible }, CAMERAS: { visible: !sensorsVisible },
+      } } });
+      assert.equal(layer.markers.has("sensor"), sensorsVisible);
+      assert.equal(layer.markers.get("thermal").visible, sensorsVisible);
+      assert.equal(layer.markers.has("camera"), !sensorsVisible);
+    }
     layer.update({ sensors: [thermal], displayLayers: { equipment: hidden } });
     const thermalPose = layer.markers.get("thermal");
     assert.ok(thermalPose); // Hiding the camera model must not disable temperature projection.

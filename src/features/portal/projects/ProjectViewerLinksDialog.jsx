@@ -61,7 +61,7 @@ export default function ProjectViewerLinksDialog({ projectId, name, layout = nul
     <p className={styles.linkHint}>{localOnly
       ? "현재 구성은 이 브라우저에만 저장되어 있습니다. 다른 기기에서 열려면 서버에 게시해야 합니다."
       : draft ? "링크는 현재 편집 중인 내용이 아닌 마지막 공개본을 엽니다." : "링크는 서버에 공개된 최신 뷰어 구성을 엽니다."}</p>
-    <section className={styles.linkSection} aria-label="프로젝트 뷰어 링크">
+    <section className={styles.linkSection} aria-label="뷰어 링크">
       <div className={styles.linkRow}><span>기본 관측 화면</span><button type="button" aria-label="기본 관측 화면 링크 복사" onClick={() => copyLink(viewerLink(projectId), "기본 관측 화면")}>링크 복사</button></div>
     </section>
     <section className={styles.linkSection} aria-label="설비별 뷰어 링크">

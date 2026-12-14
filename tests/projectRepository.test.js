@@ -76,7 +76,7 @@ test("saved representative image replaces the project card fallback", () => {
     id: "captured",
     layout: { ...world("대표 이미지"), representativeImage: "data:image/png;base64,captured" },
   });
-  assert.equal(fallback.thumbnail, "/portal/workflow-site.svg");
+  assert.equal(fallback.thumbnail, null);
   assert.equal(captured.thumbnail, "data:image/png;base64,captured");
 });
 
@@ -96,7 +96,7 @@ test("step 1 photos from each saved equipment collection appear on local project
     storage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(world("다른 프로젝트")));
     const projects = readProjects(storage).projects;
     assert.equal(getProjectDetails(projects.find((item) => item.id === project.id)).thumbnail, photo);
-    assert.equal(getProjectDetails(projects.find((item) => item.id !== project.id)).thumbnail, "/portal/workflow-site.svg");
+    assert.equal(getProjectDetails(projects.find((item) => item.id !== project.id)).thumbnail, null);
   }
 });
 
@@ -113,7 +113,7 @@ test("project snapshots keep priority and equipment photo updates and removal us
   assert.equal(getProjectDetails({ layout: { ...layout, representativeImage: oldPhoto } }).thumbnail, oldPhoto);
   layout.equipmentByFloorId.floor[0].metadata.representativeImage = null;
   storage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(layout));
-  assert.equal(getProjectDetails(readProjects(storage).projects[0]).thumbnail, "/portal/workflow-site.svg");
+  assert.equal(getProjectDetails(readProjects(storage).projects[0]).thumbnail, null);
 });
 
 test("equipment without a persistent photo is skipped when resolving the card image", () => {

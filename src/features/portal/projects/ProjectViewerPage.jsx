@@ -496,6 +496,7 @@ function SavedWorldViewer({ project, requestedEquipmentId, operationsSection, op
     </ViewerOverlayContext>
     </div>
     <ViewerServicePanel active={activeService} initialRecord={operationsRecord} onNavigate={navigateViewerService} onClose={() => setActiveService(null)} operations={operations} directory={directory} onLocate={(key) => { const node = tree.nodes.get(key); if (node) selectTreeNode(node); }} projectName={details.name}
+      editorHref={`/editor?project=${encodeURIComponent(project.id)}`}
       viewerLinks={<>        <section className={viewerStyles.linkTools} aria-label="뷰어 링크"><button type="button" onClick={() => copyViewerLink()}>공간 링크 복사</button>
           {activeEquipment && <button type="button" onClick={() => copyViewerLink(activeEquipment.id)}>설비 링크 복사</button>}
           {linkNotice && <p role="status">{linkNotice}</p>}{copiedLink && <input aria-label="복사할 뷰어 링크" readOnly value={copiedLink} onFocus={(event) => event.target.select()} />}

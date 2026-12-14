@@ -1,7 +1,7 @@
 import { getSensorCapabilities } from "./equipmentDetailModel.js";
 
 export function sensorOverlayKind(sensor) {
-  return getSensorCapabilities(sensor).some((kind) => ["VISION", "THERMAL"].includes(kind)) ? "CAMERAS" : "SENSORS";
+  return getSensorCapabilities(sensor).includes("VISION") ? "CAMERAS" : "SENSORS";
 }
 
 export function sceneOverlayVisible(layers, kind, fallback = false) {

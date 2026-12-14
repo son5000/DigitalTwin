@@ -9,7 +9,7 @@ export default function ViewerLoadingScreen({ equipmentId, projectName, projectL
   const total = counts ? Number(counts[2]) : 0;
   const scanning = Boolean(scanStatus && (scanStatus.includes("불러오는 중") || scanStatus.includes("표시 중")));
   const progress = scanning && total > 0 ? Math.round(loaded / total * 100) : null;
-  const detail = projectLoading ? "프로젝트 화면을 준비하고 있습니다." : "화면 구성 중입니다.";
+  const detail = projectLoading ? "프로젝트 화면을 준비하고 있습니다." : "잠시만 기다려 주세요.";
 
   return <div className={`${styles.backdrop} ${projectLoading ? styles.fullPage : ""}`} role="status" aria-live="polite" aria-busy="true">
     <div className={styles.panel}>

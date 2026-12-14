@@ -82,14 +82,14 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, activePa
   const equipment = sceneProps.equipment ?? sceneProps.equipmentList?.find((item) => item.id === equipmentId);
   const model = useMemo(() => modelReference(equipment, sceneProps.assetBindings), [equipment, sceneProps.assetBindings]);
   const compatibleRois = useMemo(() => monitoring.rois.filter((roi) => roi.equipmentId !== equipmentId || !roi.surface?.model?.version || roi.surface.model.version === model.version), [monitoring.rois, equipmentId, model.version]);
-  const projectionSensors = sceneProps.sensors ?? EMPTY_SENSORS;
   const developerTools = !editorMode && isDeveloperViewer(window.location.search);
-  const simulation = useViewerSimulation({ allowed: developerTools, equipment, equipmentId, modelVersion: model.version, rois: compatibleRois, sensors: projectionSensors });
+  const simulation = useViewerSimulation({ allowed: developerTools, equipment, equipmentId, modelVersion: model.version, rois: compatibleRois, sensors: sceneProps.sensors ?? EMPTY_SENSORS });
+  const projectionSensors = simulation.projectionSensors;
   const storedProject = readProjects().projects.find((project) => project.id === projectId || project.serverProjectId === projectId);
   const backendProject = Boolean(projectApiBase) && (!storedProject || storedProject.storageMode === "SERVER");
   const liveTelemetry = useEquipmentTelemetry(projectId, equipmentId, compatibleRois, editorMode || simulation.active || backendProject);
   const telemetry = simulation.telemetry ?? liveTelemetry;
-  const projectionFrames = useSensorProjectionFrames(projectionSensors, simulation.active, { live: !editorMode });
+  const projectionFrames = useSensorProjectionFrames(projectionSensors, false, { live: !editorMode && !simulation.active });
   const localCamera = useRef(null);
   const viewerCamera = editorMode && sceneProps.cameraController ? sceneProps.cameraController : localCamera;
   const [activeVirtualCameraId, setActiveVirtualCameraId] = useState(initialRoi?.observationPoint?.virtualCameraRegion?.cameraId ?? null);
@@ -161,7 +161,10 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, activePa
     return { textures: bases.flatMap((base) => ["VISION", "THERMAL"].map((kind) => ({ ...base, kind, mapping: "UV", url: demoFrame(kind) }))),
       hotspots: bases.map((base) => ({ ...base, position: [0, (equipment.dimensions?.height ?? 1) * .55, (equipment.dimensions?.depth ?? 1) * .5], db: 65.4, radius: .08 })) };
   }, [telemetry.demo, telemetry.simulated, telemetry.textures, telemetry.hotspots, equipment, equipmentId, model.version, demoFrameTime]);
-  const textures = useMemo(() => [...layerData.textures, ...projectionFrames, ...(simulation.snapshot?.frames ?? [])], [layerData.textures, projectionFrames, simulation.snapshot]);
+  const textures = useMemo(() => {
+    const sampleIds = new Set(projectionFrames.filter((frame) => frame.sample && frame.kind === "THERMAL" && frame.temperatureGrid).map((frame) => frame.bindingId));
+    return [...layerData.textures, ...projectionFrames, ...simulation.thermalFrames.filter((frame) => !sampleIds.has(frame.bindingId))];
+  }, [layerData.textures, projectionFrames, simulation.thermalFrames]);
   const sampledCameraId = currentDraft?.observationPoint?.virtualCameraRegion?.cameraId;
   const cameraSample = sampledCameraId ? cameraOverview : null;
   const directSampleTextures = sampledCameraId ? null : textures;
@@ -253,9 +256,7 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, activePa
   const cameraThermalReadouts = useMemo(() => projectionSensors.filter((sensor) => getSensorCapabilities(sensor).includes("THERMAL")
     && (sensor.textureProjection?.equipmentId ?? sensor.equipmentIds?.[0]) === equipmentId)
     .map((sensor, index) => {
-      const frame = (simulation.active && simulation.snapshot?.frames.find((item) => item.bindingId === sensor.id
-        && item.kind === "THERMAL" && isFreshMeasurement(item, telemetry.now)))
-        || sensorProjectionFrame(sensor, textures, telemetry.now, telemetry.demo);
+      const frame = sensorProjectionFrame(sensor, textures, telemetry.now, telemetry.demo);
       return { id: sensor.id, name: sensor.name?.trim() || `열화상 카메라 ${index + 1}`,
         identifier: sensor.serialNumber || sensor.serverSensorId || sensor.id,
         projectionEnabled: sensor.textureProjection?.enabled && sensor.textureProjection.kind === "THERMAL",
@@ -263,7 +264,7 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, activePa
         measuredAt: frame?.measuredAt ?? frame?.loadedAt ?? null,
         summary: thermalFrameSummary(frame?.temperatureGrid), grid: frame?.temperatureGrid ?? null, history: thermalFrameHistory(frame) };
     }),
-  [projectionSensors, textures, telemetry.now, telemetry.demo, equipmentId, simulation.active, simulation.snapshot]);
+  [projectionSensors, textures, telemetry.now, telemetry.demo, equipmentId]);
   const simulationFrameFresh = simulation.active && simulation.snapshot?.grid && isFreshMeasurement({
     measuredAt: simulation.pulse.measuredAt, staleAfterMs: 60000, quality: "GOOD",
   }, telemetry.now);

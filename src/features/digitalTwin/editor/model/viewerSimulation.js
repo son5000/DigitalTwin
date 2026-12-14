@@ -4,6 +4,16 @@ import { getEnclosure, getEnclosureDoorLabel, getEnclosureScanSlot } from "./equ
 import { getEquipmentCoordinateFrame, modelToReference, modelToScanSlot, scanSlotForModelPosition } from "./equipmentCoordinateFrame.js";
 import { isObservationRoi, roiToObservationPoint } from "./roiMonitoring.js";
 import { temperatureSummary } from "./thermalFrame.js";
+import { isImageOnlyBinding } from "./visionSurfaceBinding.js";
+
+export function simulationProjectionSensor(sensor, equipmentId) {
+  const projection = sensor.textureProjection;
+  if (isImageOnlyBinding(sensor) || !getSensorCapabilities(sensor).includes("THERMAL")
+    || (projection?.equipmentId ?? sensor.equipmentIds?.[0]) !== equipmentId
+    || (projection?.enabled && projection.kind === "THERMAL")) return sensor;
+  return { ...sensor, textureProjection: { ...projection, enabled: true, kind: "THERMAL", equipmentId,
+    target: "BOTH", surfaceId: "", meshPath: null } };
+}
 
 const generalRois = (rois) => rois.filter((roi) => isObservationRoi(roi)
   && roi.measurements?.some((item) => item.metric === "GENERAL"));

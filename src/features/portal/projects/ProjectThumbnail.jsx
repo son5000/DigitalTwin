@@ -55,6 +55,15 @@ export default function ProjectThumbnail({ source, name, preview }) {
     };
   }, [open]);
 
+  if (!source) return <div className={`${styles.thumbnail} ${styles.thumbnailPlaceholder}`} role="img" aria-label={`${name} 대표 이미지 없음`}>
+    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="3" width="18" height="18" rx="3" />
+      <circle cx="8" cy="8" r="1.5" />
+      <path d="m3 17 5-5 4 4 3-3 6 6" />
+    </svg>
+    <span>대표 이미지 없음</span>
+  </div>;
+
   const image = <img className={styles.thumbnail} src={source} alt={`${name} 대표 이미지`} width="800" height="480" />;
   if (!preview) return image;
   return <>

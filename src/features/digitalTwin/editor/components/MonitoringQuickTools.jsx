@@ -9,6 +9,6 @@ export default function MonitoringQuickTools({ panel, thermalActive, alarmCount,
   return <div className={styles.panelTools} data-viewer-actions role="group" aria-label="관측 도구">
     <button type="button" className={styles.quickTool} aria-expanded={panel === "AUDIO"} disabled={disabled} onClick={() => onPanelChange(panel === "AUDIO" ? null : "AUDIO")} title="위치 또는 ROI의 초음파 데이터"><UltrasonicIcon /><span>초음파</span></button>
     <button type="button" className={styles.quickTool} aria-pressed={thermalActive} aria-expanded={panel === "THERMAL"} disabled={disabled} onClick={onThermalToggle} title={thermalActive ? "열화상 끄기" : "열화상 켜기"}><ThermalIcon /><span>열화상</span></button>
-    <button type="button" className={styles.quickTool} aria-expanded={panel === "ALARMS"} disabled={disabled} onClick={() => onPanelChange(panel === "ALARMS" ? null : "ALARMS")} title={`미확인 경고 ${alarmCount}건`}><BellIcon /><span>경고</span>{alarmCount > 0 && <small className={styles.alarmCount}>{alarmCount}</small>}</button>
+    <button type="button" className={styles.quickTool} aria-expanded={panel === "ALARMS"} disabled={disabled} onClick={() => onPanelChange(panel === "ALARMS" ? null : "ALARMS")} title={`미확인 알림 ${alarmCount}건`}><BellIcon /><span>알림</span>{alarmCount > 0 && <small className={styles.alarmCount}>{alarmCount}</small>}</button>
   </div>;
 }

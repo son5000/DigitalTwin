@@ -3,7 +3,7 @@ import { observationReadings, observationStatus } from "../model/observationRead
 import { isObservationRoi, roiToObservationPoint } from "../model/roiMonitoring.js";
 import { temperatureSummary } from "../model/thermalFrame.js";
 import { getSensorCapabilities } from "../model/equipmentDetailModel.js";
-import { createSimulationSnapshot, createSimulationZones, rotatingSimulationZones, simulationTemperatureGrid } from "../model/viewerSimulation.js";
+import { createSimulationSnapshot, createSimulationZones, rotatingSimulationZones, simulationProjectionSensor, simulationTemperatureGrid } from "../model/viewerSimulation.js";
 
 const EMPTY = [];
 
@@ -28,13 +28,15 @@ export default function useViewerSimulation({ allowed, equipment, equipmentId, m
   const rotationRef = useRef(0);
   const scoped = useMemo(() => rois.filter((roi) => roi.equipmentId === equipmentId), [rois, equipmentId]);
   const zones = useMemo(() => createSimulationZones(equipment, scoped), [equipment, scoped]);
-  const thermalCameras = useMemo(() => sensors.filter((sensor) => getSensorCapabilities(sensor).includes("THERMAL")
+  const projectionSensors = useMemo(() => allowed && active
+    ? sensors.map((sensor) => simulationProjectionSensor(sensor, equipmentId)) : sensors, [allowed, active, sensors, equipmentId]);
+  const thermalCameras = useMemo(() => projectionSensors.filter((sensor) => getSensorCapabilities(sensor).includes("THERMAL")
     && (sensor.textureProjection?.equipmentId ?? sensor.equipmentIds?.[0]) === equipmentId)
     .map((sensor, index, all) => ({ id: sensor.id, name: sensor.name?.trim() || `열화상 카메라 ${index + 1}`,
       identifier: sensor.serialNumber || sensor.serverSensorId || sensor.id,
       projectionEnabled: sensor.textureProjection?.enabled && sensor.textureProjection.kind === "THERMAL",
       averageTemperature: cameraTemperatures[sensor.id] ?? 48 + (index - (all.length - 1) / 2) * 6,
-      index })), [sensors, equipmentId, cameraTemperatures]);
+      index })), [projectionSensors, equipmentId, cameraTemperatures]);
   const projectedThermalCount = thermalCameras.length;
   const setCameraTemperature = (id, value) => {
     if (!Number.isFinite(value)) return;
@@ -85,6 +87,11 @@ export default function useViewerSimulation({ allowed, equipment, equipmentId, m
   [active, thermalCameras, pulse.sequence]);
   const cameraReadouts = useMemo(() => thermalCameras.map((camera) => ({ ...camera,
     summary: temperatureSummary(thermalGrids[camera.id]) })), [thermalCameras, thermalGrids]);
+  const frameTime = Math.floor(now / 5000) * 5000;
+  const thermalFrames = useMemo(() => !allowed || !active ? EMPTY : thermalCameras.map((camera) => ({
+    bindingId: camera.id, kind: "THERMAL", dataSource: "SIMULATION", quality: "GOOD",
+    measuredAt: new Date(frameTime).toISOString(), staleAfterMs: 15000, temperatureGrid: thermalGrids[camera.id],
+  })), [allowed, active, thermalCameras, thermalGrids, frameTime]);
   const snapshot = useMemo(() => !allowed || !active || !pulse.measuredAt ? null : createSimulationSnapshot({
     equipmentId, modelVersion, rois: scoped, selectedRoiId: targetId, sensors, zones,
     activeZoneIds: pulse.activeZoneIds, temperatureGrid: grid, thermalGrids,
@@ -113,5 +120,5 @@ export default function useViewerSimulation({ allowed, equipment, equipmentId, m
     scoped, zones, zoneStatuses, projectedThermalCount, thermalCameras: cameraReadouts, setCameraTemperature, targetId, setSelectedRoiId,
     levelDb, setLevelDb, averageTemperature, setAverageTemperature, peakHz, setPeakHz,
     gaugeValue, setGaugeValue, alternateState, setAlternateState, ledColor, setLedColor,
-    pulse, snapshot, telemetry, inject, triggerAlarm, clear };
+    pulse, snapshot, telemetry, projectionSensors, thermalFrames, inject, triggerAlarm, clear };
 }

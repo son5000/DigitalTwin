@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createServer } from "vite";
 import { fileURLToPath } from "node:url";
 import * as THREE from "three";
+import { simulationProjectionSensor, simulationTemperatureGrid } from "../src/features/digitalTwin/editor/model/viewerSimulation.js";
 
 test("dense thermal receivers retain triangles and respect sensor FOV, rotation and moving occluders", async () => {
   const vite = await createServer({ configFile: false, envDir: false, server: { middlewareMode: true, hmr: false, ws: false, watch: null },
@@ -16,9 +17,10 @@ test("dense thermal receivers retain triangles and respect sensor FOV, rotation 
   actual.add(receiver); host.add(actual, proxy, marker); marker.rotation.x = Math.PI / 2;
   const blocker = new THREE.Mesh(new THREE.PlaneGeometry(.5, .5), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
   blocker.position.set(1, 0, -1); proxy.add(blocker);
-  const now = Date.now(), sensor = { id: "thermal", equipmentIds: ["E"], fieldOfView: 50, aspectRatio: 1, near: .1, far: 4,
-    textureProjection: { enabled: true, kind: "THERMAL", target: "ACTUAL", equipmentId: "E" } };
-  const options = { now, mode: "THERMAL", textures: [{ bindingId: "thermal", kind: "THERMAL", measuredAt: new Date(now).toISOString(), quality: "GOOD", temperatureGrid: { width: 2, height: 2, values: [20, 30, 40, 50] } }] };
+  const now = Date.now(), registered = { id: "thermal", equipmentIds: ["E"], fieldOfView: 50, aspectRatio: 1, near: .1, far: 4, capabilities: ["THERMAL"] };
+  const sensor = simulationProjectionSensor(registered, "E");
+  assert.equal(registered.textureProjection, undefined);
+  const options = { now, mode: "THERMAL", textures: [{ bindingId: "thermal", kind: "THERMAL", dataSource: "SIMULATION", measuredAt: new Date(now).toISOString(), quality: "GOOD", temperatureGrid: simulationTemperatureGrid(45, 0, 0) }] };
   let depthPasses = 0, depthNear = Infinity, disposed = false, layer, guide;
   geometry.addEventListener("dispose", () => { disposed = true; });
   const renderer = { getRenderTarget: () => null, getViewport: (v) => v.set(0, 0, 100, 100), getScissor: (v) => v.set(0, 0, 100, 100),
@@ -36,7 +38,7 @@ test("dense thermal receivers retain triangles and respect sensor FOV, rotation 
     layer.update(); assert.equal(depthPasses, cached, "Unchanged scene reuses depth");
     blocker.position.x = 0; layer.update();
     assert.ok(depthPasses > cached, "Moving a nested blocker refreshes depth even with unchanged roots");
-    assert.equal(pick(), null, "A shelf blocks the receiver behind it");
+    assert.equal(pick()?.object, blocker, "The shelf receives the projection and blocks the surface behind it");
     blocker.position.x = 1; layer.update(); assert.ok(pick());
     receiver.position.z = 1.95; layer.update();
     assert.equal(pick(), null, "A surface before the configured start distance must not receive thermal pixels");

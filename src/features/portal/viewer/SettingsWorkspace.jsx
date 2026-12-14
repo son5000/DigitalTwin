@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { EditIcon } from "@/components/icons";
+import { navigateTo } from "../../customAssets/core/customAssetNavigation";
 import styles from "./SettingsWorkspace.module.css";
 import formStyles from "./ViewerOperationsPage.module.css";
 
@@ -57,7 +59,12 @@ export default function SettingsWorkspace({ settings, onSave, onDirtyChange, onB
       </button>)}
     </nav>
     <section id="settings-category-content" className={styles.panel} aria-labelledby="settings-category-title">
-      <header className={styles.heading}><h2 id="settings-category-title">{section.title}</h2><p>{section.description}</p></header>
+      <header className={styles.heading}>
+        <div><h2 id="settings-category-title">{section.title}</h2><p>{section.description}</p></div>
+        {settings.editorHref && <button type="button" data-viewer-action onClick={() => onBeforeNavigate(() => navigateTo(settings.editorHref))}>
+          <EditIcon size={16} /> 프로젝트 편집
+        </button>}
+      </header>
       <Panel key={section.id} settings={settings} onSave={onSave} onDirtyChange={onDirtyChange} />
     </section>
   </div>;

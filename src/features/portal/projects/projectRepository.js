@@ -213,12 +213,11 @@ export function getProjectDetails(project) {
   const { layout } = project;
   const scope = layout.observationWorkflow?.scopeType ?? "SITE";
   const names = { SITE: "전체 공간·부지", BUILDING: "건물 중심 관측", SINGLE_EQUIPMENT: "단일 설비 관측", MULTI_EQUIPMENT: "다중 설비 관측", CUSTOM: "사용자 정의" };
-  const image = scope.includes("EQUIPMENT") ? "sensors" : scope === "BUILDING" ? "building" : "site";
   const date = new Date(layout.savedAt);
   return {
     name: getProjectName(layout),
     scope: names[scope] ?? names.SITE,
-    thumbnail: getRepresentativeImage(layout) ?? `/portal/workflow-${image}.svg`,
+    thumbnail: getRepresentativeImage(layout) ?? null,
     modified: Number.isNaN(date.getTime()) ? "수정일 정보 없음" : date.toLocaleString("ko-KR", { dateStyle: "medium", timeStyle: "short" }),
     isDraft: layout.projectStatus === "DRAFT" || layout.observationWorkflow?.configured === false,
     status: layout.projectStatus === "DRAFT" || layout.observationWorkflow?.configured === false ? "작업 중" : "저장 완료",

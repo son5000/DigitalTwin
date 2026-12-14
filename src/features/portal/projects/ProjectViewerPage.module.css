@@ -23,7 +23,7 @@
 
 /* Viewer-only chrome: shared editor controls keep their own layout and theme. */
 .layout .sceneTools button,
-.layout .controlDock [data-viewer-control="doors"] button,
+.layout .controlDock [data-viewer-control="doors"] section button,
 .layout .controlDock > div:last-child {
   color: var(--viewer-ink);
   border: 1px solid var(--viewer-border);
@@ -35,7 +35,7 @@
 .layout .sceneTools button { font-weight: 500; letter-spacing: -.01em; }
 .layout .sceneTools button > svg { color: var(--viewer-accent); }
 .layout .sceneTools button:not(:disabled):hover,
-.layout .controlDock [data-viewer-control="doors"] button:not(:disabled):hover {
+.layout .controlDock [data-viewer-control="doors"] section button:not(:disabled):hover {
   border-color: transparent var(--viewer-accent) var(--viewer-accent) transparent;
   background: var(--viewer-selected);
 }
