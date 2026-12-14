@@ -1,14 +1,27 @@
-import { IconBase } from "@/components/icons/IconBase";
 import { BellIcon } from "@/components/icons/actionIcons";
 import styles from "./MonitoringRoiWorkspace.module.css";
 
-function ThermalIcon() { return <IconBase><path d="M9 14.5V5a3 3 0 0 1 6 0v9.5a5 5 0 1 1-6 0Z" /><path d="M12 8v9m7-11h2m-2 4h2" /><circle cx="12" cy="18" r="1" /></IconBase>; }
-function UltrasonicIcon() { return <IconBase><path d="M3 8h7v8H3z" /><circle cx="6.5" cy="12" r="2" /><path d="M13 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12" /></IconBase>; }
-
-export default function MonitoringQuickTools({ panel, thermalActive, alarmCount, disabled, onPanelChange, onThermalToggle }) {
+export default function MonitoringQuickTools({ panel, thermalActive, alarms, readKey, disabled, onPanelChange, onThermalToggle }) {
+  const [seen, setSeen] = useState(() => {
+    try { return new Set(JSON.parse(localStorage.getItem(readKey) || "[]")); }
+    catch { return new Set(); }
+  });
+  const unread = alarms.filter((alarm) => !alarm.acknowledgedAt && !seen.has(alarm.id));
+  const alarmCount = panel === "ALARMS" ? 0 : unread.length;
+  if (panel === "ALARMS" && unread.length) {
+    const next = new Set(seen);
+    for (const alarm of unread) next.add(alarm.id);
+    setSeen(next);
+  }
+  useEffect(() => {
+    if (seen.size) {
+      try { localStorage.setItem(readKey, JSON.stringify([...seen])); } catch { /* Retain read state in memory. */ }
+    }
+  }, [readKey, seen]);
   return <div className={styles.panelTools} data-viewer-actions role="group" aria-label="관측 도구">
-    <button type="button" className={styles.quickTool} aria-expanded={panel === "AUDIO"} disabled={disabled} onClick={() => onPanelChange(panel === "AUDIO" ? null : "AUDIO")} title="위치 또는 ROI의 초음파 데이터"><UltrasonicIcon /><span>초음파</span></button>
-    <button type="button" className={styles.quickTool} aria-pressed={thermalActive} aria-expanded={panel === "THERMAL"} disabled={disabled} onClick={onThermalToggle} title={thermalActive ? "열화상 끄기" : "열화상 켜기"}><ThermalIcon /><span>열화상</span></button>
-    <button type="button" className={styles.quickTool} aria-expanded={panel === "ALARMS"} disabled={disabled} onClick={() => onPanelChange(panel === "ALARMS" ? null : "ALARMS")} title={`미확인 알림 ${alarmCount}건`}><BellIcon /><span>알림</span>{alarmCount > 0 && <small className={styles.alarmCount}>{alarmCount}</small>}</button>
+    <button type="button" className={styles.quickTool} aria-expanded={panel === "AUDIO"} disabled={disabled} onClick={() => onPanelChange(panel === "AUDIO" ? null : "AUDIO")} title="위치 또는 ROI의 초음파 데이터"><span>초음파</span></button>
+    <button type="button" className={styles.quickTool} aria-pressed={thermalActive} aria-expanded={panel === "THERMAL"} disabled={disabled} onClick={onThermalToggle} title={thermalActive ? "열화상 끄기" : "열화상 켜기"}><span>열화상</span></button>
+    <button type="button" className={styles.quickTool} aria-expanded={panel === "ALARMS"} disabled={disabled} onClick={() => onPanelChange(panel === "ALARMS" ? null : "ALARMS")} aria-label={`알림, 읽지 않은 알림 ${alarmCount}건`} title={`읽지 않은 알림 ${alarmCount}건`}><BellIcon />{alarmCount > 0 && <small aria-hidden="true" className={styles.alarmCount}>{alarmCount > 99 ? "99+" : alarmCount}</small>}</button>
   </div>;
 }
+import { useEffect, useState } from "react";
