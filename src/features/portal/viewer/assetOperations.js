@@ -1,4 +1,4 @@
-export const ASSET_TABS = { overview: "현황", info: "자산 정보", people: "담당자·AS센터", tickets: "고장·정비 접수", reports: "운영 보고서" };
+export const ASSET_TABS = { overview: "현황", notifications: "알림", info: "자산 정보", people: "담당자·AS센터", tickets: "고장·정비 접수", reports: "운영 보고서" };
 export const ASSET_SERVICES = ["assets", "people", "tickets", "reports"];
 export const PRIMARY_SERVICES = ["assets", "notifications", "settings", "profile"];
 

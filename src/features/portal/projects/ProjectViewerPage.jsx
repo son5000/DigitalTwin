@@ -257,9 +257,11 @@ function SavedWorldViewer({ project, requestedEquipmentId, operationsSection, op
       id: item.id ?? `event-${index}`, severity: item.severity ?? item.status ?? "info",
       title: item.title ?? item.name ?? "운영 이벤트", message: item.message ?? item.description ?? "상세 내용을 확인해 주세요.",
       time: item.time ?? item.createdAt ?? item.occurredAt,
-      assetId: [...tree.nodes.values()].find((node) => ["EQUIPMENT", "SITE_OBJECT"].includes(node.type) && node.id === (item.equipmentId ?? item.assetId))?.key,
+      occurredAt: item.occurredAt,
+      assetId: item.assetId,
+      equipmentId: item.equipmentId,
     }));
-  }, [layout, tree]);
+  }, [layout]);
   const operations = useViewerOperations(project.id, notifications, project.serverProjectId || (project.storageMode === "SERVER" ? project.id : null));
   const markSelected = useCallback((key) => setTreeSelection((current) => ({ key, version: current.version + 1 })), []);
   const selectBuilding = useCallback((id) => {
@@ -379,7 +381,9 @@ function SavedWorldViewer({ project, requestedEquipmentId, operationsSection, op
       data-camera-list={Boolean((showEquipment || equipmentDetail) && layout.viewerPreset?.virtualCameras?.[equipmentId]?.length)}>
       <aside className={`${portalStyles.sidebar} ${sidebarVisible ? "" : portalStyles.sidebarCollapsed}`} data-camera-safe-ui={sidebarVisible ? "left" : undefined} aria-label="프로젝트 관측 메뉴" inert={!sidebarVisible}>
         <div className={portalStyles.workspace}>
-          <button type="button" className={portalStyles.collapseButton} data-viewer-action onClick={toggleSidebar} aria-label={sidebarVisible ? "메뉴 접기" : "메뉴 펼치기"} aria-expanded={sidebarVisible}><ChevronRightIcon size={16} /></button>
+          <button type="button" className={portalStyles.collapseButton} onClick={toggleSidebar} aria-label="좌측 패널 접기" title="좌측 패널 접기" aria-expanded={sidebarVisible}>
+            <ChevronRightIcon size={16} />
+          </button>
           <strong>{details.name}</strong><small>{sidebarTree.config.label}</small>
         </div>
         {(isolatedEquipmentView || (!equipmentScope && equipmentContext)) && <nav className={viewerStyles.parentNavigation} aria-label="설비 관측 탐색">
@@ -425,7 +429,7 @@ function SavedWorldViewer({ project, requestedEquipmentId, operationsSection, op
       {detailOpen && <aside className={`${portalStyles.detailPanel} ${portalStyles.detailPanelOpen} ${monitoringStyles.viewerPanel}`} data-camera-safe-ui={detailOpen ? "right" : undefined} aria-label={buildingDetails ? "건축물 상세 정보" : "관측 지표"} inert={!detailOpen}>
         <div className={portalStyles.detailHeader}>
           <div>{!(equipmentContext || showEquipment) && <span>{buildingDetails ? "건축물 상세 관측" : "월드 관측"}</span>}<h2>{buildingDetails?.building.name || selectedItem?.name || details.name}</h2>{!(equipmentContext || showEquipment) && <p>{buildingDetails ? "저장된 도면과 층별 설비" : "프로젝트 전체 관측 현황"}</p>}</div>
-          <button type="button" className={portalStyles.iconButton} data-viewer-action onClick={() => setDetailOpen(false)} aria-label="상세 패널 닫기"><CloseIcon size={18} /></button>
+          <button type="button" className={portalStyles.panelCloseButton} onClick={() => setDetailOpen(false)} aria-label="상세 패널 닫기" title="상세 패널 닫기"><CloseIcon size={16} /></button>
         </div>
         {buildingDetails ? <>
           <section className={portalStyles.detailSection}>

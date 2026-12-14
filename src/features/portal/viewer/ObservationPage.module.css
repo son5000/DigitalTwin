@@ -145,12 +145,22 @@
   border-radius: 16px;
   box-shadow: 0 12px 35px rgb(0 0 0 / 28%);
 }
-.workspace { position: relative; min-height: 84px; padding: 8px 10px 16px; overflow: hidden; }
+.workspace { position: relative; min-height: 60px; border-bottom: 1px solid var(--portal-border); padding: 8px 48px 16px 10px; overflow: hidden; }
 .workspace > span { display: block; color: var(--portal-faint); font-size: 11px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
-.workspace strong { display: block; margin-top: 7px; padding-right: 20px; overflow: hidden; color: var(--portal-text); font-size: 15px; font-weight: 750; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.workspace strong { display: block; margin-top: 7px; overflow: hidden; color: var(--portal-text); font-size: 15px; font-weight: 750; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
 .workspace small { display: block; margin-top: 4px; color: var(--portal-muted); font-size: 12px; line-height: 1.4; white-space: nowrap; }
-.collapseButton { position: absolute; top: 3px; right: 0; width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--portal-muted); cursor: pointer; transform: rotate(180deg); }
-.collapseButton:hover { background: rgb(104 157 224 / 12%); color: var(--portal-text); }
+.collapseButton { position: absolute; top: 9px; right: 2px; }
+.panelCloseButton { align-self: center; flex: none; }
+.collapseButton, .panelCloseButton {
+  display: grid; place-items: center; width: 32px; height: 32px; padding: 0;
+  border: 0; border-radius: 6px; background: transparent; color: var(--portal-muted); cursor: pointer;
+}
+.collapseButton svg { transform: rotate(180deg); }
+@media (hover: hover) {
+  :is(.collapseButton, .panelCloseButton):hover { background: color-mix(in srgb, currentColor 9%, transparent); color: var(--portal-text); }
+}
+:is(.collapseButton, .panelCloseButton):active { background: color-mix(in srgb, currentColor 15%, transparent); }
+:is(.collapseButton, .panelCloseButton):focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 
 .search { height: 40px; flex: 0 0 40px; display: flex; align-items: center; gap: 9px; margin: 0 3px 12px; padding: 0 11px; border: 1px solid var(--portal-border); border-radius: 7px; background: rgb(150 190 234 / 7%); color: var(--portal-muted); }
 .search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--portal-text); font-size: 13px; line-height: 1.4; }
@@ -196,16 +206,16 @@
 .statusCard > i { width: 18px; height: 18px; flex: 0 0 18px; display: grid; place-items: center; border-radius: 50%; background: var(--status); color: #142033; font-size: 11px; font-style: normal; font-weight: 800; }
 .statusCard strong { color: var(--status); font-size: 13px; font-weight: 750; }
 .statusCard p { margin: 5px 0 0; color: var(--portal-muted); font-size: 12px; line-height: 1.55; word-break: keep-all; }
-.detailSection { padding: 20px 0; border-bottom: 1px solid var(--portal-border); }
+.detailSection { padding: 16px 0; border-bottom: 1px solid var(--portal-border); }
 .detailSection > header { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--portal-text); font-size: 13px; font-weight: 750; line-height: 1.35; }
 .detailSection > header small { color: var(--portal-muted); font-size: 11px; font-weight: 500; }
-.detailSection > header b { padding: 3px 8px; border-radius: 8px; background: rgb(77 141 255 / 15%); color: #8fb8ff; font-size: 11px; font-weight: 700; }
-.metricGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
-.metricGrid > div { padding: 10px; border-radius: 6px; background: var(--portal-surface); }
+.detailSection > header b { color: var(--portal-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.metricGrid { display: grid; margin-top: 10px; border-top: 1px solid var(--portal-border); }
+.metricGrid > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px 10px; padding: 8px 2px; border-bottom: 1px solid var(--portal-border); overflow-wrap: anywhere; }
 .metricGrid span { display: block; color: var(--portal-muted); font-size: 11px; font-weight: 600; line-height: 1.35; }
-.metricGrid strong { display: block; margin: 7px 0 5px; color: var(--portal-text); font-size: 19px; line-height: 1.25; letter-spacing: -.02em; }
+.metricGrid strong { display: block; margin: 0; font-variant-numeric: tabular-nums; text-align: right; color: var(--portal-text); font-size: 19px; line-height: 1.25; letter-spacing: -.02em; }
 .metricGrid strong em { color: var(--portal-muted); font-size: 11px; font-style: normal; font-weight: 550; }
-.metricGrid small { color: var(--portal-faint); font-size: 11px; line-height: 1.35; }
+.metricGrid small { grid-column: 1 / -1; text-align: right; color: var(--portal-muted); font-size: 11px; line-height: 1.35; }
 .metricGrid small.metricEmphasis { color: #f4b759; }
 .trendChart { height: 105px; display: flex; align-items: flex-end; gap: 8px; margin-top: 14px; padding: 14px 12px 0; border-radius: 7px; background: repeating-linear-gradient(to bottom, transparent 0, transparent 24px, var(--portal-border) 25px); }
 .trendChart i { flex: 1; min-width: 5px; border-radius: 4px 4px 0 0; background: linear-gradient(#64dce8, #3475e8); opacity: .88; }
@@ -312,5 +322,5 @@
 }
 
 @media (pointer: coarse) {
-  .iconButton, .collapseButton { min-width: 44px; min-height: 44px; }
+  .iconButton, .collapseButton, .panelCloseButton { min-width: 44px; min-height: 44px; }
 }

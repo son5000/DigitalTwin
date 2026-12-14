@@ -12,7 +12,6 @@ const ASSET_VISIBLE_ROWS = 5;
 function AssetOverview({ asset, data, onTab }) {
   const contacts = data.people.filter((person) => !person.archived);
   const pending = data.tickets.filter((item) => item.status !== "완료");
-  const alerts = data.notifications.filter((item) => item.status === "미확인");
   return <div className={styles.assetOverview}>
     <div className={styles.metrics}>
       <button type="button" onClick={() => onTab("tickets")}><span>미완료 접수</span><strong>{pending.length}<small>건</small></strong></button>
@@ -41,11 +40,6 @@ function AssetOverview({ asset, data, onTab }) {
         {data.tickets.length ? recent(data.tickets).map((item) => <button type="button" className={styles.summaryRow} key={item.id} onClick={() => onTab("tickets", item)}>
           <span><span>{item.title}</span><small>{item.priority} · {item.dueDate ? `예정 ${item.dueDate}` : "일정 미지정"}</small></span><span>{item.status}</span>
         </button>) : <p className={styles.hint}>이 자산에 등록된 접수가 없습니다.</p>}
-      </section>
-      <section className={styles.dashboardCard} aria-label="자산 알림 현황">
-        <div className={styles.cardHeading}><h3>미확인 알림 <span>{alerts.length}건</span></h3></div>
-        {alerts.length ? recent(alerts).map((item) => <div className={styles.summaryRow} key={item.id}><span><span>{item.title}</span><small>{item.message}</small></span></div>) : <p className={styles.hint}>이 자산에 연결된 미확인 알림이 없습니다.</p>}
-        <p className={styles.hint}>자산이 지정된 알림만 표시합니다.</p>
       </section>
     </div>
   </div>;
@@ -113,8 +107,9 @@ export default function AssetManagementWorkspace({ active, initialRecord, operat
                   {asset && <div className={styles.assetHeadingActions}><span className={styles.assetStatus}>{asset.status}</span>{asset.worldKey && !asset.missing && onLocate && <button type="button" onClick={() => leave(() => onLocate(asset.worldKey))}>뷰어에서 보기</button>}</div>}
                 </div>
                 {asset?.missing && <p role="status" className={styles.hint}>월드에서 제거된 자산입니다. 기존 관리 기록은 유지됩니다.</p>}
-                <nav className={styles.assetTabs} aria-label="자산 관리 하위 메뉴">{Object.entries(ASSET_TABS).map(([id, label]) => <button type="button" key={id} disabled={id === "info" && !asset} aria-current={context.tab === id ? "page" : undefined} onClick={() => selectTab(id)}>{label}</button>)}</nav>
+                <nav className={styles.assetTabs} aria-label="자산 관리 하위 메뉴">{Object.entries(ASSET_TABS).map(([id, label]) => <button type="button" key={id} disabled={["info", "notifications"].includes(id) && !asset} aria-current={context.tab === id ? "page" : undefined} onClick={() => selectTab(id)}>{label}</button>)}</nav>
                 {context.tab === "overview" ? asset ? <AssetOverview asset={asset} data={scoped} onTab={selectTab} /> : <div className={styles.empty}>자산을 선택하면 현황·담당자·접수·보고서가 해당 자산 기준으로 표시됩니다.<br />연결되지 않은 기존 기록은 위 하위 메뉴에서 전체 목록으로 확인할 수 있습니다.</div>
+                  : context.tab === "notifications" && !asset ? <p className={styles.empty}>알림을 확인할 자산을 선택하세요.</p>
                   : context.tab === "info" && !asset ? <p className={styles.empty}>정보를 편집할 자산을 선택하세요.</p>
                     : <ContentComponent {...contentProps} embedded key={`${asset?.id || "all"}:${context.tab}:${initialRecord?.id || (initialRecord ? "draft" : "list")}`} active={section} assetContext={asset} singleRecord={section === "assets"} initialRecord={section === "assets" ? asset : initialRecord} onDirtyChange={onDirtyChange} onCancel={section === "assets" ? () => selectTab("overview") : undefined} />}
               </>}

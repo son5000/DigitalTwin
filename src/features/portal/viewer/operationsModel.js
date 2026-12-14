@@ -103,7 +103,15 @@ export function ingestNotifications(data, incoming, now = new Date().toISOString
   incoming.forEach((item) => {
     // The same occurrence keeps its acknowledgment on subsequent viewer visits.
     const sourceKey = JSON.stringify([item.id, item.time ?? "", item.severity, item.title, item.message]);
-    if (notifications.some((entry) => entry.sourceKey === sourceKey)) return;
+    const index = notifications.findIndex((entry) => entry.sourceKey === sourceKey);
+    if (index !== -1) {
+      const existing = notifications[index];
+      if (!existing.assetId && !existing.equipmentId && (item.assetId || item.equipmentId)) {
+        notifications[index] = { ...existing, assetId: item.assetId, equipmentId: item.equipmentId };
+        changed = true;
+      }
+      return;
+    }
     changed = true;
     notifications.push({ ...item, id: crypto.randomUUID(), sourceKey, createdAt: Number.isNaN(Date.parse(item.time)) ? now : new Date(item.time).toISOString(), status: "미확인", history: [{ at: now, actor: "시스템", action: "수신 기록" }] });
   });

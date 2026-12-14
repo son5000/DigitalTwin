@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { CloseIcon } from "@/components/icons/actionIcons";
 import { ASSET_STATUSES, createOperationsReport, PRIORITIES, reportCsv, saveOperationRecord, SERVICE_TITLES, TICKET_STATUSES, updateNotification } from "./operationsModel.js";
 import AssetManagementWorkspace from "./AssetManagementWorkspace.jsx";
+import { notificationPeriod, notificationTime } from "./notificationPeriod.js";
 import OperationsStatus from "./OperationsStatus.jsx";
 import SettingsWorkspace from "./SettingsWorkspace.jsx";
 import { ASSET_SERVICES, belongsToAsset, operationsForAsset, PRIMARY_SERVICES } from "./assetOperations.js";
 import styles from "./ViewerOperationsPage.module.css";
 
-const dateText = (value) => value && !Number.isNaN(Date.parse(value)) ? new Date(value).toLocaleString("ko-KR") : "—";
+const notificationStatuses = ["미확인", "확인", "종결"];
+const dateText = (value, options) => value && !Number.isNaN(Date.parse(value)) ? new Date(value).toLocaleString("ko-KR", options) : "—";
 function Field({ label, children, ...props }) {
   return <label className={styles.field}><span>{label}</span>{children || <input {...props} />}</label>;
 }
@@ -40,6 +42,10 @@ function OperationsContent({ active, initialRecord = null, onClose, onNavigate, 
 
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("");
+  const [period, setPeriod] = useState(embedded ? "30" : "1");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [notificationAsset, setNotificationAsset] = useState("");
   const [sort, setSort] = useState("newest");
   const [editing, setEditing] = useState(() => initialRecord && !initialRecord.id && assetContext && active === "tickets" ? { locationId: assetContext.locationId, managerId: assetContext.managerId, centerId: assetContext.centerId, ...initialRecord, assetId: assetContext.id } : initialRecord);
   const [notice, setNotice] = useState("");
@@ -72,13 +78,28 @@ function OperationsContent({ active, initialRecord = null, onClose, onNavigate, 
   const targets = [...locations, ...assets.map((item) => ({ id: item.id, name: `${item.name} · ${item.location || "위치 미지정"}` }))];
   const scoped = operationsForAsset(data, assetContext);
   const collection = { assets, people: scoped.people, tickets: scoped.tickets, notifications: scoped.notifications, reports: scoped.reports }[active] ?? [];
-  const filtered = collection.filter((item) => {
-    const matches = `${item.name || item.title} ${item.location ?? ""} ${item.company ?? ""} ${item.description ?? item.message ?? ""} ${item.assetName ?? ""} ${item.locationName ?? ""}`.toLocaleLowerCase().includes(query.toLocaleLowerCase());
+  const assetByKey = new Map();
+  if (active === "notifications") {
+    for (const asset of assets) {
+      for (const key of [asset.id, asset.worldKey, asset.sourceId]) if (key) assetByKey.set(key, asset);
+    }
+  }
+  const ownerOf = (item) => assetByKey.get(item.assetId || item.equipmentId);
+  const notificationScope = active === "notifications" && notificationAsset
+    ? collection.filter((item) => (ownerOf(item)?.id ?? "__unassigned") === notificationAsset)
+    : collection;
+  const withinPeriod = notificationPeriod(period, from, to);
+  const periodError = period === "custom" && (!from || !to ? "시작일과 종료일을 선택하세요." : from > to ? "종료일은 시작일 이후로 선택하세요." : "");
+  const periodRecords = active === "notifications" ? notificationScope.filter((item) =>
+    period === "open" ? item.status !== "종결" : withinPeriod(Date.parse(notificationTime(item)))) : collection;
+  const recordTime = active === "notifications" ? notificationTime : (item) => item.createdAt;
+  const filtered = periodRecords.filter((item) => {
+    const matches = `${item.name || item.title} ${item.location ?? ""} ${item.company ?? ""} ${item.description ?? item.message ?? ""} ${item.assetName ?? ""} ${active === "notifications" ? ownerOf(item)?.name ?? "" : ""} ${item.locationName ?? ""}`.toLocaleLowerCase().includes(query.toLocaleLowerCase());
     return matches && (!filter || (active === "people" ? item.archived ? "중지" : item.kind : active === "reports" ? "" : item.status) === filter);
   }).sort((a, b) => sort === "name" ? (a.name || a.title).localeCompare(b.name || b.title, "ko")
     : sort === "priority" ? PRIORITIES.indexOf(a.priority || "보통") - PRIORITIES.indexOf(b.priority || "보통")
-      : (sort === "oldest" ? 1 : -1) * ((Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0)));
-  const filterItems = { assets: ASSET_STATUSES, people: ["담당자", "AS센터", "중지"], tickets: TICKET_STATUSES, notifications: ["미확인", "확인", "종결"] }[active];
+      : (sort === "oldest" ? 1 : -1) * ((Date.parse(recordTime(a)) || 0) - (Date.parse(recordTime(b)) || 0)));
+  const filterItems = { assets: ASSET_STATUSES, people: ["담당자", "AS센터", "중지"], tickets: TICKET_STATUSES, notifications: notificationStatuses }[active];
   function edit(item) { leave(() => { setEditing(item); setNotice(""); }); }
   async function submitRecord(event) {
     event.preventDefault();
@@ -116,23 +137,36 @@ function OperationsContent({ active, initialRecord = null, onClose, onNavigate, 
       {(notice || embedded && error) && <p role={error ? "alert" : "status"} className={styles.notice}>{error || notice}</p>}
       <fieldset key={formVersion} className={styles.operationFields} disabled={operations.saving || operations.loading || active !== "settings" && !operations.ready} aria-busy={operations.saving || operations.loading}>
       {["assets", "people", "tickets", "reports", "notifications"].includes(active) && <>
-        {!embedded && <div className={styles.metrics}><div><span>등록 자산</span><strong>{assets.length}</strong></div><div><span>미완료 접수</span><strong>{data.tickets.length - closedTickets}</strong></div><div><span>미확인 알림</span><strong>{data.notifications.filter((item) => item.status === "미확인").length}</strong></div></div>}
+        {active === "notifications" && <div className={embedded ? styles.metrics : styles.notificationCenterMetrics} aria-label="알림 처리 현황">{notificationStatuses.map((status) => <div key={status}><span>{status} 알림</span><strong>{periodError ? "—" : periodRecords.filter((item) => item.status === status).length}<small>건</small></strong></div>)}</div>}
+        {!embedded && active !== "notifications" && <div className={styles.metrics}><div><span>등록 자산</span><strong>{assets.length}</strong></div><div><span>미완료 접수</span><strong>{data.tickets.length - closedTickets}</strong></div><div><span>미확인 알림</span><strong>{data.notifications.filter((item) => item.status === "미확인").length}</strong></div></div>}
         {active === "people" && assetContext && <div className={styles.contactContext}><p className={styles.hint}>이 자산과 설치 위치에 연결된 연락처입니다. 여러 자산이 공유하는 연락처를 수정하면 해당 자산에도 반영됩니다.</p><button type="button" onClick={() => leave(() => onNavigate("assets", null, { assetId: assetContext.id, tab: "info" }))}>기존 연락처 연결</button></div>}
         {!singleRecord && <div className={styles.controls}><Field label="검색" placeholder="이름, 위치 또는 내용 검색" value={query} onChange={(event) => setQuery(event.target.value)} />
+          {active === "notifications" && !embedded && <Field label="설비"><select value={notificationAsset} onChange={(event) => leave(() => { setNotificationAsset(event.target.value); setEditing(null); })}><option value="">전체 설비</option>{assets.map((asset) => <option key={asset.id} value={asset.id}>{asset.name}{asset.location ? ` · ${asset.location}` : ""}</option>)}<option value="__unassigned">연결된 설비 없음</option></select></Field>}
+          {active === "notifications" && <>
+            <Field label="발생 기간"><select value={period} onChange={(event) => leave(() => { setPeriod(event.target.value); setEditing(null); })}>
+              <option value="1">최근 24시간</option><option value="7">최근 7일</option><option value="30">최근 30일</option>
+              <option value="6months">최근 6개월</option><option value="custom">기간 지정</option><option value="all">전체 기간</option>
+              <option value="open">전체 기간 · 미종결</option>
+            </select></Field>
+            {period === "custom" && <>
+              <Field label="시작일 (한국시간)"><input type="date" value={from} max={to || undefined} onChange={(event) => leave(() => { setFrom(event.target.value); setEditing(null); })} /></Field>
+              <Field label="종료일 (한국시간)"><input type="date" value={to} min={from || undefined} onChange={(event) => leave(() => { setTo(event.target.value); setEditing(null); })} /></Field>
+            </>}
+          </>}
           {filterItems && <Field label="상태 필터"><select value={filter} onChange={(event) => setFilter(event.target.value)}><option value="">전체</option>{filterItems.map((item) => <option key={item}>{item}</option>)}</select></Field>}
           <Field label="정렬"><select value={sort} onChange={(event) => setSort(event.target.value)}><option value="newest">최신순</option><option value="oldest">오래된순</option><option value="name">이름순</option>{active === "tickets" && <option value="priority">우선순위</option>}</select></Field>
           {active !== "notifications" && <button className={styles.primary} type="button" onClick={() => edit(newRecord)}>{active === "reports" ? "보고서 생성" : active === "tickets" ? "고장 접수" : "신규 등록"}</button>}
         </div>}
         <div className={styles.split}>
           {!singleRecord && <section aria-label={`${SERVICE_TITLES[active]} 목록`} className={styles.list}><p className={styles.count}>{filtered.length}건 · 항목을 선택해 상세 내용을 확인하세요.</p>
-            {!filtered.length && <div className={styles.empty}>표시할 항목이 없습니다.{active !== "notifications" ? " 신규 등록하거나 검색 조건을 변경하세요." : "뷰어에서 수신한 알림이 자동으로 이력에 보관됩니다."}</div>}
+            {!filtered.length && <div className={styles.empty}>표시할 항목이 없습니다.{active !== "notifications" ? " 신규 등록하거나 검색 조건을 변경하세요." : periodError || " 현재 조건에 해당하는 알림이 없습니다."}</div>}
             {filtered.map((item) => <button type="button" key={item.id} className={styles.record} aria-pressed={selected?.id === item.id} onClick={() => edit(item)}>
-              <span><strong>{item.name || item.title}</strong><small>{item.location || item.company || item.assetName || item.message || `${item.from} ~ ${item.to}`}</small></span>
-              <span className={styles.recordMeta}><b>{item.archived ? "중지" : item.status || item.kind || "저장됨"}</b><small>{item.priority || dateText(item.createdAt)}</small>{item.missing && <small>월드에서 제거된 자산</small>}</span>
+              <span><strong>{item.name || item.title}</strong><small>{active === "notifications" ? [!embedded && (ownerOf(item)?.name || "연결된 설비 없음"), item.message].filter(Boolean).join(" · ") : item.location || item.company || item.assetName || item.message || `${item.from} ~ ${item.to}`}</small></span>
+              <span className={styles.recordMeta}><b>{item.archived ? "중지" : item.status || item.kind || "저장됨"}</b><small>{active === "notifications" ? dateText(notificationTime(item), { timeZone: "Asia/Seoul" }) : item.priority || dateText(item.createdAt)}</small>{item.missing && <small>월드에서 제거된 자산</small>}</span>
             </button>)}
           </section>}
           <section className={styles.detail} aria-label="항목 상세">
-            {!selected ? <div className={styles.empty}>목록에서 항목을 선택하거나 새로 등록하세요.</div> : <>
+            {!selected ? <div className={styles.empty}>{active === "notifications" ? "알림을 선택하면 처리 상태와 이력을 확인할 수 있습니다." : "목록에서 항목을 선택하거나 새로 등록하세요."}</div> : <>
               <h2>{selected.name || selected.title || `${SERVICE_TITLES[active]} 등록`}</h2>
               {["assets", "people", "tickets"].includes(active) && <form key={selected.id || "new"} onSubmit={submitRecord} onChange={() => markDirty(true)} className={styles.form}>
                 {active === "assets" && <>
@@ -177,7 +211,7 @@ function OperationsContent({ active, initialRecord = null, onClose, onNavigate, 
                 <p>{selected.message}</p><p className={styles.hint}>수신: {dateText(selected.createdAt)} · {selected.severity} · {selected.status}</p>
                 <button type="button" onClick={() => leave(() => onNavigate("tickets", { title: selected.title, description: selected.message, notificationId: selected.id, assetId: assets.find((asset) => belongsToAsset(selected, asset))?.id || "" }))}>이 알림으로 고장 접수</button>
                 <form key={selected.id} className={styles.form} onChange={() => markDirty(true)} onSubmit={(event) => { event.preventDefault(); const fields = new FormData(event.currentTarget); persist((current) => updateNotification(current, selected.id, fields.get("status"), actor, fields.get("note"))); }}>
-                  <Choices label="처리 상태" name="status" value={selected.status} items={["미확인", "확인", "종결"]} required /><Field label="처리 메모 (종결 시 필수)"><textarea name="note" maxLength={2000} /></Field><button className={styles.primary} type="submit">처리 이력 저장</button>
+                  <Choices label="처리 상태" name="status" value={selected.status} items={notificationStatuses} required /><Field label="처리 메모 (종결 시 필수)"><textarea name="note" maxLength={2000} /></Field><button className={styles.primary} type="submit">처리 이력 저장</button>
                 </form>
               </>}
               {active === "reports" && (selected.id ? <>
