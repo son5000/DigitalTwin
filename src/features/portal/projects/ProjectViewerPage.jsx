@@ -9,7 +9,7 @@ import { sensorCapabilityLabel } from "@/features/digitalTwin/editor/model/equip
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LAYOUT_STORAGE_KEY } from "@/features/digitalTwin/editor/model/layoutInitialization";
 import { ChevronRightIcon, CloseIcon } from "@/components/icons/actionIcons";
-import { getRuntimeCustomAsset } from "@/features/customAssets/core/customAssetRegistry";
+import { getRuntimeCustomAsset, setRuntimeCustomAssets } from "@/features/customAssets/core/customAssetRegistry";
 import WorldTreePanel from "../viewer/WorldTreePanel";
 import ViewerLoadingScreen from "../viewer/ViewerLoadingScreen";
 import { createEquipmentRoiTree, createWorldTree, getTreeAncestors, getViewerEquipmentContext, worldNodeKey } from "../viewer/worldTreeModel";
@@ -40,6 +40,7 @@ import { MOVEMENT_PLAYBACK_STATES } from "@/features/digitalTwin/editor/model/mo
 import { getProjectDetails, PROJECT_STORAGE_KEY } from "./projectRepository";
 import { projectApiBase } from "./projectConfigurationApi";
 import { findLocalViewerProject, loadProjectForViewer, localViewerProject } from "./projectViewerLoader";
+import { receiveViewerSession } from "./projectSession.js";
 import useViewerLiveStatus from "./useViewerLiveStatus";
 import styles from "./ProjectsPage.module.css";
 import viewerStyles from "./ProjectViewerPage.module.css";
@@ -54,22 +55,31 @@ export default function ProjectViewerPage(props) {
   return <ViewerButtonFeedback key={props.projectId}><ViewerCommunicationToast /><ProjectViewerContent {...props} /></ViewerButtonFeedback>;
 }
 function ProjectViewerContent({ projectId, requestedEquipmentId = null, operationsSection = null, operationsRecord = null }) {
+  const sessionParam = new URLSearchParams(window.location.search).get("session");
+  const viewerSession = sessionParam?.startsWith("viewer-session:") ? sessionParam : null;
   const [result, setResult] = useState(() => {
     try {
       const project = findLocalViewerProject(projectId);
+      if (viewerSession && !project?.sessionOnly) return { loading: true };
       if (projectApiBase && (!project || !project.sessionOnly && project.storageMode === "SERVER" && project.layout.savedAt === project.serverSavedAt)) return { loading: true };
       return project ? { project: localViewerProject(project) } : { error: "프로젝트를 찾을 수 없습니다. 임시 프로젝트였다면 압축파일을 다시 가져와 주세요." };
     } catch (error) { return projectApiBase ? { loading: true } : { error: error.message }; }
   });
   const localImport = Boolean(result.project && (result.project.sessionOnly || result.project.storageMode !== "SERVER"));
   useEffect(() => {
-    if (!projectApiBase || localImport) return;
+    if (localImport || (!projectApiBase && !viewerSession)) return;
     const controller = new AbortController();
-    loadProjectForViewer(projectId, controller.signal)
+    async function load() {
+      if (!viewerSession) return loadProjectForViewer(projectId, controller.signal);
+      const { project, assets } = await receiveViewerSession(viewerSession, projectId, controller.signal);
+      if (assets.custom.length) setRuntimeCustomAssets(assets.custom, { merge: true });
+      return localViewerProject(project);
+    }
+    load()
       .then((project) => { if (!controller.signal.aborted) setResult({ project }); })
       .catch((error) => { if (!controller.signal.aborted) setResult({ error: error.message }); });
     return () => controller.abort();
-  }, [projectId, localImport]);
+  }, [projectId, localImport, viewerSession]);
   useEffect(() => {
     let timer;
     function refresh(event) {
@@ -363,7 +373,7 @@ function SavedWorldViewer({ project, requestedEquipmentId, operationsSection, op
   async function copyViewerLink(targetId) {
     const link = viewerLink(project.id, targetId);
     setCopiedLink(link);
-    try { await navigator.clipboard.writeText(link); setLinkNotice("뷰어 링크를 복사했습니다."); }
+    try { await navigator.clipboard.writeText(link); setLinkNotice("관제 화면 링크를 복사했습니다."); }
     catch { setLinkNotice("아래 링크를 선택해 복사하세요."); }
   }
   if (requestedEquipmentId && !linkedNode) return <main className={styles.page}><p role="alert">이 프로젝트에서 링크의 설비를 찾을 수 없습니다.</p><a href={viewerLink(project.id)}>공간 전체 보기</a></main>;
@@ -501,9 +511,9 @@ function SavedWorldViewer({ project, requestedEquipmentId, operationsSection, op
     </div>
     <ViewerServicePanel active={activeService} initialRecord={operationsRecord} onNavigate={navigateViewerService} onClose={() => setActiveService(null)} operations={operations} directory={directory} onLocate={(key) => { const node = tree.nodes.get(key); if (node) selectTreeNode(node); }} projectName={details.name}
       editorHref={`/editor?project=${encodeURIComponent(project.id)}`}
-      viewerLinks={<>        <section className={viewerStyles.linkTools} aria-label="뷰어 링크"><button type="button" onClick={() => copyViewerLink()}>공간 링크 복사</button>
+      viewerLinks={<>        <section className={viewerStyles.linkTools} aria-label="관제 화면 링크 공유"><button type="button" onClick={() => copyViewerLink()}>공간 링크 복사</button>
           {activeEquipment && <button type="button" onClick={() => copyViewerLink(activeEquipment.id)}>설비 링크 복사</button>}
-          {linkNotice && <p role="status">{linkNotice}</p>}{copiedLink && <input aria-label="복사할 뷰어 링크" readOnly value={copiedLink} onFocus={(event) => event.target.select()} />}
+          {linkNotice && <p role="status">{linkNotice}</p>}{copiedLink && <input aria-label="복사할 관제 화면 링크" readOnly value={copiedLink} onFocus={(event) => event.target.select()} />}
         </section><p className={viewerStyles.empty}>공간 링크는 프로젝트의 기본 관측 화면을, 설비 링크는 선택한 설비의 상세 화면을 엽니다.</p></>}
       theme={theme} onThemeChange={setTheme} movementEnabled={movementEnabled} onMovementToggle={setMovementEnabled}
       viewMode={viewMode} onViewModeChange={setViewMode} onReset={() => { if (observedBuildingId) selectBuilding(null); else cameraControls?.reset(); }} onProjects={goHome} />

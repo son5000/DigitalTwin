@@ -36,7 +36,7 @@ function ViewerSettingsSection({ settings, onSave, onDirtyChange }) {
       </form>
     </section>
     {settings.viewerLinks && <section className={styles.group} aria-labelledby="viewer-sharing-settings-title">
-      <h3 id="viewer-sharing-settings-title">뷰어 링크 공유</h3>{settings.viewerLinks}
+      <h3 id="viewer-sharing-settings-title">관제 화면 링크 공유</h3>{settings.viewerLinks}
     </section>}
   </>;
 }
@@ -61,7 +61,7 @@ export default function SettingsWorkspace({ settings, onSave, onDirtyChange, onB
     <section id="settings-category-content" className={styles.panel} aria-labelledby="settings-category-title">
       <header className={styles.heading}>
         <div><h2 id="settings-category-title">{section.title}</h2><p>{section.description}</p></div>
-        {settings.editorHref && <button type="button" data-viewer-action onClick={() => onBeforeNavigate(() => navigateTo(settings.editorHref))}>
+        {settings.editorHref && <button type="button" className={formStyles.navigationAction} onClick={() => onBeforeNavigate(() => navigateTo(settings.editorHref))}>
           <EditIcon size={16} /> 프로젝트 편집
         </button>}
       </header>

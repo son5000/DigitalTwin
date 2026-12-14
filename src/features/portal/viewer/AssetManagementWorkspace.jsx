@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CloseIcon } from "@/components/icons/actionIcons";
+import { ArrowLeftIcon } from "@/components/icons/actionIcons";
 import { ASSET_STATUSES, SERVICE_TITLES } from "./operationsModel.js";
 import { ASSET_TABS, getAssetContext, operationsForAsset, PRIMARY_SERVICES } from "./assetOperations.js";
 import styles from "./ViewerOperationsPage.module.css";
@@ -77,7 +77,7 @@ export default function AssetManagementWorkspace({ active, initialRecord, operat
   }
   const section = context.tab === "info" ? "assets" : context.tab;
   return <main className={styles.page} aria-labelledby="operations-title">
-    <header className={styles.header}><div><span>{projectName}</span><h1 ref={headingRef} tabIndex={-1} id="operations-title">자산 관리</h1></div><button type="button" data-viewer-action onClick={() => leave(onClose)} aria-label="관리 페이지 닫고 월드로 돌아가기"><CloseIcon size={20} /> 월드로 돌아가기</button></header>
+    <header className={styles.header}><div><span>{projectName}</span><h1 ref={headingRef} tabIndex={-1} id="operations-title">자산 관리</h1></div><button type="button" className={styles.navigationAction} onClick={() => leave(onClose)} aria-label="관리 페이지 닫고 월드로 돌아가기"><ArrowLeftIcon size={16} /> 월드로 돌아가기</button></header>
     <nav className={styles.navigation} aria-label="운영 관리 메뉴">{PRIMARY_SERVICES.map((id) => <button type="button" key={id} aria-current={id === "assets" ? "page" : undefined} onClick={() => leave(() => onNavigate(id))}>{SERVICE_TITLES[id]}</button>)}</nav>
     <div className={styles.content}>
       <OperationsStatus operations={operations} onReload={() => leave(async () => { if (await operations.reload()) setFormVersion((value) => value + 1); })} />

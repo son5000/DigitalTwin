@@ -2,6 +2,7 @@ import InstallAppButton from "@/pwa/InstallAppButton.jsx";
 import { useEffect, useRef, useState } from "react";
 import { GridViewIcon, ListViewIcon, MoreIcon } from "@/components/icons";
 import Brand from "../components/Brand";
+import { SearchIcon } from "@/components/icons/actionIcons";
 import { navigateTo } from "@/features/customAssets/core/customAssetNavigation";
 import { canOpenProjectViewer, createProject, getProjectDetails, openProject, openRemoteProject, readProjects, removeProject } from "./projectRepository";
 import styles from "./ProjectsPage.module.css";
@@ -14,14 +15,15 @@ import { deleteProjectConfiguration } from "./projectDeleteApi";
 import ProjectThumbnail from "./ProjectThumbnail";
 import ProjectDeleteDialog from "./ProjectDeleteDialog";
 import ProjectViewerLinksDialog from "./ProjectViewerLinksDialog";
-import { isTemporaryProject } from "./projectSession.js";
+import { isTemporaryProject, serveViewerSession } from "./projectSession.js";
 import { canUseDeveloperViewer } from "../portalSession.js";
 
 const PROJECT_VIEW_STORAGE_KEY = "digital-twin-projects-view-v1";
+const listDateFormat = new Intl.DateTimeFormat("ko-KR", { dateStyle: "medium", timeStyle: "short", hourCycle: "h23" });
 
 function readProjectView() {
-  try { return window.localStorage.getItem(PROJECT_VIEW_STORAGE_KEY) === "list" ? "list" : "grid"; }
-  catch { return "grid"; }
+  try { return window.localStorage.getItem(PROJECT_VIEW_STORAGE_KEY) === "grid" ? "grid" : "list"; }
+  catch { return "list"; }
 }
 
 export default function ProjectsPage() {
@@ -30,6 +32,11 @@ export default function ProjectsPage() {
   const [bundleState, setBundleState] = useState({ busy: false, message: "", error: false });
   const [importedProjectId, setImportedProjectId] = useState(null);
   const [viewMode, setViewMode] = useState(readProjectView);
+  const [viewerSession] = useState(() => `viewer-session:${crypto.getRandomValues(new Uint32Array(4)).join("-")}`);
+  const hasSessionProjects = result.projects.some((project) => project.sessionOnly);
+  useEffect(() => {
+    if (hasSessionProjects) return serveViewerSession(viewerSession);
+  }, [hasSessionProjects, viewerSession]);
   const [searchQuery, setSearchQuery] = useState("");
   const [sortOrder, setSortOrder] = useState("updated-desc");
   const [expandedProjectKey, setExpandedProjectKey] = useState(null);
@@ -153,20 +160,22 @@ export default function ProjectsPage() {
   const scopeNames = { SITE: "공간·부지", BUILDING: "건물", SINGLE_EQUIPMENT: "단일 설비", MULTI_EQUIPMENT: "다중 설비", CUSTOM: "사용자 정의" };
 
   return <div className={styles.page}>
-    <header className={styles.header}><Brand /><div className={styles.headerActions}><InstallAppButton /><a href="/" onClick={(event) => { event.preventDefault(); navigateTo("/"); }}>홈으로</a></div></header>
+    <header className={styles.header}><div className={styles.headerInner}><Brand /><div className={styles.headerActions}><InstallAppButton /><a href="/" onClick={(event) => { event.preventDefault(); navigateTo("/"); }}>홈으로</a></div></div></header>
     <main className={styles.main}>
-      <div className={styles.heading}><h1>프로젝트</h1></div>
+      <div className={styles.heading}><h1>프로젝트</h1>
+        <button type="button" className={styles.createButton} disabled={result.loading || Boolean(editingId) || bundleState.busy} onClick={() => enterProject()}>{editingId === "new" ? "생성 중…" : "새로 만들기"}</button>
+      </div>
       <section className={styles.bundleImport} aria-labelledby="bundle-import-title">
         <div className={styles.bundleRow}>
           <div className={styles.bundleCopy}>
-            <h2 id="bundle-import-title">가져오기</h2>
-            <p id="bundle-import-guide">미리 준비한 구성 파일을 불러와 이어서 작업하세요.</p>
+            <h2 id="bundle-import-title">구성 가져오기</h2>
+            <p id="bundle-import-guide">저장해 둔 파일을 선택하면 목록에 추가됩니다.</p>
             <ul className={styles.fileLimits} id="bundle-import-format" aria-label="지원 형식 및 용량 제한">
               <li>압축파일 (.zip) <span>최대 2GB</span></li>
               <li>JSON (.json) <span>최대 150MB</span></li>
             </ul>
           </div>
-          <label className={styles.filePicker} data-disabled={bundleState.busy}>
+          <label className={styles.filePicker} data-disabled={bundleState.busy || Boolean(editingId)}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5" /></svg>
             <span>{bundleState.busy ? "처리 중…" : "파일 선택"}</span>
             <input className={styles.fileInput} type="file" accept=".zip,.json,application/zip,application/json" aria-label="가져올 파일 선택" aria-describedby="bundle-import-guide bundle-import-format" disabled={bundleState.busy || Boolean(editingId)} onChange={importBundle} />
@@ -178,29 +187,30 @@ export default function ProjectsPage() {
         {result.error && <p className={styles.notice} role="alert">{result.error}</p>}
         {serverResult.error && <p className={styles.notice} role="alert">서버 목록을 불러오지 못했습니다. {serverResult.error}</p>}
         {serverResult.loading && <p role="status">서버 목록을 확인하는 중입니다.</p>}
+        <section className={styles.register} aria-label="프로젝트 목록">
         <div className={styles.listToolbar}>
           <span role="status">전체 <strong>{projectList.total}</strong>{searchQuery.trim() && <> · 검색 결과 <strong>{projectList.items.length}</strong></>}</span>
-          <div className={styles.toolbarActions}>
-            <div className={styles.viewToggle} role="group" aria-label="보기 방식">
-              <button type="button" aria-pressed={viewMode === "grid"} onClick={() => changeViewMode("grid")}><GridViewIcon size={17} /><span>카드</span></button>
-              <button type="button" aria-pressed={viewMode === "list"} onClick={() => changeViewMode("list")}><ListViewIcon size={17} /><span>리스트</span></button>
-            </div>
-            <button type="button" className={styles.createButton} disabled={Boolean(editingId)} onClick={() => enterProject()}>{editingId === "new" ? "생성 중…" : "새로 만들기"}</button>
-          </div>
           <div className={styles.listControls}>
-            <label className={styles.searchField}><span>검색</span><input type="search" placeholder="이름으로 검색" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} /></label>
+            <label className={styles.searchField}><SearchIcon size={16} aria-hidden="true" /><input type="search" aria-label="이름으로 검색" placeholder="이름으로 검색" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} /></label>
             <label className={styles.sortField}><span>정렬</span><select value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}>
               <option value="updated-desc">최근 수정순</option>
               <option value="updated-asc">오래된 수정순</option>
               <option value="name-asc">이름 오름차순</option>
               <option value="name-desc">이름 내림차순</option>
             </select></label>
+            <div className={styles.viewToggle} role="group" aria-label="보기 방식">
+              <button type="button" aria-label="리스트 보기" title="리스트 보기" aria-pressed={viewMode === "list"} onClick={() => changeViewMode("list")}><ListViewIcon size={17} /></button>
+              <button type="button" aria-label="카드 보기" title="카드 보기" aria-pressed={viewMode === "grid"} onClick={() => changeViewMode("grid")}><GridViewIcon size={17} /></button>
+            </div>
           </div>
           {serverResult.nextCursor && <small>검색·정렬은 현재 불러온 목록에 적용됩니다. 더 보기를 눌러 나머지 항목을 불러오세요.</small>}
         </div>
         {!projectList.total && !serverResult.loading && <div className={styles.empty}><h2>아직 등록된 항목이 없습니다</h2><p>새로 만들거나 준비한 구성 파일을 가져오세요.</p></div>}
         {projectList.total > 0 && !projectList.items.length && <div className={styles.empty}><h2>검색 결과가 없습니다</h2><p>다른 이름으로 검색하거나 검색어를 지워 주세요.</p></div>}
         <div className={styles.grid} data-view={viewMode}>
+          {viewMode === "list" && projectList.items.length > 0 && <div className={styles.listColumns} aria-hidden="true">
+            <span>프로젝트명</span><span>관측 범위</span><span>저장 위치</span><span>최근 수정</span><span>관리</span>
+          </div>}
           {projectList.items.map(({ project, isLocal, key }) => {
             const scopeType = isLocal ? project.layout.observationWorkflow?.scopeType ?? "SITE" : project.scopeType;
             const scope = scopeNames[scopeType] ?? scopeNames.SITE;
@@ -209,12 +219,17 @@ export default function ProjectsPage() {
               name: project.name,
               thumbnail: project.thumbnailUrl || null,
               isDraft: project.status === "DRAFT",
-              status: project.status === "DRAFT" ? "작업 중" : "저장 완료",
               modified: Number.isNaN(modified.getTime()) ? "수정일 정보 없음" : modified.toLocaleString("ko-KR", { dateStyle: "medium", timeStyle: "short" }),
             };
             const localOnly = isLocal && (project.sessionOnly || !projectApiBase || project.storageMode !== "SERVER");
             const temporary = isTemporaryProject(project);
+            const savedOnServer = !isLocal || (project.storageMode === "SERVER" && !project.pendingSave
+              && Boolean(project.serverSavedAt) && project.serverSavedAt === project.layout.savedAt);
+            const saveLabel = temporary ? "임시 탭" : savedOnServer ? "서버" : "브라우저";
             const viewerProjectId = isLocal ? localOnly ? project.id : project.serverProjectId ?? project.id : project.projectId;
+            const viewerParams = new URLSearchParams({ project: viewerProjectId });
+            if (project.sessionOnly) viewerParams.set("session", viewerSession);
+            const viewerHref = `/viewer?${viewerParams}`;
             const canOpenViewer = isLocal ? canOpenProjectViewer(project) : Boolean(project.publishedRevision);
             const serverProject = isLocal ? serverResult.items.find((item) => item.projectId === (project.serverProjectId ?? project.id) || item.externalProjectId === project.id) : project;
             const deleteServerId = projectApiBase ? serverProject?.projectId ?? project.serverProjectId ?? (project.storageMode === "SERVER" ? project.id : null) : null;
@@ -225,23 +240,22 @@ export default function ProjectsPage() {
               <div className={styles.cardBody}>
                 <div className={styles.cardInfo}>
                   <div className={styles.cardHeading}><h2 title={details.name}>{canOpenViewer && !editingId
-                    ? <a className={styles.worldLink} href={`/viewer?project=${encodeURIComponent(viewerProjectId)}`} aria-label={`${details.name} 월드 열기`} onClick={(event) => {
-                      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-                      event.preventDefault();
-                      navigateTo(event.currentTarget.getAttribute("href"));
-                    }}>{details.name}</a>
-                    : details.name}</h2><span className={styles.status} data-draft={temporary || details.isDraft}>{temporary ? "임시 · 서버 미저장" : project.sessionOnly ? "서버 저장 완료" : details.status}</span></div>
-                  {temporary && <p className={styles.temporaryNote}>새로고침·탭 닫기 시 사라집니다. 에디터에서 저장해 주세요.</p>}
-                  <div className={styles.cardMeta}><span>{scope}</span><span>{Number.isNaN(modified.getTime()) ? details.modified : <>수정 <time dateTime={modified.toISOString()}>{details.modified}</time></>}</span></div>
+                    ? <a className={styles.worldLink} href={viewerHref} target="_blank" rel="noopener" aria-label={`${details.name} 월드 열기 (새 탭)`}>{details.name}</a>
+                    : details.name}</h2><span className={styles.status} data-needs-save={temporary}>{saveLabel}</span></div>
+                  {temporary && <p className={styles.temporaryNote}>이 탭을 닫거나 새로고침하기 전에 편집 화면에서 저장해 주세요.</p>}
+                  <div className={styles.cardMeta}><span>{scope}</span><span>{Number.isNaN(modified.getTime()) ? details.modified : <>
+                    {viewMode === "grid" && "수정 "}
+                    <time dateTime={modified.toISOString()}>{viewMode === "list" ? listDateFormat.format(modified) : details.modified}</time>
+                  </>}</span></div>
                 </div>
                 <div className={styles.cardFooter}>
                   <div className={styles.actions}>
-                    <button type="button" className={!canOpenViewer ? styles.primary : undefined} disabled={Boolean(editingId)} onClick={() => enterProject(project)}>{editingId === (isLocal ? project.id : project.projectId) ? "여는 중…" : "편집"}</button>
+                    <button type="button" disabled={Boolean(editingId)} onClick={() => enterProject(project)}>{editingId === (isLocal ? project.id : project.projectId) ? "여는 중…" : "편집"}</button>
                     <button type="button" className={styles.moreButton} title="더보기" aria-label={`${details.name} 더보기`} aria-expanded={expanded} aria-controls={toolsId} onClick={() => setExpandedProjectKey(expanded ? null : key)}><MoreIcon size={20} /></button>
                   </div>
                   <div id={toolsId} className={styles.secondaryActions} hidden={!expanded} onKeyDown={(event) => { if (event.key === "Escape") { setExpandedProjectKey(null); event.currentTarget.previousElementSibling?.querySelector('[aria-expanded]')?.focus(); } }}>
-                    {canOpenViewer && !project.sessionOnly && <button type="button" disabled={Boolean(editingId)} onClick={() => setLinkTarget({ id: viewerProjectId, name: details.name, layout: localOnly ? project.layout : null, localOnly, draft: details.isDraft })}>뷰어 링크</button>}
-                    {canOpenViewer && canUseDeveloperViewer() && <button type="button" disabled={Boolean(editingId)} onClick={() => navigateTo(`/viewer?project=${encodeURIComponent(viewerProjectId)}&developer=1`)}>테스트 뷰어</button>}
+                    {canOpenViewer && !project.sessionOnly && <button type="button" disabled={Boolean(editingId)} onClick={() => setLinkTarget({ id: viewerProjectId, name: details.name, layout: localOnly ? project.layout : null, localOnly, draft: details.isDraft })}>관제 화면 링크 공유</button>}
+                    {canOpenViewer && canUseDeveloperViewer() && <button type="button" disabled={Boolean(editingId)} onClick={() => window.open(`${viewerHref}&developer=1`, "_blank", "noopener")}>관제 시뮬레이션 열기</button>}
                     {isLocal && <button type="button" disabled={bundleState.busy || Boolean(editingId)} onClick={() => exportBundle(project)}>내보내기</button>}
                     {isLocal && project.pendingSave && projectApiBase && <button type="button" disabled={bundleState.busy || Boolean(editingId)} onClick={() => enterProject(project)}>에디터에서 저장 재시도</button>}
                     {isLocal && project.pendingSave && project.serverProjectId && <button type="button" disabled={bundleState.busy || Boolean(editingId)} onClick={() => enterProject({ projectId: project.serverProjectId })}>서버본 확인</button>}
@@ -252,7 +266,8 @@ export default function ProjectsPage() {
             </article>;
           })}
         </div>
-        {serverResult.nextCursor && <button type="button" disabled={serverResult.loading || Boolean(editingId) || deleteBusy} onClick={loadMoreProjects}>{serverResult.loading ? "불러오는 중…" : "더 보기"}</button>}
+        {serverResult.nextCursor && <button className={styles.loadMore} type="button" disabled={serverResult.loading || Boolean(editingId) || deleteBusy} onClick={loadMoreProjects}>{serverResult.loading ? "불러오는 중…" : "더 보기"}</button>}
+        </section>
       </>}
     </main>
     {deleteTarget && <ProjectDeleteDialog name={deleteTarget.name} serverDelete={Boolean(deleteTarget.serverId)} serverCopy={Boolean(result.projects.find((item) => item.id === deleteTarget.id)?.serverProjectId)} busy={deleteBusy} error={deleteError}

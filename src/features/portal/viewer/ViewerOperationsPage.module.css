@@ -2,6 +2,17 @@
 .page * { box-sizing: border-box; }
 .page button { display: inline-flex; justify-content: center; align-items: center; gap: 8px; min-height: 38px; padding: 8px 14px; border: 1px solid var(--portal-border); border-radius: 8px; background: var(--portal-surface); color: var(--portal-text); cursor: pointer; font: inherit; font-size: 12px; }
 .page button:hover { border-color: var(--portal-blue); }
+.page .navigationAction {
+  gap: 7px;
+  padding-inline: 12px;
+  border-color: color-mix(in srgb, var(--portal-muted) 45%, var(--portal-panel));
+  border-radius: 4px;
+  background: transparent;
+  color: var(--portal-text);
+}
+.page .navigationAction:hover { border-color: var(--portal-blue); background: var(--portal-surface); }
+.page .navigationAction:active { background: color-mix(in srgb, var(--portal-blue) 12%, var(--portal-panel)); }
+@media (pointer: coarse) { .page .navigationAction { min-height: 44px; } }
 .page button:disabled { cursor: default; opacity: .5; }
 .page :focus-visible { outline: 2px solid var(--portal-blue); outline-offset: 3px; }
 .page .primary { background: #2866d7; color: white; border-color: #2866d7; }

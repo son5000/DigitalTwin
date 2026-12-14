@@ -56,22 +56,22 @@ export default function ProjectViewerLinksDialog({ projectId, name, layout = nul
 
   return <dialog ref={dialogRef} className={styles.linkDialog} aria-labelledby="viewer-links-title"
     onCancel={(event) => { event.preventDefault(); onClose(); }}>
-    <div className={styles.linkHeading}><div><h2 id="viewer-links-title">뷰어 직접 링크</h2><p><strong>{name}</strong>의 3D 관제 화면을 외부 프로그램의 버튼에서 바로 열 수 있습니다.</p></div>
+    <div className={styles.linkHeading}><div><h2 id="viewer-links-title">관제 화면 링크 공유</h2><p><strong>{name}</strong>의 기본 관제 화면이나 설비 상세 화면을 여는 링크를 복사하세요.</p></div>
       <button ref={closeRef} type="button" onClick={onClose} aria-label="링크 창 닫기">닫기</button></div>
     <p className={styles.linkHint}>{localOnly
       ? "현재 구성은 이 브라우저에만 저장되어 있습니다. 다른 기기에서 열려면 서버에 게시해야 합니다."
       : draft ? "링크는 현재 편집 중인 내용이 아닌 마지막 공개본을 엽니다." : "링크는 서버에 공개된 최신 뷰어 구성을 엽니다."}</p>
-    <section className={styles.linkSection} aria-label="뷰어 링크">
+    <section className={styles.linkSection} aria-label="기본 관제 화면 링크">
       <div className={styles.linkRow}><span>기본 관측 화면</span><button type="button" aria-label="기본 관측 화면 링크 복사" onClick={() => copyLink(viewerLink(projectId), "기본 관측 화면")}>링크 복사</button></div>
     </section>
-    <section className={styles.linkSection} aria-label="설비별 뷰어 링크">
-      <h3>설비 상세 바로 열기</h3>
+    <section className={styles.linkSection} aria-label="설비별 관제 화면 링크">
+      <h3>설비 상세 화면</h3>
       {loading ? <p role="status">공개본의 설비 목록을 불러오는 중입니다.</p>
         : error ? <p role="alert">설비 목록을 불러오지 못했습니다. {error}</p>
           : equipment.length ? <>
             <input className={styles.linkSearch} type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="설비 이름 검색" aria-label="설비 링크 검색" />
             <ul className={styles.linkEquipmentList}>{visibleEquipment.map((node) => <li key={node.key} className={styles.linkRow}>
-              <span title={node.id}>{node.label}</span><button type="button" aria-label={`${node.label} 상세 뷰어 링크 복사`} onClick={() => copyLink(viewerLink(projectId, node.id), node.label)}>링크 복사</button>
+              <span title={node.id}>{node.label}</span><button type="button" aria-label={`${node.label} 상세 화면 링크 복사`} onClick={() => copyLink(viewerLink(projectId, node.id), node.label)}>링크 복사</button>
             </li>)}</ul>
             {!visibleEquipment.length && <p>검색 결과가 없습니다.</p>}
           </> : <p>이 뷰어에 등록된 설비가 없습니다.</p>}

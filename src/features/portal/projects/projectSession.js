@@ -35,6 +35,49 @@ function announce() {
 }
 export function getSessionProject(id, storage = window.localStorage) { return session(storage).projects.get(id); }
 export function listSessionProjects(storage = window.localStorage) { return [...session(storage).projects.values()]; }
+
+// A new viewer tab receives only this project's in-memory files and ROI values.
+export function serveViewerSession(channelId, storage = window.localStorage) {
+  const channel = new BroadcastChannel(channelId);
+  channel.onmessage = ({ data }) => {
+    if (data?.type !== "request") return;
+    const state = session(storage);
+    const project = state.projects.get(data.projectId);
+    if (!project) return;
+    const assets = {};
+    for (const [kind, records] of Object.entries(files)) {
+      assets[kind] = [...records.values()].filter(({ owner }) => owner === project.id).map(({ asset }) => asset);
+    }
+    const prefix = ROI_PREFIX + project.id;
+    const values = [...state.values].filter(([key]) => key === prefix || key.startsWith(prefix + ":"));
+    channel.postMessage({ type: "snapshot", requestId: data.requestId, project, assets, values });
+  };
+  return () => channel.close();
+}
+
+export async function receiveViewerSession(channelId, projectId, signal, storage = window.localStorage) {
+  signal.throwIfAborted();
+  const channel = new BroadcastChannel(channelId);
+  const requestId = crypto.randomUUID();
+  const timeout = AbortSignal.timeout(15000);
+  const stop = AbortSignal.any([signal, timeout]);
+  try {
+    const snapshot = await new Promise((resolve, reject) => {
+      stop.addEventListener("abort", () => reject(new Error("임시 프로젝트를 열지 못했습니다. 원래 목록 탭에서 다시 열어 주세요.")), { once: true });
+      channel.onmessage = ({ data }) => {
+        if (data?.type === "snapshot" && data.requestId === requestId && data.project?.id === projectId) resolve(data);
+      };
+      channel.postMessage({ type: "request", projectId, requestId });
+    });
+    signal.throwIfAborted();
+    registerSessionProject(snapshot.project, snapshot.assets, storage);
+    const state = session(storage);
+    for (const [key, value] of snapshot.values) state.values.set(key, value);
+    return snapshot;
+  } finally {
+    channel.close();
+  }
+}
 export function activeSessionProject(storage = window.localStorage) {
   const state = session(storage);
   return state.projects.get(state.activeId) ?? null;
@@ -54,7 +97,7 @@ export function updateSessionProject(id, changes, storage = window.localStorage)
 }
 export function registerSessionProject(project, assets, storage = window.localStorage) {
   const state = session(storage);
-  state.projects.set(project.id, { ...project, sessionOnly: true, storageMode: "LOCAL" });
+  state.projects.set(project.id, { ...project, sessionOnly: true, storageMode: project.storageMode ?? "LOCAL" });
   state.values.set(`${ROI_PREFIX}${project.id}`, JSON.stringify(project.layout.importedRois ?? []));
   for (const kind of Object.keys(files)) for (const asset of assets[kind]) files[kind].set(asset.id, { owner: project.id, asset });
   liveSessions.add(state);
