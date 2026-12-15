@@ -387,17 +387,17 @@ JSON 위치: `$assets.equipment[]`.
 
 ## TextureFileRecord
 
-사용자 텍스처/기준 이미지 레코드. width/height px.
+면별 기본 이미지·사용자 텍스처·기준 이미지 레코드. width/height px.
 
 JSON 위치: `$assets.textures[]`.
 
-원본 저장: `dt_asset_version.definition_json`. 각 경로별 행 키와 컬럼 내부 경로는 [필드 색인](../data/viewer-json-field-index.json)의 `rowKey`, `dbJsonPointerTemplate`을 따른다. 근거: [src/features/digitalTwin/editor/components/UserTextureEditor.jsx](../../../src/features/digitalTwin/editor/components/UserTextureEditor.jsx).
+원본 저장: `dt_asset_version.definition_json`. 각 경로별 행 키와 컬럼 내부 경로는 [필드 색인](../data/viewer-json-field-index.json)의 `rowKey`, `dbJsonPointerTemplate`을 따른다. 근거: [src/features/digitalTwin/editor/api/storeTextureImage.js](../../../src/features/digitalTwin/editor/api/storeTextureImage.js).
 
 | 하위 필드 | 자료형 | 생성·정규화·허용값 근거 |
 |---|---|---|
 | `id` | string | textureAssetId |
-| `name` | string | file.name |
 | `type` | string | decoded.blob.type &#124;&#124; file.type |
+| `name` | string | decoded.resized && decoded.blob.type === "image/webp" ? file.name.replace(/\.[^.]+$/, ".webp") : file.name |
 | `size` | number | decoded.blob.size |
 | `width` | number | decoded.width |
 | `height` | number | decoded.height |

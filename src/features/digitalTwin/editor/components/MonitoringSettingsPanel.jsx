@@ -34,7 +34,7 @@ export default function MonitoringSettingsPanel({
   onUpdateAsset, onRemoveAsset,
   onSelectPoint, onUpdatePoint, onRemovePoint,
   onAddSensor, onSelectSensor, onUpdateSensor, onUpdateSensors, onRemoveSensor,
-  workspaceViewControllerRef, cameraController, onUpdateEquipment, onUploadAssetFiles, viewerPreset, onEquipmentRepresentationChange, onViewerPresetChange, onStartInitialViewFraming, onRequestSave, saveDisabled = false, uploadNotice, onClose,
+  workspaceViewControllerRef, cameraController, onUpdateEquipment, onUploadAssetFiles, onTexturePendingChange, viewerPreset, onEquipmentRepresentationChange, onViewerPresetChange, onStartInitialViewFraming, onRequestSave, saveDisabled = false, uploadNotice, onClose,
 }) {
   const [sensorCount, setSensorCount] = useState(1);
   const [requestedSensorSection, setSensorSection] = useState("TEXTURE");
@@ -210,7 +210,7 @@ export default function MonitoringSettingsPanel({
 
     </div> : null}
 
-    {["ASSET", "SCAN"].includes(tab) ? <div className={styles.content}><EquipmentModelSetupPanel phase={tab} singleEquipment={singleEquipment} equipment={selectedEquipment} binding={modelAsset} bindings={scopedAssets} onUpdateEquipment={onUpdateEquipment} onUpdateAsset={onUpdateAsset} onRemoveAsset={onRemoveAsset} onUploadAssetFiles={onUploadAssetFiles} viewerPreset={viewerPreset} onViewerPresetChange={onViewerPresetChange} onEquipmentRepresentationChange={onEquipmentRepresentationChange} cameraController={cameraController} onCoordinateFramePendingChange={handleCoordinateFramePendingChange} /></div> : null}
+    {["ASSET", "SCAN"].includes(tab) ? <div className={styles.content}><EquipmentModelSetupPanel phase={tab} onTexturePendingChange={onTexturePendingChange} singleEquipment={singleEquipment} equipment={selectedEquipment} binding={modelAsset} bindings={scopedAssets} onUpdateEquipment={onUpdateEquipment} onUpdateAsset={onUpdateAsset} onRemoveAsset={onRemoveAsset} onUploadAssetFiles={onUploadAssetFiles} viewerPreset={viewerPreset} onViewerPresetChange={onViewerPresetChange} onEquipmentRepresentationChange={onEquipmentRepresentationChange} cameraController={cameraController} onCoordinateFramePendingChange={handleCoordinateFramePendingChange} /></div> : null}
     {singleEquipment && modelAsset && (tab === "SCAN" || tab === "ASSET" && modelMode === "SCAN") &&
       <details className={styles.optionalModelSettings}><summary>등록된 모델·재질·텍스처 파일 관리</summary>
         <EquipmentAssetFilesPanel key={[modelAsset.id, modelAsset.assetId, modelAsset.relatedSourceKey, modelAsset.textureSourceKey].join(":")}

@@ -1,6 +1,7 @@
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
+import { readFile } from "node:fs/promises";
 import { createServer } from "vite";
 import { createHash } from "node:crypto";
 import { readProjectArchive } from "../src/features/portal/projects/projectArchive.js";
@@ -228,6 +229,71 @@ test("HTTP 413 preserves the imported files, reports limits and allows a correct
     await persistence.persistImportedProject(f.id, deps, options);
     assert.equal(session.getPendingUpload(f.id, f.storage), undefined);
   } finally { projects.removeProject(f.id, f.storage); }
+});
+
+test("ZIP member 422 keeps the original on retry but sends the edited files after correction", async () => {
+  const f = await fixture();
+  const attempts = [];
+  globalThis.fetch = async (url, { body }) => {
+    assert.ok(url.endsWith("/project-assets"));
+    const zip = await readProjectArchive(body.get("file"));
+    attempts.push({ metadata: JSON.parse(body.get("metadata")), paths: [...zip.entries.keys()] });
+    return Response.json({ request_id: "trace-member", error: {
+      code: "VALIDATION_FAILED", message: "ZIP member size limit",
+      fields: [{ path: "display", message: "ZIP member size limit" }],
+    } }, { status: 422 });
+  };
+  const save = () => persistence.persistImportedProject(f.id, undefined, { storage: f.storage });
+  try {
+    await assert.rejects(save(), (error) => {
+      const report = createSaveFailureReport(error);
+      assert.equal(report.status, 422);
+      assert.equal(report.requestId, "trace-member");
+      assert.equal(report.zipMemberLimit.maxMemberBytes, undefined);
+      assert.match(report.zipMemberLimit.largestAttachment.path, /photo\.png$/);
+      assert.equal(report.zipMemberLimit.largestAttachment.bytes, "texture-original".length);
+      assert.match(report.hint, /개별 파일/);
+      return true;
+    });
+    await assert.rejects(save(), /ZIP member size limit/);
+    assert.deepEqual(attempts[1], attempts[0]);
+    const { texture, ...layout } = session.getSessionProject(f.id, f.storage).layout;
+    assert.equal(await (await textures.get(texture.textureAssetId)).blob.text(), "texture-original");
+    session.updateSessionProject(f.id, { layout }, f.storage);
+    await assert.rejects(save(), /ZIP member size limit/);
+    assert.notEqual(attempts[2].metadata.clientRequestId, attempts[0].metadata.clientRequestId);
+    assert.notEqual(attempts[2].metadata.archive_sha256, attempts[0].metadata.archive_sha256);
+    assert.ok(!attempts[2].paths.some((path) => path.endsWith("photo.png")));
+  } finally { projects.removeProject(f.id, f.storage); }
+});
+
+test("face images travel inside the exported project and relink on offline import", async () => {
+  const f = await fixture();
+  let restoredId;
+  try {
+    const project = session.getSessionProject(f.id, f.storage);
+    projects.openProject(f.id, f.storage);
+    const source = await readFile(new URL("../public/samples/sample_1_A.jpg", import.meta.url));
+    const sample = { id: "picked", name: "sample_1_A.jpg", type: "image/jpeg", blob: new Blob([source], { type: "image/jpeg" }) };
+    await textures.put(sample);
+    const faceTextures = { FRONT: { textureAssetId: sample.id }, BACK: project.layout.texture, LEFT: { textureAssetId: sample.id } };
+    const layout = { ...project.layout, equipmentByFloorId: { floor: [{ id: "cab", metadata: { faceTextures } }] } };
+    delete layout.texture;
+    const archive = await bundle.exportProjectBundle({ ...project, layout }, { storage: f.storage });
+    const entries = (await readProjectArchive(archive)).entries;
+    assert.equal([...entries.keys()].filter((name) => name.endsWith(sample.name)).length, 1);
+    restoredId = await bundle.importProjectBundle(archive, f.storage);
+    const restored = session.getSessionProject(restoredId, f.storage).layout.equipmentByFloorId.floor[0].metadata.faceTextures;
+    assert.notEqual(restored.FRONT.textureAssetId, sample.id);
+    assert.equal(restored.FRONT.textureAssetId, restored.LEFT.textureAssetId);
+    const photo = await textures.get(restored.FRONT.textureAssetId);
+    assert.ok(source.equals(new Uint8Array(await photo.blob.arrayBuffer())));
+    assert.equal(await (await textures.get(restored.BACK.textureAssetId)).blob.text(), "texture-original");
+    assert.equal(f.requests(), 0);
+  } finally {
+    if (restoredId) projects.removeProject(restoredId, f.storage);
+    projects.removeProject(f.id, f.storage);
+  }
 });
 
 test("unfinished work exports and reimports offline without required names, sensor links or completed ROI rules", async () => {

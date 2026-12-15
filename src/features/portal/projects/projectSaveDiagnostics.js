@@ -110,7 +110,8 @@ export function createSaveFailureReport(error, context = {}) {
   const checkpoint = error.importCheckpoint;
   const request = causes.find((item) => item.request)?.request;
   const status = causes.find((item) => item.status)?.status;
-  const hint = request?.failureType === "TIMEOUT" ? "요청 제한 시간을 초과했습니다. 서버가 저장했을 수도 있으므로 재시도 시 기존 저장 결과를 먼저 확인합니다."
+  const hint = error.zipMemberLimit ? "첨부 파일의 크기를 줄이거나 관리자에게 서버 요청 ID를 전달해 개별 파일의 허용 크기를 확인해 주세요."
+    : request?.failureType === "TIMEOUT" ? "요청 제한 시간을 초과했습니다. 서버가 저장했을 수도 있으므로 재시도 시 기존 저장 결과를 먼저 확인합니다."
     : request?.failureType === "NETWORK" ? "브라우저가 응답을 읽지 못했습니다. 네트워크·DNS·TLS·CORS·프록시 차단 등이 가능하며 브라우저 정보만으로 확정할 수 없습니다. Network 탭과 서버 로그를 함께 확인하세요."
       : [401, 403].includes(status) ? "로그인 상태·프로젝트 권한과 인증 전달 설정을 확인하세요."
         : [409, 412].includes(status) ? "서버 버전 또는 상태 충돌입니다. 서버본을 확인한 후 저장하세요."
@@ -120,7 +121,7 @@ export function createSaveFailureReport(error, context = {}) {
     page: safeUrl(globalThis.location?.href ?? ""), online: globalThis.navigator?.onLine ?? null,
     ...context, stage: error.saveStage ?? context.stage ?? "서버 저장", timeline: error.saveTimeline ?? [],
     status, requestId: request?.requestId ?? error.requestId, clientRequestId: request?.clientRequestId,
-    limits: request?.limits, fileBytes: request?.files?.[0]?.bytes,
+    limits: request?.limits, fileBytes: request?.files?.[0]?.bytes, zipMemberLimit: error.zipMemberLimit,
     checkpoint: checkpoint ? { localId: checkpoint.localId, serverProjectId: checkpoint.serverProjectId,
       expectedRevision: checkpoint.expectedRevision, createAttempted: Boolean(checkpoint.createAttempted),
       draftAttempted: Boolean(checkpoint.draftAttempted), confirmedRevision: checkpoint.saved?.revision,

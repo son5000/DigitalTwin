@@ -13,7 +13,7 @@ export function invalidateWorldSnapshot(request) {
 function hasPendingTextures(roots) {
   let pending = false;
   roots.forEach((root) => root?.traverse((object) => {
-    if (object.userData.userTexturePending) pending = true;
+    if (object.userData.userTexturePending || object.userData.faceTexturePending) pending = true;
     const materials = Array.isArray(object.material) ? object.material : [object.material];
     materials.filter(Boolean).forEach((material) => Object.values(material).forEach((value) => {
       if (!value?.isTexture || value.isRenderTargetTexture) return;

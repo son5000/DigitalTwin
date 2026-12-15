@@ -7,7 +7,7 @@ export function disposeObject3D(object) {
   delete object.userData.releaseUserTexture;
   object.traverse((child) => {
     if (child.isInstancedMesh) child.dispose();
-    if (child.geometry && !releaseSharedGeometry(child.geometry)) child.geometry.dispose();
+    if (child.geometry && !child.userData.faceTexture && !releaseSharedGeometry(child.geometry)) child.geometry.dispose();
 
     const materials = Array.isArray(child.material)
       ? child.material

@@ -82,6 +82,24 @@ export async function uploadNativeAssetBundle(projectId, blob, signal, request =
       nativeUpload: { maxFileBytes: MAX_ARCHIVE_BYTES, maxRequestBytes: MAX_NATIVE_REQUEST_BYTES },
     });
   } catch (error) {
+    const memberLimit = (message) => typeof message === "string" && /ZIP member size limit/i.test(message);
+    if (error.status === 422 && (memberLimit(error.message)
+      || (Array.isArray(error.fields) && error.fields.some((field) => memberLimit(field?.message))))) {
+      const details = error.requestInfo?.responseBody?.error?.details;
+      const limit = Number(details?.max_member_bytes);
+      error.zipMemberLimit = {
+        maxMemberBytes: Number.isSafeInteger(limit) && limit > 0 ? limit : undefined,
+      };
+      // Read only the ZIP directory. The largest attachment is a clue, not a server-confirmed offender.
+      try {
+        const { entries } = await readProjectArchive(blob);
+        for (const [path, entry] of entries) {
+          if (path.startsWith("files/") && entry.size > (error.zipMemberLimit.largestAttachment?.bytes ?? -1)) {
+            error.zipMemberLimit.largestAttachment = { path, bytes: entry.size };
+          }
+        }
+      } catch { /* Keep the original HTTP error if the local file is no longer readable. */ }
+    }
     if ([404, 405, 501].includes(error.status)) throw new Error("백엔드의 원본 자산 저장 API(POST /api/v1/project-assets)가 아직 준비되지 않았습니다. 현재 구성은 유지됩니다.", { cause: error });
     throw error;
   }

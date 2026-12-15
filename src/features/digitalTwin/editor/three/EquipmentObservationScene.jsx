@@ -10,6 +10,7 @@ import { createSensorFrustumLayer } from "./sensorFrustumLayer.js";
 import ModelLayerControls from "../components/ModelLayerControls";
 import { applyModelLayerAppearance } from "./modelLayerAppearance";
 import { bindSensorProjectionLayer, projectionMeshes } from "./sensorProjectionLayer";
+import { applyEquipmentFaceTextures } from "./equipmentFaceTextures.js";
 import { imageSurfaceFromMesh } from "../model/textureSurfaceMapping";
 import { applyEquipmentEnvironment } from "./equipmentEnvironment";
 import { bindViewerCamera } from "./bindViewerCamera";
@@ -299,8 +300,12 @@ export default function EquipmentObservationScene({
     root.add(equipmentRoot);
     scene.add(root);
     function createProxy(item) {
-      return item.siteObject && !item.enclosure?.enabled ? createSiteEnvironmentObject({ ...item.siteObject, position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, visible: true }, { theme, selected: false, selectionColor: SCENE_THEMES[theme].selection, edgeColor: SCENE_THEMES[theme].worldEdge })
-        : createEquipmentObject({ ...item, showNameLabel: false, dimensions: { width: 1, height: 1, depth: 1, ...item.dimensions }, appearance: { color: "#6f8f9d", opacity: 1, ...item.appearance }, position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, visible: true }, {
+      if (item.siteObject && !item.enclosure?.enabled) {
+        const proxy = createSiteEnvironmentObject({ ...item.siteObject, position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, visible: true }, { theme, selected: false, selectionColor: SCENE_THEMES[theme].selection, edgeColor: SCENE_THEMES[theme].worldEdge });
+        applyEquipmentFaceTextures(proxy, item);
+        return proxy;
+      }
+      return createEquipmentObject({ ...item, showNameLabel: false, dimensions: { width: 1, height: 1, depth: 1, ...item.dimensions }, appearance: { color: "#6f8f9d", opacity: 1, ...item.appearance }, position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, visible: true }, {
           theme, viewerTranslucent: true, enableLod: false, selected: Boolean(onEquipmentSelect && item.id === sceneFocusId), exposeParts: Boolean(onEquipmentSelect && !overview), selectedPartId: item.id === sceneFocusId ? scenePartId : null,
         });
     }

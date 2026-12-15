@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { generateEnclosure } from "../generators/EnclosureGenerator";
+import { applyEquipmentFaceTextures } from "../three/equipmentFaceTextures.js";
 import { addEquipmentLabel } from "../generators/generatorHelpers";
 
 import { createCustomEquipmentGroup } from "@/features/customAssets/equipment/customEquipmentRenderer";
@@ -45,6 +46,7 @@ export function getEquipmentGeometrySignature(
     JSON.stringify(equipment.appearance),
     JSON.stringify(equipment.appearanceSlots),
     JSON.stringify(equipment.userTexture),
+    equipment.metadata?.modelComposition === "SCAN" ? "" : JSON.stringify(equipment.metadata?.faceTextures),
     selected,
     colliding,
     dimmed,
@@ -64,6 +66,7 @@ export function getEquipmentBatchKey(equipment, { theme = "dark", viewerTransluc
     JSON.stringify(equipment.appearance),
     JSON.stringify(equipment.appearanceSlots),
     JSON.stringify(equipment.userTexture),
+    equipment.metadata?.modelComposition === "SCAN" ? "" : JSON.stringify(equipment.metadata?.faceTextures),
     viewerTranslucent,
     theme,
   ].join("|");
@@ -148,5 +151,6 @@ export function createEquipmentObject(
   addEquipmentLabel(equipmentGroup, equipment.showNameLabel === true ? equipment.name : null, equipment.enclosure?.height ?? equipment.dimensions.height, edgeColor, sceneTheme);
   equipmentGroup.rotation.set(equipment.rotation.x, equipment.rotation.y, equipment.rotation.z);
   applyUserTextureToObject(equipmentGroup, equipment.userTexture);
+  applyEquipmentFaceTextures(equipmentGroup, equipment);
   return equipmentGroup;
 }

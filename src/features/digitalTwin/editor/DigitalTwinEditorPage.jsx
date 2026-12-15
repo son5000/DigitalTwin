@@ -1802,6 +1802,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
                 onAddServer={addMonitoringBinding} onSelectServer={selectMonitoringBinding} onUpdateServer={updateMonitoringBinding}
                 onUpdateEquipment={handleMonitoringEquipmentChange}
                 onUploadAssetFiles={handleMonitoringAssetFiles}
+                onTexturePendingChange={(delta) => setPendingAssetUploads((count) => count + delta)}
                 onStartInitialViewFraming={startInitialViewFraming}
                 onRequestSave={handleFinalReviewSave}
                 saveDisabled={pendingAssetUploads > 0 || isSaving}

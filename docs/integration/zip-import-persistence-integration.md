@@ -2,6 +2,12 @@
 
 기준일 **2026-11-20**. BE 전달서 `[프론트전달] 설정_ZIP_서버저장과_재접속_연동계약.md` v1.0(참조 FE ce2a99d)과 대조했다. BE 격리 시험과 이번 FE 검증은 별개다. 기존 상세 계약은 [통합 전달서](project-save-publish-delete-handoff.md)를 따른다.
 
+## 2026-12-15 면별 기본 이미지와 원본 파일 검증
+
+- 설비의 `metadata.faceTextures.{surfaceId}.textureAssetId`를 같은 revision의 `assets.textures[].id`와 연결한다. 업로드와 선택한 비전 샘플 모두 파일을 포함한다. [통합 전달서 18절](project-save-publish-delete-handoff.md)과 [도형 면별 기본 이미지](../viewer/project-bundle-and-scan-runtime.md)를 참고한다.
+- 원본 ZIP 전송 후 HTTP 422 `ZIP member size limit`을 받으면 FE는 요청 ID와 가장 큰 첨부 파일의 경로·크기를 진단에 남긴다. 해당 파일은 조사 후보이며 실제 거절 파일은 서버에서 확인해야 한다. `error.details.max_member_bytes`가 있으면 한도를 표시한다. HTTP 413 또는 이 422를 받은 경우 구성을 유지하고 수정 후 다시 전송할 수 있다. 응답 유실 시에는 최초 요청을 유지한다.
+- BE 확인 요청 — `NATIVE_BUNDLE`의 개별 파일·압축 해제 합계와 표시 자산의 제한을 구분한다. 오류에 실제 초과 파일 경로, 파일 크기, 허용 크기 및 `request_id`를 포함한다. 운영 사례 `a94a0ae0-e252-4989-b16f-a46778a14c5e`에서 반환된 `fields.path=display`의 검증 경로를 확인한다.
+
 ## 2026-12-15 원본 ZIP 전송 기준
 
 백엔드의 운영 반영 안내를 기준으로 프론트 업로드·다운로드·압축 처리 한도를 맞췄다. 아래 과거 시험 기록과 다를 때는 이 절을 우선한다.

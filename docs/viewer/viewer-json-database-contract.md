@@ -91,6 +91,7 @@ WHERE project_id = :project_id AND revision = :revision;
 | 예시 값 | 권위 원본의 자리 | 선택적 검색 자리 |
 |---|---|---|
 | 설비 제조사 | `layout_json.equipmentByFloorId[floorId][i].metadata.manufacturer` | `dt_equipment_instance.instance_json.metadata.manufacturer` |
+| 도형 면별 기본 이미지 | `layout_json.equipmentByFloorId[floorId][i].metadata.faceTextures.{surfaceId}.textureAssetId` 등 설비 경로의 선택 필드 | `dt_project_revision.layout_json` 원본 보존. 설비별 투영 시 `dt_equipment_instance.instance_json.metadata.faceTextures` 유지. 같은 버전의 자산 ZIP 내 `assets.textures[].id` 참조. 기존 JSON·자산 보관 시 별도 컬럼 불필요. |
 | 센서 촬영각 | `layout_json.sensorBindings[i].fieldOfView` 및 동일 observationConfig 경로 | `dt_sensor_visual.binding_json.fieldOfView` |
 | 이미지 4점 보정 | `layout_json.sensorBindings[i].textureProjection.perspective.source/target` | 같은 binding_json 하위 경로 |
 | ROI 주의 임계치 | `layout_json.observationPoints[i].measurements[j].rules[k].threshold` | `dt_spatial_roi.roi_json.measurements[j].rules[k].threshold` |

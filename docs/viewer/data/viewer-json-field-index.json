@@ -45523,7 +45523,7 @@
       "path": "$assets.textures[].id",
       "type": "string",
       "rule": "textureAssetId",
-      "source": "src/features/digitalTwin/editor/components/UserTextureEditor.jsx:66",
+      "source": "src/features/digitalTwin/editor/api/storeTextureImage.js:29",
       "storage": "dt_asset_version.definition_json",
       "rowKey": "(asset_id, record_kind=collection, frontend_asset_id=record.id)",
       "dbJsonPointerTemplate": "/id",
@@ -45532,22 +45532,10 @@
     },
     {
       "group": "TextureFileRecord",
-      "path": "$assets.textures[].name",
-      "type": "string",
-      "rule": "file.name",
-      "source": "src/features/digitalTwin/editor/components/UserTextureEditor.jsx:66",
-      "storage": "dt_asset_version.definition_json",
-      "rowKey": "(asset_id, record_kind=collection, frontend_asset_id=record.id)",
-      "dbJsonPointerTemplate": "/name",
-      "projection": null,
-      "pointerTemplate": "/$assets/textures/{index}/name"
-    },
-    {
-      "group": "TextureFileRecord",
       "path": "$assets.textures[].type",
       "type": "string",
       "rule": "decoded.blob.type || file.type",
-      "source": "src/features/digitalTwin/editor/components/UserTextureEditor.jsx:66",
+      "source": "src/features/digitalTwin/editor/api/storeTextureImage.js:29",
       "storage": "dt_asset_version.definition_json",
       "rowKey": "(asset_id, record_kind=collection, frontend_asset_id=record.id)",
       "dbJsonPointerTemplate": "/type",
@@ -45556,10 +45544,22 @@
     },
     {
       "group": "TextureFileRecord",
+      "path": "$assets.textures[].name",
+      "type": "string",
+      "rule": "decoded.resized && decoded.blob.type === \"image/webp\" ? file.name.replace(/\\.[^.]+$/, \".webp\") : file.name",
+      "source": "src/features/digitalTwin/editor/api/storeTextureImage.js:30",
+      "storage": "dt_asset_version.definition_json",
+      "rowKey": "(asset_id, record_kind=collection, frontend_asset_id=record.id)",
+      "dbJsonPointerTemplate": "/name",
+      "projection": null,
+      "pointerTemplate": "/$assets/textures/{index}/name"
+    },
+    {
+      "group": "TextureFileRecord",
       "path": "$assets.textures[].size",
       "type": "number",
       "rule": "decoded.blob.size",
-      "source": "src/features/digitalTwin/editor/components/UserTextureEditor.jsx:67",
+      "source": "src/features/digitalTwin/editor/api/storeTextureImage.js:31",
       "storage": "dt_asset_version.definition_json",
       "rowKey": "(asset_id, record_kind=collection, frontend_asset_id=record.id)",
       "dbJsonPointerTemplate": "/size",
@@ -45571,7 +45571,7 @@
       "path": "$assets.textures[].width",
       "type": "number",
       "rule": "decoded.width",
-      "source": "src/features/digitalTwin/editor/components/UserTextureEditor.jsx:67",
+      "source": "src/features/digitalTwin/editor/api/storeTextureImage.js:31",
       "storage": "dt_asset_version.definition_json",
       "rowKey": "(asset_id, record_kind=collection, frontend_asset_id=record.id)",
       "dbJsonPointerTemplate": "/width",
@@ -45583,7 +45583,7 @@
       "path": "$assets.textures[].height",
       "type": "number",
       "rule": "decoded.height",
-      "source": "src/features/digitalTwin/editor/components/UserTextureEditor.jsx:67",
+      "source": "src/features/digitalTwin/editor/api/storeTextureImage.js:31",
       "storage": "dt_asset_version.definition_json",
       "rowKey": "(asset_id, record_kind=collection, frontend_asset_id=record.id)",
       "dbJsonPointerTemplate": "/height",
@@ -45595,7 +45595,7 @@
       "path": "$assets.textures[].resized",
       "type": "boolean",
       "rule": "decoded.resized",
-      "source": "src/features/digitalTwin/editor/components/UserTextureEditor.jsx:68",
+      "source": "src/features/digitalTwin/editor/api/storeTextureImage.js:32",
       "storage": "dt_asset_version.definition_json",
       "rowKey": "(asset_id, record_kind=collection, frontend_asset_id=record.id)",
       "dbJsonPointerTemplate": "/resized",
@@ -45607,7 +45607,7 @@
       "path": "$assets.textures[].createdAt",
       "type": "string",
       "rule": "new Date().toISOString()",
-      "source": "src/features/digitalTwin/editor/components/UserTextureEditor.jsx:68",
+      "source": "src/features/digitalTwin/editor/api/storeTextureImage.js:32",
       "storage": "dt_asset_version.definition_json",
       "rowKey": "(asset_id, record_kind=collection, frontend_asset_id=record.id)",
       "dbJsonPointerTemplate": "/createdAt",
@@ -45619,7 +45619,7 @@
       "path": "$assets.textures[].blob",
       "type": "Blob → {$file:string}",
       "rule": "decoded.blob",
-      "source": "src/features/digitalTwin/editor/components/UserTextureEditor.jsx:68",
+      "source": "src/features/digitalTwin/editor/api/storeTextureImage.js:32",
       "storage": "dt_asset_version.definition_json",
       "rowKey": "(asset_id, record_kind=collection, frontend_asset_id=record.id)",
       "dbJsonPointerTemplate": "/blob",
@@ -46231,7 +46231,7 @@
       "path": "$operations.reports[].id",
       "type": "string",
       "rule": "crypto.randomUUID()",
-      "source": "src/features/portal/viewer/operationsModel.js:131",
+      "source": "src/features/portal/viewer/operationsModel.js:139",
       "storage": "dt_project_operations.operations_json",
       "rowKey": "(project_id); LOCAL mode: browser ledger",
       "dbJsonPointerTemplate": "/reports/{index}/id",
@@ -46243,7 +46243,7 @@
       "path": "$operations.reports[].title",
       "type": "string",
       "rule": "title.trim()",
-      "source": "src/features/portal/viewer/operationsModel.js:131",
+      "source": "src/features/portal/viewer/operationsModel.js:139",
       "storage": "dt_project_operations.operations_json",
       "rowKey": "(project_id); LOCAL mode: browser ledger",
       "dbJsonPointerTemplate": "/reports/{index}/title",
@@ -46255,7 +46255,7 @@
       "path": "$operations.reports[].from",
       "type": "string",
       "rule": "from",
-      "source": "src/features/portal/viewer/operationsModel.js:131",
+      "source": "src/features/portal/viewer/operationsModel.js:139",
       "storage": "dt_project_operations.operations_json",
       "rowKey": "(project_id); LOCAL mode: browser ledger",
       "dbJsonPointerTemplate": "/reports/{index}/from",
@@ -46267,7 +46267,7 @@
       "path": "$operations.reports[].to",
       "type": "string",
       "rule": "to",
-      "source": "src/features/portal/viewer/operationsModel.js:131",
+      "source": "src/features/portal/viewer/operationsModel.js:139",
       "storage": "dt_project_operations.operations_json",
       "rowKey": "(project_id); LOCAL mode: browser ledger",
       "dbJsonPointerTemplate": "/reports/{index}/to",
@@ -46279,7 +46279,7 @@
       "path": "$operations.reports[].author",
       "type": "string",
       "rule": "author",
-      "source": "src/features/portal/viewer/operationsModel.js:131",
+      "source": "src/features/portal/viewer/operationsModel.js:139",
       "storage": "dt_project_operations.operations_json",
       "rowKey": "(project_id); LOCAL mode: browser ledger",
       "dbJsonPointerTemplate": "/reports/{index}/author",
@@ -46291,7 +46291,7 @@
       "path": "$operations.reports[].assetId",
       "type": "string|null",
       "rule": "assetId || null",
-      "source": "src/features/portal/viewer/operationsModel.js:131",
+      "source": "src/features/portal/viewer/operationsModel.js:139",
       "storage": "dt_project_operations.operations_json",
       "rowKey": "(project_id); LOCAL mode: browser ledger",
       "dbJsonPointerTemplate": "/reports/{index}/assetId",
@@ -46303,7 +46303,7 @@
       "path": "$operations.reports[].createdAt",
       "type": "string",
       "rule": "now",
-      "source": "src/features/portal/viewer/operationsModel.js:131",
+      "source": "src/features/portal/viewer/operationsModel.js:139",
       "storage": "dt_project_operations.operations_json",
       "rowKey": "(project_id); LOCAL mode: browser ledger",
       "dbJsonPointerTemplate": "/reports/{index}/createdAt",
@@ -46315,7 +46315,7 @@
       "path": "$operations.reports[].assets",
       "type": "array",
       "rule": "structuredClone(asset ? [asset] : assets)",
-      "source": "src/features/portal/viewer/operationsModel.js:132",
+      "source": "src/features/portal/viewer/operationsModel.js:140",
       "storage": "dt_project_operations.operations_json",
       "rowKey": "(project_id); LOCAL mode: browser ledger",
       "dbJsonPointerTemplate": "/reports/{index}/assets",
@@ -46327,7 +46327,7 @@
       "path": "$operations.reports[].tickets",
       "type": "array",
       "rule": "structuredClone(scoped.tickets.filter(within))",
-      "source": "src/features/portal/viewer/operationsModel.js:132",
+      "source": "src/features/portal/viewer/operationsModel.js:140",
       "storage": "dt_project_operations.operations_json",
       "rowKey": "(project_id); LOCAL mode: browser ledger",
       "dbJsonPointerTemplate": "/reports/{index}/tickets",
@@ -46339,7 +46339,7 @@
       "path": "$operations.reports[].notifications",
       "type": "array",
       "rule": "structuredClone(scoped.notifications.filter(within))",
-      "source": "src/features/portal/viewer/operationsModel.js:133",
+      "source": "src/features/portal/viewer/operationsModel.js:141",
       "storage": "dt_project_operations.operations_json",
       "rowKey": "(project_id); LOCAL mode: browser ledger",
       "dbJsonPointerTemplate": "/reports/{index}/notifications",
@@ -46351,7 +46351,7 @@
       "path": "$operations.notifications[].*",
       "type": "JSON (확장/병합)",
       "rule": "item",
-      "source": "src/features/portal/viewer/operationsModel.js:108",
+      "source": "src/features/portal/viewer/operationsModel.js:116",
       "storage": "dt_project_operations.operations_json",
       "rowKey": "(project_id); LOCAL mode: browser ledger",
       "dbJsonPointerTemplate": "/notifications/{index}/*",
@@ -46363,7 +46363,7 @@
       "path": "$operations.notifications[].id",
       "type": "string",
       "rule": "crypto.randomUUID()",
-      "source": "src/features/portal/viewer/operationsModel.js:108",
+      "source": "src/features/portal/viewer/operationsModel.js:116",
       "storage": "dt_project_operations.operations_json",
       "rowKey": "(project_id); LOCAL mode: browser ledger",
       "dbJsonPointerTemplate": "/notifications/{index}/id",
@@ -46375,7 +46375,7 @@
       "path": "$operations.notifications[].sourceKey",
       "type": "string",
       "rule": "sourceKey",
-      "source": "src/features/portal/viewer/operationsModel.js:108",
+      "source": "src/features/portal/viewer/operationsModel.js:116",
       "storage": "dt_project_operations.operations_json",
       "rowKey": "(project_id); LOCAL mode: browser ledger",
       "dbJsonPointerTemplate": "/notifications/{index}/sourceKey",
@@ -46387,7 +46387,7 @@
       "path": "$operations.notifications[].createdAt",
       "type": "string",
       "rule": "Number.isNaN(Date.parse(item.time)) ? now : new Date(item.time).toISOString()",
-      "source": "src/features/portal/viewer/operationsModel.js:108",
+      "source": "src/features/portal/viewer/operationsModel.js:116",
       "storage": "dt_project_operations.operations_json",
       "rowKey": "(project_id); LOCAL mode: browser ledger",
       "dbJsonPointerTemplate": "/notifications/{index}/createdAt",
@@ -46399,7 +46399,7 @@
       "path": "$operations.notifications[].status",
       "type": "string",
       "rule": "\"미확인\"",
-      "source": "src/features/portal/viewer/operationsModel.js:108",
+      "source": "src/features/portal/viewer/operationsModel.js:116",
       "storage": "dt_project_operations.operations_json",
       "rowKey": "(project_id); LOCAL mode: browser ledger",
       "dbJsonPointerTemplate": "/notifications/{index}/status",
@@ -46411,7 +46411,7 @@
       "path": "$operations.notifications[].history",
       "type": "array",
       "rule": "[{ at: now, actor: \"시스템\", action: \"수신 기록\" }]",
-      "source": "src/features/portal/viewer/operationsModel.js:108",
+      "source": "src/features/portal/viewer/operationsModel.js:116",
       "storage": "dt_project_operations.operations_json",
       "rowKey": "(project_id); LOCAL mode: browser ledger",
       "dbJsonPointerTemplate": "/notifications/{index}/history",
@@ -46423,7 +46423,7 @@
       "path": "$operations.notifications[].history[].at",
       "type": "string",
       "rule": "now",
-      "source": "src/features/portal/viewer/operationsModel.js:108",
+      "source": "src/features/portal/viewer/operationsModel.js:116",
       "storage": "dt_project_operations.operations_json",
       "rowKey": "(project_id); LOCAL mode: browser ledger",
       "dbJsonPointerTemplate": "/notifications/{index}/history/{index}/at",
@@ -46435,7 +46435,7 @@
       "path": "$operations.notifications[].history[].actor",
       "type": "string",
       "rule": "\"시스템\"",
-      "source": "src/features/portal/viewer/operationsModel.js:108",
+      "source": "src/features/portal/viewer/operationsModel.js:116",
       "storage": "dt_project_operations.operations_json",
       "rowKey": "(project_id); LOCAL mode: browser ledger",
       "dbJsonPointerTemplate": "/notifications/{index}/history/{index}/actor",
@@ -46447,7 +46447,7 @@
       "path": "$operations.notifications[].history[].action",
       "type": "string",
       "rule": "\"수신 기록\"",
-      "source": "src/features/portal/viewer/operationsModel.js:108",
+      "source": "src/features/portal/viewer/operationsModel.js:116",
       "storage": "dt_project_operations.operations_json",
       "rowKey": "(project_id); LOCAL mode: browser ledger",
       "dbJsonPointerTemplate": "/notifications/{index}/history/{index}/action",
@@ -47789,6 +47789,54 @@
       "dbJsonPointerTemplate": "/importedRois/{index}/*",
       "projection": null,
       "pointerTemplate": "/importedRois/{index}/*"
+    },
+    {
+      "group": "EquipmentFaceTexture",
+      "path": "equipmentByFloorId.{floorId}[].metadata.faceTextures.{surfaceId}.textureAssetId",
+      "type": "string",
+      "rule": "동일 revision의 ZIP project.json에서 assets.textures[].id 참조(사전 표기 $assets.textures[].id). 업로드와 선택한 샘플 모두 파일로 보관하며 수신 영상은 이 값을 변경하지 않는다.",
+      "source": "src/features/digitalTwin/editor/model/equipmentFaceTextures.js",
+      "storage": "dt_project_revision.layout_json",
+      "rowKey": "(project_id, revision)",
+      "dbJsonPointerTemplate": "/equipmentByFloorId/{floorId}/{index}/metadata/faceTextures/{surfaceId}/textureAssetId",
+      "projection": {
+        "storage": "dt_equipment_instance.instance_json",
+        "dbJsonPointerTemplate": "/metadata/faceTextures/{surfaceId}/textureAssetId",
+        "canonicalSourcePath": "equipmentByFloorId.{floorId}[].metadata.faceTextures.{surfaceId}.textureAssetId"
+      },
+      "pointerTemplate": "/equipmentByFloorId/{floorId}/{index}/metadata/faceTextures/{surfaceId}/textureAssetId"
+    },
+    {
+      "group": "EquipmentFaceTexture",
+      "path": "roomScenes.{roomId}.equipment[].metadata.faceTextures.{surfaceId}.textureAssetId",
+      "type": "string",
+      "rule": "동일 revision의 ZIP project.json에서 assets.textures[].id 참조(사전 표기 $assets.textures[].id). 업로드와 선택한 샘플 모두 파일로 보관하며 수신 영상은 이 값을 변경하지 않는다.",
+      "source": "src/features/digitalTwin/editor/model/equipmentFaceTextures.js",
+      "storage": "dt_project_revision.layout_json",
+      "rowKey": "(project_id, revision)",
+      "dbJsonPointerTemplate": "/roomScenes/{roomId}/equipment/{index}/metadata/faceTextures/{surfaceId}/textureAssetId",
+      "projection": {
+        "storage": "dt_equipment_instance.instance_json",
+        "dbJsonPointerTemplate": "/metadata/faceTextures/{surfaceId}/textureAssetId",
+        "canonicalSourcePath": "roomScenes.{roomId}.equipment[].metadata.faceTextures.{surfaceId}.textureAssetId"
+      },
+      "pointerTemplate": "/roomScenes/{roomId}/equipment/{index}/metadata/faceTextures/{surfaceId}/textureAssetId"
+    },
+    {
+      "group": "EquipmentFaceTexture",
+      "path": "siteObjects[].metadata.faceTextures.{surfaceId}.textureAssetId",
+      "type": "string",
+      "rule": "동일 revision의 ZIP project.json에서 assets.textures[].id 참조(사전 표기 $assets.textures[].id). 업로드와 선택한 샘플 모두 파일로 보관하며 수신 영상은 이 값을 변경하지 않는다.",
+      "source": "src/features/digitalTwin/editor/model/equipmentFaceTextures.js",
+      "storage": "dt_project_revision.layout_json",
+      "rowKey": "(project_id, revision)",
+      "dbJsonPointerTemplate": "/siteObjects/{index}/metadata/faceTextures/{surfaceId}/textureAssetId",
+      "projection": {
+        "storage": "dt_scene_node.node_json",
+        "dbJsonPointerTemplate": "/metadata/faceTextures/{surfaceId}/textureAssetId",
+        "canonicalSourcePath": "siteObjects[].metadata.faceTextures.{surfaceId}.textureAssetId"
+      },
+      "pointerTemplate": "/siteObjects/{index}/metadata/faceTextures/{surfaceId}/textureAssetId"
     },
     {
       "group": "EquipmentIdentity",
@@ -57829,16 +57877,16 @@
       "sha256": "3f3c56d7862d38cb461b75bf193d6aff72384d2e199a37b345289ce2a6cc3413"
     },
     {
+      "file": "src/features/digitalTwin/editor/api/storeTextureImage.js",
+      "sha256": "c340e49731ede1014ec5f0493a4400f021f41ac3e17bbb0e4f9ef8065b47641e"
+    },
+    {
       "file": "src/features/digitalTwin/editor/components/ObservationProfileFields.jsx",
       "sha256": "afb5d3a4cdacee313186f3ba7025b93d018efd12cb06aeaaf9a2dc6b6d9ba259"
     },
     {
       "file": "src/features/digitalTwin/editor/components/SensorConnectionFields.jsx",
       "sha256": "01d7c7f8642fbf2a86c320b035b9b4263643802e1cd249ae3ea6e5d32b42d9fe"
-    },
-    {
-      "file": "src/features/digitalTwin/editor/components/UserTextureEditor.jsx",
-      "sha256": "f8743a8810eb74d4d9411a60b9403c5073142da8e1843dd0c11d4301dfcf42a4"
     },
     {
       "file": "src/features/digitalTwin/editor/components/VirtualCameraViewport.jsx",
@@ -57898,7 +57946,11 @@
     },
     {
       "file": "src/features/digitalTwin/editor/model/equipmentEnclosure.js",
-      "sha256": "9b6450164bda7cdb3c07133f7a6f9d5f99ab4497de4affa6132340ee8a581ec0"
+      "sha256": "ad970fe4052513e0530077a805bef288dc1ccb9bb38186d4ff25de374b490446"
+    },
+    {
+      "file": "src/features/digitalTwin/editor/model/equipmentFaceTextures.js",
+      "sha256": "7b6dd9278f5a76780739a5e7b8b81a596794f73f79c5dca3d318cfe1ae5f15fc"
     },
     {
       "file": "src/features/digitalTwin/editor/model/floorSpatialModel.js",
@@ -58018,15 +58070,15 @@
     },
     {
       "file": "src/features/portal/projects/projectAssetTransport.js",
-      "sha256": "4aadf6202f53e691a250c3ab4587c5ae77c45213e5936def164feaf2e92ea496"
+      "sha256": "179f20bef2abea526cc6db902d85afddfb29634f6401d0613cea2824d545fca9"
     },
     {
       "file": "src/features/portal/projects/projectBundle.js",
-      "sha256": "d05bdd0b4a22e8ecbfb823d1930437d235e45b5fa99d4bd53ea267217559fbc7"
+      "sha256": "4f9ac1086dec85dba636b7dd69820aef300a1584766cb086616f7ca11cfeb352"
     },
     {
       "file": "src/features/portal/projects/projectBundleFiles.js",
-      "sha256": "dfd23eecda7265abe445a1bbc921ac7c7b440159df6c9e04a3ebf38f58201204"
+      "sha256": "fe663c6f8c5d3e513b3f93132657634254b341a2c7814dfd4d31987979041b68"
     },
     {
       "file": "src/features/portal/projects/projectRawRois.js",
@@ -58034,19 +58086,19 @@
     },
     {
       "file": "src/features/portal/projects/projectRepository.js",
-      "sha256": "5465044891e985ab36f5975e15c5a5ae204b0b34a53db28edb101b23ac29504a"
+      "sha256": "ede46062560e213bfff2fbd8a59e5acc0e12901f6c22e9070bf3f87b805734cf"
     },
     {
       "file": "src/features/portal/viewer/operationsModel.js",
-      "sha256": "a5d7aa61dbcc13ee5ca5ede83769c6a32f8391355e8053e88ae5ee6cb1cef8f3"
+      "sha256": "06a9715b5ca11b68c8b0ae48863f638aa4dfbafd62cf15cb8ee473602e005824"
     },
     {
       "file": "src/features/portal/viewer/SettingsWorkspace.jsx",
-      "sha256": "d58931c1c586316c8b6910bedbea19dde1980416d9b1688d80f175042265c5db"
+      "sha256": "adf756894e19b153be8eb84e0becd695f4c94f9fc21d043438533f46ef916044"
     },
     {
       "file": "src/features/portal/viewer/ViewerOperationsPage.jsx",
-      "sha256": "1ca06e46be237a4acb78d9d50b9b38a66b35827a599cc88ca66db7309fd2aa3b"
+      "sha256": "ad26186693832f71d88df7a95f301092c93f2018d801aa608395b7822cbda70e"
     }
   ]
 }

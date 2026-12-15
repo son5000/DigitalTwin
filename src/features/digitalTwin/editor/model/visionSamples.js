@@ -6,3 +6,11 @@ export function isVisionSampleUrl(value) {
   return typeof value === "string" && value.startsWith(prefix)
     && VISION_SAMPLE_FILE_PATTERN.test(value.slice(prefix.length));
 }
+
+export async function fetchVisionSamples(signal) {
+  const response = await fetch(`${import.meta.env.BASE_URL}${VISION_SAMPLE_CATALOG_PATH}`, { signal, cache: "no-store" });
+  if (!response.ok) throw new Error();
+  const items = await response.json();
+  if (!Array.isArray(items) || items.some((item) => !item || typeof item.name !== "string" || !isVisionSampleUrl(item.url))) throw new Error();
+  return items;
+}

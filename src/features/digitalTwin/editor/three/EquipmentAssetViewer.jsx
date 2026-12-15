@@ -346,6 +346,7 @@ export default function EquipmentAssetViewer({ environment, cameraController, in
     JSON.stringify(equipment.appearance),
     JSON.stringify(equipment.appearanceSlots),
     JSON.stringify(equipment.userTexture),
+    JSON.stringify(equipment.metadata?.faceTextures),
   ].join("|") : "";
   const alignmentKey = binding?.alignmentTransform ? JSON.stringify(binding.alignmentTransform) : "";
   const scanAppearanceKey = JSON.stringify(binding?.scanAppearance ?? {});

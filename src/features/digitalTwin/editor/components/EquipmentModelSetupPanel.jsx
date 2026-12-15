@@ -1,4 +1,5 @@
 import EquipmentEnclosureFields from "./EquipmentEnclosureFields";
+import EquipmentFaceTextures from "./EquipmentFaceTextures.jsx";
 import FloorWorkspaceCatalog from "./FloorWorkspaceCatalog";
 import { useState } from "react";
 import EquipmentEnvironmentFields from "./EquipmentEnvironmentFields";
@@ -15,7 +16,7 @@ import { UNIFIED_EQUIPMENT_TEMPLATE_MAP } from "../constants/unifiedEquipmentCat
 import { createTemplateInstanceDefaults } from "../utils/templateParameters.js";
 import styles from "./MonitoringSettingsPanel.module.css";
 
-export default function EquipmentModelSetupPanel({ phase = "ASSET", equipment, binding, bindings = [], onUpdateEquipment, onUpdateAsset, onRemoveAsset, onUploadAssetFiles, viewerPreset, onViewerPresetChange, onEquipmentRepresentationChange, cameraController, onCoordinateFramePendingChange }) {
+export default function EquipmentModelSetupPanel({ phase = "ASSET", equipment, binding, bindings = [], onUpdateEquipment, onUpdateAsset, onRemoveAsset, onUploadAssetFiles, onTexturePendingChange, viewerPreset, onViewerPresetChange, onEquipmentRepresentationChange, cameraController, onCoordinateFramePendingChange }) {
   const [notice, setNotice] = useState("");
   const [selectedBindingId, setSelectedBindingId] = useState(null);
   const [uploadingSlot, setUploadingSlot] = useState("");
@@ -93,6 +94,8 @@ export default function EquipmentModelSetupPanel({ phase = "ASSET", equipment, b
               : { ...equipment.enclosure, enabled: false } });
         }} />
     </section>}
+    {phase === "ASSET" && !equipment.metadata?.initialModelPending && mode !== "SCAN" && selectedExteriorId &&
+      <EquipmentFaceTextures key={equipment.id} equipment={equipment} onUpdateEquipment={onUpdateEquipment} onPendingChange={onTexturePendingChange} />}
     {showScanSettings && <>
     <p className={styles.help}>파일 연결 → 방향·크기 → 설치 위치 → 기준좌표 순서로 확인하세요.</p>
     <fieldset className={styles.settingsGroup} data-setup-field="model-files"><legend>설비 스캔 파일</legend>

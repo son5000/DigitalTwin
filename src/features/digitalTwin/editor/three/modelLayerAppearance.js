@@ -8,6 +8,10 @@ export function applyModelLayerAppearance(root, settings, defaultVisible = true)
   root.visible = settings?.visible ?? defaultVisible;
   root.userData.modelLayerOpacity = Number.isFinite(settings?.opacity) ? Math.max(0, Math.min(1, settings.opacity)) : null;
   root.traverse((object) => {
+    if (object.userData.faceTexture) {
+      object.material.uniforms.opacity.value = root.userData.modelLayerOpacity ?? object.parent.material?.opacity ?? 1;
+      return;
+    }
     if (object.userData.monitoringOverlay || !object.material) return;
     // Preset materials are shared across equipment and previews. Each mesh keeps
     // its existing cache reference through the borrowed clone until disposal.

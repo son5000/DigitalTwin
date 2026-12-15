@@ -1,38 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 
 import { textureAssetRepository } from "@/features/digitalTwin/editor/api/textureAssetRepository";
-import { createUserTextureBinding, normalizeUserTexture, supportsUserTextureFile } from "@/features/digitalTwin/editor/model/userTexture";
+import { createUserTextureBinding, normalizeUserTexture } from "@/features/digitalTwin/editor/model/userTexture";
+import { storeTextureImage } from "../api/storeTextureImage.js";
 import { primeUserTextureAsset } from "@/features/digitalTwin/editor/three/userTextureRuntime";
 
 import NumericField from "./NumericField";
 import styles from "./UserTextureEditor.module.css";
 
-const MAX_SOURCE_BYTES = 20 * 1024 * 1024;
-const MAX_TEXTURE_EDGE = 4096;
-
 function formatBytes(bytes) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
-async function decodeAndResize(file) {
-  if (!supportsUserTextureFile(file)) throw new Error("JPG, PNG, WebP 이미지 파일만 업로드할 수 있습니다");
-  if (file.size > MAX_SOURCE_BYTES) throw new Error("이미지 용량은 20MB 이하여야 합니다");
-  let bitmap;
-  try { bitmap = await createImageBitmap(file); } catch { throw new Error("손상되었거나 읽을 수 없는 이미지입니다"); }
-  const maxEdge = Math.min(MAX_TEXTURE_EDGE, document.createElement("canvas").getContext("webgl2")?.getParameter(0x0D33) ?? MAX_TEXTURE_EDGE);
-  const ratio = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
-  const width = Math.max(1, Math.round(bitmap.width * ratio));
-  const height = Math.max(1, Math.round(bitmap.height * ratio));
-  if (ratio === 1) return { blob: file, width, height, resized: false, close: () => bitmap.close() };
-  const canvas = document.createElement("canvas");
-  canvas.width = width; canvas.height = height;
-  canvas.getContext("2d", { alpha: true }).drawImage(bitmap, 0, 0, width, height);
-  bitmap.close();
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, file.type === "image/png" ? "image/png" : "image/webp", 0.9));
-  if (!blob) throw new Error("이미지를 안전한 크기로 변환하지 못했습니다");
-  return { blob, width, height, resized: true, close: () => {} };
 }
 
 export default function UserTextureEditor({ value, targets, onChange }) {
@@ -60,15 +39,8 @@ export default function UserTextureEditor({ value, targets, onChange }) {
     if (!file) return;
     setError("");
     try {
-      const decoded = await decodeAndResize(file);
-      const textureAssetId = `TEXTURE_${crypto.randomUUID()}`;
-      const nextAsset = {
-        id: textureAssetId, name: file.name, type: decoded.blob.type || file.type,
-        size: decoded.blob.size, width: decoded.width, height: decoded.height,
-        resized: decoded.resized, createdAt: new Date().toISOString(), blob: decoded.blob,
-      };
-      decoded.close();
-      await textureAssetRepository.put(nextAsset);
+      const nextAsset = await storeTextureImage(file);
+      const textureAssetId = nextAsset.id;
       await primeUserTextureAsset(nextAsset);
       onChange(createUserTextureBinding(textureAssetId, binding?.target ?? targets[0].id));
       setAsset(nextAsset);

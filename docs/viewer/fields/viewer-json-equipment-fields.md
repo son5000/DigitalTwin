@@ -310,6 +310,18 @@ JSON 위치: `equipmentByFloorId.{floorId}[].appearance`, `roomScenes.{roomId}.e
 | `transmission` | number | selected.transmission |
 | `*` | JSON (확장/병합) | overrides |
 
+## EquipmentFaceTexture
+
+도형의 면별 기본 이미지. 일반 도형은 FRONT/BACK/LEFT/RIGHT/TOP/BOTTOM, 캐비닛은 벽과 문 적용면 ID를 사용한다. 생략 시 기본 재질을 표시한다.
+
+JSON 위치: `equipmentByFloorId.{floorId}[].metadata.faceTextures.{surfaceId}`, `roomScenes.{roomId}.equipment[].metadata.faceTextures.{surfaceId}`, `siteObjects[].metadata.faceTextures.{surfaceId}`.
+
+원본 저장: `dt_project_revision.layout_json`. 검색용 복제: `dt_equipment_instance.instance_json`, `dt_scene_node.node_json`. 각 경로별 행 키와 컬럼 내부 경로는 [필드 색인](../data/viewer-json-field-index.json)의 `rowKey`, `dbJsonPointerTemplate`을 따른다. 근거: [src/features/digitalTwin/editor/model/equipmentFaceTextures.js](../../../src/features/digitalTwin/editor/model/equipmentFaceTextures.js).
+
+| 하위 필드 | 자료형 | 생성·정규화·허용값 근거 |
+|---|---|---|
+| `textureAssetId` | string | 동일 revision의 ZIP project.json에서 assets.textures[].id 참조(사전 표기 $assets.textures[].id). 업로드와 선택한 샘플 모두 파일로 보관하며 수신 영상은 이 값을 변경하지 않는다. |
+
 ## EquipmentIdentity
 
 생성·UI 갱신 시 추가하는 인스턴스 필드. 타입별 선택 항목은 없어도 된다.

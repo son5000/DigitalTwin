@@ -43,8 +43,11 @@ test("editor asset upload -> draft manifest -> clean-cache viewer restore preser
   textures.clear();
   const representativeImage = `data:image/jpeg;base64,${Buffer.alloc(1037620, 91).toString("base64")}`;
   const modelText = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3";
+  const faceTextures = { "door-0-outside": { textureAssetId: "photo" }, "back": { textureAssetId: "sample" } };
+  for (const id of ["photo", "sample"]) textures.set(id, { id, name: id + ".png", blob: new Blob([id], { type: "image/png" }) });
   records.set("local-model", { id: "local-model", primaryFileName: "model.obj", files: [{ name: "model.obj", blob: new Blob([modelText]) }] });
   const layout = { version: 18, hierarchy: { nodes: [{ id: "equipment", type: "EQUIPMENT", metadata: { representativeImage } }] },
+    equipmentByFloorId: { floor: [{ id: "equipment", metadata: { faceTextures } }] },
     equipmentAssetBindings: [{ id: "binding", equipmentId: "equipment", assetId: "local-model", sourceType: "UPLOAD", assetType: "OBJ" }] };
   let archive, saved;
   globalThis.fetch = async (url, options = {}) => {
@@ -73,6 +76,8 @@ test("editor asset upload -> draft manifest -> clean-cache viewer restore preser
   const remote = await viewerApi.loadViewerProjectConfiguration("server-project");
   await assetsApi.loadProjectAssets("server-project", remote.revision, remote.layout, undefined, remote.assetManifest);
   assert.equal(await records.get("local-model").files[0].blob.text(), modelText);
+  assert.deepEqual(remote.layout.equipmentByFloorId.floor[0].metadata.faceTextures, faceTextures);
+  for (const id of ["photo", "sample"]) assert.equal(await textures.get(id).blob.text(), id);
   assert.deepEqual(remote.layout.equipmentAssetBindings, layout.equipmentAssetBindings);
   assert.equal(remote.layout.hierarchy.nodes[0].metadata.representativeImage, representativeImage);
 });

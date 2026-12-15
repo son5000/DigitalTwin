@@ -36,7 +36,7 @@ function wrapValue(wrap) {
   return THREE.RepeatWrapping;
 }
 
-async function acquire(assetId) {
+export async function acquireUserTexture(assetId) {
   let entry = cache.get(assetId);
   if (!entry) {
     const asset = await textureAssetRepository.get(assetId);
@@ -48,7 +48,7 @@ async function acquire(assetId) {
   return entry.texture;
 }
 
-function release(assetId) {
+export function releaseUserTexture(assetId) {
   const entry = cache.get(assetId);
   if (!entry) return;
   entry.references = Math.max(0, entry.references - 1);
@@ -69,13 +69,13 @@ export async function applyUserTextureToObject(object, binding, onStatus) {
   if (!normalized) return;
   object.userData.userTexturePending = true;
   try {
-    const sourceTexture = await acquire(normalized.textureAssetId);
-    if (object.userData.disposed) { release(normalized.textureAssetId); return; }
+    const sourceTexture = await acquireUserTexture(normalized.textureAssetId);
+    if (object.userData.disposed) { releaseUserTexture(normalized.textureAssetId); return; }
     let applied = 0;
     let missingUv = false;
     const textureInstances = [];
     object.traverse((child) => {
-      if (!child.isMesh || !matchesTarget(child, normalized.target)) return;
+      if (!child.isMesh || child.userData.monitoringOverlay || !matchesTarget(child, normalized.target)) return;
       if (!child.geometry?.getAttribute("uv")) { missingUv = true; return; }
       const applyMaterial = (material) => {
         if (!material || material.isLineBasicMaterial) return material;
@@ -102,13 +102,13 @@ export async function applyUserTextureToObject(object, binding, onStatus) {
     });
     if (!applied) {
       textureInstances.forEach((texture) => texture.dispose());
-      release(normalized.textureAssetId);
+      releaseUserTexture(normalized.textureAssetId);
       onStatus?.(missingUv ? "MISSING_UV" : "UNSUPPORTED_TARGET");
       return;
     }
     object.userData.releaseUserTexture = () => {
       textureInstances.forEach((texture) => texture.dispose());
-      release(normalized.textureAssetId);
+      releaseUserTexture(normalized.textureAssetId);
     };
     onStatus?.(missingUv ? "PARTIAL_UV" : "READY");
   } catch (error) {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { isVisionSampleUrl, VISION_SAMPLE_CATALOG_PATH } from "../model/visionSamples.js";
+import { fetchVisionSamples } from "../model/visionSamples.js";
 import styles from "./MonitoringSettingsPanel.module.css";
 
 export default function VisionSamplePicker({ sample, onApply, onClear }) {
@@ -14,10 +14,7 @@ export default function VisionSamplePicker({ sample, onApply, onClear }) {
     const request = new AbortController();
     async function read() {
       try {
-        const response = await fetch(`${import.meta.env.BASE_URL}${VISION_SAMPLE_CATALOG_PATH}`, { signal: request.signal, cache: "no-store" });
-        if (!response.ok) throw new Error();
-        const items = await response.json();
-        if (!Array.isArray(items) || items.some((item) => !item || typeof item.name !== "string" || !isVisionSampleUrl(item.url))) throw new Error();
+        const items = await fetchVisionSamples(request.signal);
         if (!request.signal.aborted) setCatalog({ items, loading: false, error: "" });
       } catch {
         if (!request.signal.aborted) setCatalog((current) => ({ ...current, loading: false, error: "샘플 목록을 불러오지 못했습니다. 목록을 새로고침하세요." }));

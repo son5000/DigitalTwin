@@ -131,7 +131,7 @@ export async function persistImportedProject(localId, deps = projectPersistenceD
     deps.setProjectPendingSave(localId, null, storage);
     return { localImported: true, serverSaved: true, projectId: checkpoint.serverProjectId, revision: checkpoint.saved.revision };
   } catch (error) {
-    if (error.status === 413 && checkpoint.assetManifest === null) {
+    if ((error.status === 413 || error.zipMemberLimit) && checkpoint.assetManifest === null) {
       checkpoint.uploadRejected = true;
       remember();
     }
