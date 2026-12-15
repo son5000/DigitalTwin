@@ -35,7 +35,7 @@ function fixture() {
   return { storage, layout, calls, deps };
 }
 
-test("an editor-owned progress guard remains active after draft save for the publish step", async () => {
+test("the editor retains its progress guard until it handles the save response", async () => {
   const { storage, deps } = fixture();
   let released = 0;
   const messages = [];
@@ -61,7 +61,7 @@ test("lost draft response survives reload and reconciles without repeating the w
   };
   await assert.rejects(api.persistImportedProject("local", f.deps, f), (error) => {
     assert.match(error.message, /lost/);
-    assert.match(error.saveStage, /초안/);
+    assert.match(error.saveStage, /서버에 저장/);
     assert.ok(error.saveTimeline.some((entry) => entry.stage.includes("모델")));
     return true;
   });

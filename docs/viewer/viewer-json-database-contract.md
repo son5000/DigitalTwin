@@ -1,6 +1,6 @@
 ﻿# 에디터·뷰어 전체 JSON 저장 계약과 DB 설계
 
-소스 기준일: **2026-11-17**, 링크 정리일: **2026-11-20**. 현재 작업 트리의 `serializeLayout`, `layout.version = 18` 기준이다. 이 문서는 백엔드 개발자에게 전달할 **구현 제안**이다. 실제 운영 DB를 조회하거나 이 SQL을 실행한 결과가 아니다. 현재 프론트의 필드·중첩 구조·저장 경계를 우선하며, 저장·게시·삭제의 호출 계약은 [통합 전달 문서](../integration/project-save-publish-delete-handoff.md)를 함께 확인한다. 삭제된 2026-10 초기 설계 링크는 제거했다.
+소스 기준일: **2026-11-17**, 링크 정리일: **2026-11-20**. 현재 작업 트리의 `serializeLayout`, `layout.version = 18` 기준이다. 이 문서는 백엔드 개발자에게 전달할 **구현 제안**이다. 실제 운영 DB를 조회하거나 이 SQL을 실행한 결과가 아니다. 현재 프론트의 필드·중첩 구조·저장 경계를 우선하며, 저장·조회·삭제의 호출 계약은 [통합 전달 문서](../integration/project-save-publish-delete-handoff.md)를 함께 확인한다. 삭제된 2026-10 초기 설계 링크는 제거했다.
 
 ## 1. 구현 목적과 전달 파일
 
@@ -8,7 +8,7 @@
 
 | 파일 | 용도 |
 |---|---|
-| 이 문서 | 전체 구조, DB 매핑, 저장·조회·발행 절차, 누락 방지 기준 |
+| 이 문서 | 전체 구조, DB 매핑, 저장·조회 절차, 누락 방지 기준 |
 | [공간 필드](fields/viewer-json-spatial-fields.md) | 최상위 21개, 계층, 부지·지형, 도로, 움직임, 지하, 방, 평면도·계단 |
 | [설비·뷰어 필드](fields/viewer-json-equipment-fields.md) | 설비 메타데이터·치수·재질·부품·캐비넷·문, 기준좌표, 조명, 카메라 |
 | [관제 필드](fields/viewer-json-monitoring-fields.md) | 파일 바인딩, 센서, 보정, 영상 변환, ROI, 측정 항목·분석·임계치, 서버 연결 |
@@ -160,7 +160,7 @@ DDL의 JSON 구조 검사는 `CHECK ((조건) IS TRUE)`를 사용한다. Postgre
 | PUT draft `baseRevision` | 현재 draft_revision과 비교하는 조건; layout.version과 무관 |
 | PUT draft `layout` | 새 `dt_project_revision` 원본 |
 | PUT draft `assetManifest[]` | `asset_manifest_json` 및 순서대로 `dt_revision_asset.reference_json` |
-| 응답 `projectId`, `revision`, `publishedRevision` | 서버 UUID, 구성 리비전, 발행 포인터 |
+| 응답 `projectId`, `revision` | 서버 UUID와 구성 저장 순번. 기존 `publishedRevision`은 프론트 조회에 사용하지 않는다. |
 | `configurationId`, `validationScope`, `analysisActivated`, `permissions`, `status`, `validation` 등 서버 응답 | 서버 관리 메타데이터/검증 결과; layout 항목으로 주입하지 않음 |
 | `layoutSourceUtf8`, `layoutSha256` 제공 시 | 정확한 원문과 원문 바이트 SHA-256. 재직렬화한 JSONB 문자열로 대체 금지 |
 
@@ -168,24 +168,24 @@ DDL의 JSON 구조 검사는 `CHECK ((조건) IS TRUE)`를 사용한다. Postgre
 
 `assetManifest`의 `kind`, `asset_id`, `manifest_sha256`, `archive_sha256` 등은 참조 객체 전체를 보존한다. 상세 파일 ID·버전·텍스처 슬롯은 파일 API 문서와 자산 필드 사전을 따른다. `NATIVE_BUNDLE`의 manifest SHA는 ZIP 자체가 아니라 ZIP 내 `project.json` 바이트의 SHA다. ZIP 전체 SHA와 구별한다.
 
-## 7. 저장·검증·발행·복원 구현 순서
+## 7. 저장·검증·복원 구현 순서
 
 1. 파일 변경이 있으면 파일 업로드를 완료하고 영속 assetId 및 해시를 받는다. 커스텀 자산이 참조하는 하위 자산·텍스처까지 재귀적으로 확보한다.
 2. `{baseRevision, layout, assetManifest, clientRequestId}`를 받는다. 인증된 접근 권한과 요청 크기를 검사한다. actor/operation/requestId가 같고 payload 해시가 같으면 이전 응답을 반환하고, 다르면 충돌로 처리한다.
 3. 프로젝트 행을 잠그고 baseRevision을 비교한다. 불일치면 409. 신규 프로젝트에서 아직 리비전이 없을 때 frontend baseRevision=0 ↔ DB draft_revision=NULL로 정의한다.
-4. 새 리비전에 원문, JSONB, 해시, manifest를 **하나의 트랜잭션**으로 넣고 draft 포인터를 변경한다. 초안 작성 중인 불완전 설정과 발행 가능한 설정을 구분한다. 동일 리비전 덮어쓰기 금지.
-5. 발행 검증: hierarchy root/parent/순환/ID, 층·방 소유권, 설비·센서·ROI·카메라 참조, 4개 중복 배열 일치, 자산 존재·무결성, 좌표계/기하·필수 분석 설정을 검사한다. 오류는 JSON Pointer 경로와 code/message를 반환한다.
-6. validate 결과가 해당 revision/asset hashes에 대해 유효한 경우만 published_revision을 바꾼다. 최신 초안이 자동 발행되면 안 된다. 기존 발행 리비전과 자산은 유지한다.
-7. viewer 조회는 published_revision의 **보존된 전체 layout**과 동일 manifest를 반환한다. 트리 API만으로 layout을 만들어 반환하지 않는다. 새 브라우저에서 자산 다운로드→캐시 복원→뷰어 구성까지 검증한다.
+4. 하나의 트랜잭션에서 최신 리비전의 원문·JSONB·해시·manifest를 저장하고 draft 포인터를 갱신한다. 설비 설정이 미완료여도 그 상태를 유지한다.
+5. 구성 형식, 자산 권한·무결성, 저장 크기와 동시 수정 충돌을 검사한다. 센서 미연결이나 선택 단계 생략만으로 저장을 거부하지 않는다.
+6. 2026-12-15부터 프론트는 별도로 게시하지 않는다. 기존 `published_revision`과 이력 구조는 유지할 수 있다. 이 변경을 위한 추가 컬럼은 필요하지 않다.
+7. 에디터·뷰어의 `GET ?mode=editor`는 같은 프로젝트의 최신 `draft_revision`에 해당하는 전체 layout과 manifest를 반환한다. 읽기 권한과 삭제 여부를 먼저 검사한다.
 
-GET published 예시:
+최신 저장본 조회 예시
 
 ```sql
 SELECT r.layout_json, r.layout_source_utf8, r.layout_sha256,
        r.asset_manifest_json, r.revision
 FROM digital_twin_config.dt_project p
 JOIN digital_twin_config.dt_project_revision r
-  ON r.project_id=p.project_id AND r.revision=p.published_revision
+  ON r.project_id=p.project_id AND r.revision=p.draft_revision
 WHERE p.project_id=:project_id;
 ```
 
@@ -236,8 +236,8 @@ node scripts/generate-viewer-template-catalog.mjs --check
 
 - 비기본값으로 구성한 각 범위(SITE/BUILDING/SINGLE_EQUIPMENT/MULTI_EQUIPMENT/CUSTOM)를 저장하고 JSON 의미 동등성 비교. unknown sentinel 키, 0/false/null/빈 배열/누락, 한글·ID 내 `/`·`~` 포함.
 - 캐비넷 앞뒤 5문, 문별 스캔, GLTF/GLB/OBJ/PLY, 사용자 텍스처, 중첩 커스텀 자산, 카메라 문 상태, 비전 4점 보정, 열화상 ROI, GENERAL/게이지/스위치/LED/밸브 프로필 왕복.
-- 로컬 IndexedDB를 비운 새 세션에서 발행본과 모든 파일 다운로드 후 동일 뷰어 복원.
-- 실패 업로드/해시 불일치/만료 URL/누락 파일/동시 저장 409/중복 요청/발행 전 초안 분리 확인.
+- 로컬 IndexedDB를 비운 새 세션에서 최신 저장본과 모든 파일 다운로드 후 동일 뷰어 복원.
+- 실패 업로드/해시 불일치/만료 URL/누락 파일/동시 저장 409/중복 요청/미완성 구성 재저장 후 두 화면의 버전 일치 확인.
 - 별도 ROI 및 운영 서비스가 필요한 경우 해당 API의 저장·조회·권한·충돌도 별도 검증.
 
 이번 전달물은 현재 프론트 계약을 구체화한 문서와 SQL 제안이다. 백엔드에 없던 API를 실제 서버에 구현·배포했다는 의미는 아니다.

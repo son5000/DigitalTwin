@@ -121,7 +121,7 @@ export async function persistImportedProject(localId, deps = projectPersistenceD
       signal?.throwIfAborted();
       checkpoint.draftAttempted = true;
       remember();
-      onProgress("프로젝트 초안을 서버에 저장하는 중입니다.");
+      onProgress("현재 구성을 서버에 저장하는 중입니다.");
       checkpoint.saved = await deps.saveProjectConfiguration(checkpoint.serverProjectId, wireLayout, signal,
         checkpoint.expectedRevision, checkpoint.assetManifest);
       remember();

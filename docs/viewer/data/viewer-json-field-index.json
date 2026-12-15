@@ -56349,8 +56349,8 @@
     {
       "group": "ProjectRegistry",
       "path": "$registry.projects[].publishedRevision",
-      "type": "integer",
-      "rule": "발행 revision",
+      "type": "integer|null",
+      "rule": "과거 게시 순번. 현재 저장·조회와 뷰어 진입에는 사용하지 않음",
       "source": "src/features/portal/projects/projectRepository.js",
       "storage": "localStorage[digital-twin-projects-v1]",
       "rowKey": "browser origin",
@@ -58086,7 +58086,7 @@
     },
     {
       "file": "src/features/portal/projects/projectRepository.js",
-      "sha256": "ede46062560e213bfff2fbd8a59e5acc0e12901f6c22e9070bf3f87b805734cf"
+      "sha256": "fbf9d35878d8c20c34f6177497dc70a9159db409767a9d0aafcbe5810af47a8a"
     },
     {
       "file": "src/features/portal/viewer/operationsModel.js",

@@ -15,7 +15,7 @@
 | 기본 주소 | 프로젝트·운영 API: `VITE_PROJECT_API_BASE=https://checklab.co.kr/api/v1`; FE 센서 호환 API: `VITE_MONITORING_API_BASE=https://checklab.co.kr/api/fe/v1`. 전자가 비어 있고 후자가 `/api/fe/v1`로 끝나면 같은 호스트의 `/api/v1`을 사용한다. |
 | JSON | `/api/v1` 성공 `{request_id,data}`, 실패 `{request_id,error:{code,message}}`에서 `data`와 오류를 읽는다. `/api/fe/v1`의 두 센서 GET은 `{sensor:...}`, `{sensorId,kind,measuredAt,url}` 직접 응답이다. |
 | 식별자 | 브라우저의 로컬 프로젝트 ID는 `externalProjectId`, 서버 발급 UUID는 이후 `/projects/{id}` 경로에 사용한다. 실시간 매핑 조회의 `projectId`에는 저장된 외부 ID, `equipmentId`에는 프론트 설비 원문 ID를 보낸다. |
-| 버전 | 초안 PUT은 현재 `baseRevision`과 `layout.version=18`을 보낸다. 공개 뷰어 GET은 게시본, 편집 GET은 최신 초안을 돌려받는다. 게시 전에 해당 revision을 검증한다. |
+| 버전 | `PUT /draft`에 `baseRevision`과 `layout.version=18`을 전송한다. 에디터와 뷰어는 최신 저장본과 동일 버전의 자산을 읽는다. |
 | 전송·갱신 | JSON 본문이 있을 때만 `Content-Type: application/json`을 지정한다. GET 프레임·스냅샷은 캐시를 쓰지 않는다. `/api/v1/events`는 변경 통지이므로 수신 뒤 REST를 재조회한다. |
 | 접근 | 전달 문서상 사용자 로그인·권한 구현은 아직 없다. 프론트는 임의 토큰이나 권한을 만들어 넣지 않는다. 다른 출처 배포에서는 CORS와 향후 쿠키 정책을 백엔드와 함께 확인해야 한다. |
 
@@ -25,10 +25,10 @@
 | --- | --- | --- |
 | `POST /api/v1/projects` | 에디터 저장 → `createBackendProject` | 연결. 서버 UUID를 로컬 ID와 분리해 보관. |
 | `PUT /api/v1/projects/{id}/draft` | 에디터 저장 → `saveProjectConfiguration` | 연결. 업로드 manifest와 전체 layout 전달. NATIVE_BUNDLE 지원은 BE v1.0 반영 보고가 있으며 새 필드·파일의 실제 왕복 보존은 공동 검증 대상. |
-| `POST /api/v1/projects/{id}/validate`, `POST .../publish` | READY 저장 → `publishProjectConfiguration` | 연결. 고정 표시 검증/게시이며 운영 분석 활성화가 아니다. |
+| `POST /api/v1/projects/{id}/validate`, `POST .../publish` | 2026-12-15부터 호출하지 않음 | 구성 저장 성공으로 완료. 서버의 기존 경로 변경은 요구하지 않는다. |
 | `GET /api/v1/projects` | 프로젝트 목록 → `listProjectConfigurations` | 연결. `nextCursor`로 추가 조회. |
-| `GET /api/v1/projects/{id}?mode=editor` | 이어서 편집 → `loadEditableProject` | 연결. 최신 초안과 자산 복원. 축약 목업은 전체 layout 재게시 필요. |
-| `GET /api/v1/projects/{id}?mode=viewer` | 뷰어·직접 링크 → `loadViewerProjectConfiguration` | 연결. 게시본과 자산 복원. hierarchy/설비-모델 매핑이 없으면 구체적 오류 표시. |
+| `GET /api/v1/projects/{id}?mode=editor` | 편집·뷰어·직접 링크 → `loadLatestProjectConfiguration` | 연결. 최신 저장본과 자산을 복원하며 미완성 단계도 유지한다. |
+| `GET /api/v1/projects/{id}?mode=viewer` | 호출하지 않음 | 미게시 상태에서 409가 발생하는 기존 게시본 전용 경로. |
 | `GET /api/v1/display-assets/{id}`, `GET .../files/{member_id}` | `loadDisplayAsset` | 연결. 실제 목업 파일 크기·해시 검증 성공. glTF/GLB와 설비 binding 복원. |
 | `GET /api/v1/equipment-mappings?projectId=...&equipmentId=...` (H51) | 뷰어 → `loadEquipmentMapping` | 연결. 미등록 404는 매핑 필요로 표시. 매핑 생성/변경 UI는 없음. |
 | `GET /api/v1/enclosures/{uid}/snapshot?view_type=...` (W02) | 뷰어 → `loadEnclosureSnapshot` | 연결. 함체·슬롯·최근 관찰·활성 경고로 요약 상태를 표시. ROI별 KPI와 모델 바인딩은 아직 연결 안 됨. |
@@ -88,7 +88,7 @@
 1. **자산·구성 보존**: [원본 ZIP 계약](backend-viewer-asset-handoff.md) 및 [최근 필드 변경](editor-scan-viewer-update-2026-11-25.md)의 전체 파일·상대경로·새 구성 필드를 저장한다. native API의 BE 반영 보고는 있으나 실서버의 타 브라우저 저장·조회는 공동 검증이 필요하다.
 2. **ROI/실측**: 프론트 설비·센서·ROI ID와 백엔드 enclosure/slot/ROI ID의 매핑, 측정값의 시각·품질·구성 버전을 합의한다. 연결 전에는 KPI 숫자를 실제 측정값처럼 만들지 않는다.
 3. **삭제·보정·프리뷰**: 삭제의 미구현 보고와 H57/H58의 FE 미연결을 구분한다. 표시용 정합은 기존 프로젝트 저장·복원을 유지하며 분석 원장·ROI 매핑은 별도 연결 계약으로 결정한다.
-4. **운영 환경**: 브라우저에서 `/api/v1/events` WSS handshake/Origin, `/api/v1/media` CORS, 프로젝트 저장→게시→조회, FE01/FE02를 실제 서버로 확인한다. 코드 검사·빌드는 이 검증을 대신하지 않는다.
+4. **운영 환경**: 브라우저에서 `/api/v1/events` WSS handshake/Origin, `/api/v1/media` CORS, 프로젝트 저장→조회, FE01/FE02를 실제 서버로 확인한다. 코드 검사·빌드는 이 검증을 대신하지 않는다.
 
 ## 2026-11-30 자산관리·오퍼레이션 보완
 

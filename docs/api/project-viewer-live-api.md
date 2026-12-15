@@ -4,7 +4,7 @@
 
 ## 호출 흐름
 
-1. 게시된 프로젝트 layout의 각 설비에 `GET /api/v1/equipment-mappings?projectId={externalProjectId}&equipmentId={설비 ID}`를 호출한다. 404는 매핑 없음으로 표시한다.
+1. 최신 저장본의 layout의 각 설비에 `GET /api/v1/equipment-mappings?projectId={externalProjectId}&equipmentId={설비 ID}`를 호출한다. 404는 매핑 없음으로 표시한다.
 2. 받은 `enclosureUid`에 `GET /api/v1/enclosures/{uid}/snapshot?view_type=VISION|THERMAL|ULTRASONIC`을 호출한다. `data.{enclosure,view,slots,rois,observations,alarms,models,server_time}` 중 슬롯 상태, 최근 관찰, 활성 경고를 화면 요약 상태에 사용한다. 원본 측정 시각을 수신 시각으로 바꾸지 않는다.
 3. `wss://checklab.co.kr/api/v1/events`에 연결해 함체별 `{"op":"SUBSCRIBE","enclosure_uid":"..."}`를 보낸다. `texture.changed`, `observation.changed`, `alarm.changed`, `command.changed`는 변경 통지이므로 스냅샷을 다시 조회한다. 문자열 `seq`는 BigInt로 비교한다.
 4. 연결이 끊기면 다시 구독하고, 15초 주기 재조회로 상태를 복구한다. 화면을 떠나면 요청·타이머·소켓을 정리한다.

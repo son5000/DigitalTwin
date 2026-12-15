@@ -128,8 +128,16 @@ export default function MonitoringSettingsPanel({
   const canSkipStep = canSkipEquipmentSetupStep(tab, { equipment: selectedEquipment, sensors: scopedSensors, points: scopedPoints, viewerPreset });
   const stepIndex = activeSteps.findIndex((step) => step.id === tab);
   const step = activeSteps[stepIndex];
+  const setupContext = { equipment: selectedEquipment, assets: scopedAssets, sensors: scopedSensors, points: scopedPoints, viewerPreset, coordinateFramePending };
+  function saveReview() {
+    // A review may remain unfinished without blocking the project save.
+    if (!getSetupStepValidation("REVIEW", setupContext)) {
+      onUpdateEquipment?.({ metadata: { detailSetup: updateEquipmentSetup(selectedEquipment, "REVIEW", "DONE", scopedAssets) } });
+    }
+    onRequestSave?.();
+  }
   function setStep(id, status) {
-    const issue = status === "DONE" ? getSetupStepValidation(id, { equipment: selectedEquipment, assets: scopedAssets, sensors: scopedSensors, points: scopedPoints, viewerPreset, coordinateFramePending }) : null;
+    const issue = status === "DONE" ? getSetupStepValidation(id, setupContext) : null;
     setStepError(issue ? { ...issue, equipmentId: selectedEquipment.id } : null);
     if (issue) {
       if (issue.sensorId) onSelectSensor(issue.sensorId);
@@ -328,7 +336,7 @@ export default function MonitoringSettingsPanel({
     </NumericFieldPrecisionContext>
     <footer className={styles.stepFooter}>
       {stepError?.equipmentId === selectedEquipment.id && stepError.step === tab && <p id={errorId} role="alert">{stepError.message}</p>}
-      {tab === "REVIEW" ? <div><button type="button" onClick={() => setStep(activeSteps[stepIndex - 1].id)}>이전 단계</button><button type="button" disabled={uploading || saveDisabled} onClick={() => { if (setStep("REVIEW", "DONE")) onRequestSave?.(selectedEquipment.id); }}>이대로 저장</button></div>
+      {tab === "REVIEW" ? <div><button type="button" onClick={() => setStep(activeSteps[stepIndex - 1].id)}>이전 단계</button><button type="button" disabled={uploading || saveDisabled} onClick={saveReview}>이대로 저장</button></div>
         : <div><button type="button" disabled={stepIndex === 0} onClick={() => setStep(activeSteps[stepIndex - 1].id)}>이전</button>{canSkipStep && <button type="button" onClick={() => setStep(tab, "SKIPPED")}>건너뛰기</button>}<button type="button" onClick={() => setStep(tab, "PENDING")}>다시 편집</button><button type="button" disabled={uploading} onClick={() => setStep(tab, "DONE")}>완료 후 다음</button></div>}
       {tab !== "REVIEW" && <small>{["SENSOR", "VIRTUAL_CAMERA", "POINT"].includes(tab) && !canSkipStep ? "등록된 항목이 있습니다. 확인을 마치거나 항목을 제거한 뒤 진행하세요." : "입력 후 프로젝트를 저장해 보관하세요."}</small>}
     </footer>

@@ -4,7 +4,7 @@ import { createWorldTree, getViewerEquipmentContext } from "../viewer/worldTreeM
 import { loadViewerProjectConfiguration } from "./projectViewerApi";
 import styles from "./ProjectsPage.module.css";
 
-export default function ProjectViewerLinksDialog({ projectId, name, layout = null, localOnly, draft, onClose }) {
+export default function ProjectViewerLinksDialog({ projectId, name, layout = null, localOnly, onClose }) {
   const dialogRef = useRef(null);
   const closeRef = useRef(null);
   const linkRef = useRef(null);
@@ -59,14 +59,14 @@ export default function ProjectViewerLinksDialog({ projectId, name, layout = nul
     <div className={styles.linkHeading}><div><h2 id="viewer-links-title">관제 화면 링크 공유</h2><p><strong>{name}</strong>의 기본 관제 화면이나 설비 상세 화면을 여는 링크를 복사하세요.</p></div>
       <button ref={closeRef} type="button" onClick={onClose} aria-label="링크 창 닫기">닫기</button></div>
     <p className={styles.linkHint}>{localOnly
-      ? "현재 구성은 이 브라우저에만 저장되어 있습니다. 다른 기기에서 열려면 서버에 게시해야 합니다."
-      : draft ? "링크는 현재 편집 중인 내용이 아닌 마지막 공개본을 엽니다." : "링크는 서버에 공개된 최신 뷰어 구성을 엽니다."}</p>
+      ? "이 링크는 현재 브라우저에서만 열 수 있습니다. 다른 기기에서 보려면 서버에 저장해 주세요."
+      : "링크를 열면 서버에 마지막으로 저장한 구성이 표시됩니다."}</p>
     <section className={styles.linkSection} aria-label="기본 관제 화면 링크">
       <div className={styles.linkRow}><span>기본 관측 화면</span><button type="button" aria-label="기본 관측 화면 링크 복사" onClick={() => copyLink(viewerLink(projectId), "기본 관측 화면")}>링크 복사</button></div>
     </section>
     <section className={styles.linkSection} aria-label="설비별 관제 화면 링크">
       <h3>설비 상세 화면</h3>
-      {loading ? <p role="status">공개본의 설비 목록을 불러오는 중입니다.</p>
+      {loading ? <p role="status">설비 목록을 불러오는 중입니다.</p>
         : error ? <p role="alert">설비 목록을 불러오지 못했습니다. {error}</p>
           : equipment.length ? <>
             <input className={styles.linkSearch} type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="설비 이름 검색" aria-label="설비 링크 검색" />

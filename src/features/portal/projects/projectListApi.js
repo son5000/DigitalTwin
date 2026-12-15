@@ -15,15 +15,12 @@ export async function listProjectConfigurations({ cursor = null, limit = 20, sig
       || typeof item.name !== "string" || !item.name
       || typeof item.scope !== "string" || !item.scope
       || !Number.isInteger(item.revision) || item.revision < 0
-      || (item.publishedRevision != null
-        && (!Number.isInteger(item.publishedRevision) || item.publishedRevision < 1))
       || (item.externalProjectId != null && typeof item.externalProjectId !== "string"))) {
     throw new Error("서버의 프로젝트 목록 형식을 확인해 주세요.");
   }
   return { nextCursor: result.nextCursor ?? null, items: result.items.map((item) => ({
     projectId: item.id, externalProjectId: item.externalProjectId ?? null, name: item.name,
-    scopeType: item.scope, savedRevision: item.revision, publishedRevision: item.publishedRevision ?? null,
-    status: item.publishedRevision === item.revision ? "READY" : "DRAFT",
+    scopeType: item.scope, savedRevision: item.revision,
     updatedAt: item.updatedAt ?? item.createdAt ?? "", thumbnailUrl: item.thumbnailUrl ?? null,
   })) };
 }

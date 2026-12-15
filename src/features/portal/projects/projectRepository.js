@@ -105,14 +105,6 @@ export function setProjectPendingSave(id, checkpoint, storage = window.localStor
     ? { ...item, pendingSave: checkpoint } : item) }));
 }
 
-export function markProjectPublishedRevision(id, revision, storage = window.localStorage) {
-  if (updateSessionProject(id, { publishedRevision: revision }, storage)) return;
-  storage = projectStorageBase(storage);
-  const registry = readStoredProjects(storage);
-  storage.setItem(PROJECT_STORAGE_KEY, JSON.stringify({ ...registry, projects: registry.projects.map((item) => item.id === id
-    ? { ...item, publishedRevision: revision } : item) }));
-}
-
 export function removeProject(id, storage = window.localStorage) {
   storage = projectStorageBase(storage);
   const registry = readStoredProjects(storage);
@@ -193,11 +185,10 @@ export function getProjectDetails(project) {
     scope: names[scope] ?? names.SITE,
     thumbnail: getRepresentativeImage(layout) ?? null,
     modified: Number.isNaN(date.getTime()) ? "수정일 정보 없음" : date.toLocaleString("ko-KR", { dateStyle: "medium", timeStyle: "short" }),
-    isDraft: layout.projectStatus === "DRAFT" || layout.observationWorkflow?.configured === false,
-    status: layout.projectStatus === "DRAFT" || layout.observationWorkflow?.configured === false ? "작업 중" : "저장 완료",
   };
 }
 
 export function canOpenProjectViewer(project) {
-  return isLayout(project.layout) && (project.sessionOnly || project.layout.observationWorkflow?.configured !== false);
+  // A server row has a usable layout once its first save has succeeded.
+  return project.projectId ? project.savedRevision > 0 : Boolean(isLayout(project.layout));
 }

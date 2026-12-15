@@ -2,27 +2,23 @@
 
 작성일: **2026-11-19** · 대상: DigitalTwin 프론트와 `/api/v1` 백엔드 개발자
 
-최근 보완: **2026-11-30**. 15절에 내부 공간·문 제어·스캔 보정·텍스처 묶음·비전 샘플의 필수 보존 규칙을 추가했다. 기존 API 경로와 layout.version=18은 유지한다.
+최근 보완 **2026-12-15**. 19절에 에디터와 뷰어의 최신 저장본 조회 기준과 서버 확인 사항을 정리했다. 17절의 원본 자산 전송과 18절의 면별 이미지 복원 규칙은 그대로 적용한다.
 
 이 문서는 **백엔드 전달용 단일 문서**다. 아래 주소, 요청·응답, 저장 규칙, 파일 계약, 삭제 정책, 오류 처리와 인수 조건을 함께 구현하면 현재 프론트의 프로젝트 생명주기와 연결된다. 다른 문서의 링크는 참고 자료이며, 연결에 필요한 핵심 계약은 이 문서 안에 포함했다.
 
 ## 1. 현재 구현 상태와 작업 범위
 
-2026-11-20 보완: ZIP 가져오기 직후 공용 upload/create/draft를 자동 호출하며 게시하지 않는다. 실패 checkpoint, 미지 키·별도 ROI 보존, 실제 운영 CORS 결과는 [ZIP 적용 결과](zip-import-persistence-integration.md)를 따른다. 아래 11월 19일 API 요청 상태와 BE가 이후 보고한 배포 상태를 구분한다.
-
-2026-12-02 변경: 위 자동 호출은 제거했다. ZIP 가져오기는 브라우저 저장까지만 수행하고 사용자가 저장을 누른 뒤 기존 upload/create/draft를 호출한다. 실패 상세 팝업과 브라우저 진단 로그는 개발·배포 모두 제공한다. API/DTO는 동일하며 자세한 동작과 검증 범위는 [ZIP 적용 결과](zip-import-persistence-integration.md)를 따른다.
-
-2026-12-15 변경 사항은 17절을 따른다. 가져온 구성은 현재 탭에 임시로 보관하며, 서버 저장을 선택한 경우에만 전송한다.
+ZIP을 가져오면 현재 탭에 임시로 구성한다. 목록 또는 에디터에서 서버 저장을 선택하면 자산 업로드, 필요한 경우 프로젝트 생성, 구성 저장을 순서대로 실행한다. 실패 시 복구와 진단은 [ZIP 적용 결과](zip-import-persistence-integration.md)를 따른다.
 
 | 기능 | 프론트 현재 상태 | 백엔드 확인/구현 사항 |
 |---|---|---|
 | 프로젝트 생성 | 구현됨: `POST /projects` | 기존 전달 계약의 API. 실제 저장·응답 확인 필요 |
 | 편집 내용 저장 | 구현됨: `PUT /projects/{id}/draft` | 전체 layout을 불변 revision으로 영속 저장 |
-| 뷰어 반영 | 구현됨: `POST /validate` → `POST /publish` | 검증한 revision의 게시 포인터를 원자적으로 변경 |
-| 편집/뷰어 조회 | 구현됨: `GET /projects/{id}?mode=editor|viewer` | 각각 최신 초안/게시본을 반환 |
+| 뷰어 진입 | 저장된 `revision`이 1 이상이면 목록에서 진입 | `publishedRevision`이 없거나 이전 값이어도 최신 저장본을 조회할 수 있어야 한다 |
+| 편집·뷰어 조회 | 두 화면과 공유 링크 모두 `GET /projects/{id}?mode=editor` | 권한 확인 후 최신 `revision`과 같은 버전의 전체 `layout`, `assetManifest` 반환 |
 | 원본 자산 파일 | 프론트 ZIP 업로드·복원 구현됨 | BE v1.0에서 `/project-assets`·`NATIVE_BUNDLE` 반영 보고. 실제 FE 저장·타 브라우저 복원은 공동 인수 대상 |
 | 프로젝트 삭제 | 이번 변경에서 DELETE 요청·확인창·서버 성공 후 로컬 정리 구현 | **신규 `DELETE /projects/{id}` 구현 필요**. 기존 백엔드 전달 문서에는 없었음 |
-| 리스트 이미지 | 행 높이 112px, 이미지 contain, 확대 팝업 | 별도 API 없음. 목록의 `thumbnailUrl` 또는 로컬 저장 사진 사용 |
+| 대표 이미지 | 이미지가 없으면 아이콘만 표시 | 기존 `thumbnailUrl` 유지 |
 
 이 저장소는 React/Vite 프론트이며 해당 `/api/v1` 서버 구현을 포함하지 않는다. 이 문서는 **서버 코드가 배포되었다는 보고가 아니다**. 저장·게시 경로는 기존 백엔드 전달 계약이고, 삭제·원본 자산 확장은 프론트가 호출할 구체적 구현 요구사항이다. 테스트의 모의 서버 응답 통과와 운영 서버의 영속 저장 성공은 구분한다.
 
@@ -40,7 +36,7 @@ VITE_PROJECT_API_BASE=https://checklab.co.kr/api/v1
 - 인증을 붙일 경우 같은 출처의 `/api/v1` 리버스 프록시/세션을 사용하거나 프론트 인증 계약을 함께 변경해야 한다. 서버에서 권한 검사는 반드시 실제 인증 주체에 대해 수행한다. 프론트의 local ID만으로 접근 권한을 인정하지 않는다.
 - 다른 출처에서는 배포 프론트 Origin을 CORS 허용 목록에 등록한다. OPTIONS, GET, POST, PUT, DELETE와 Content-Type을 허용한다. CORS 실패도 프론트에서는 네트워크 실패로 보인다.
 - JSON 요청 제한 시간은 30초다. 원본 자산은 17절의 단계별 유휴 시간을 적용한다. 클라이언트 취소가 서버 트랜잭션의 롤백을 보장하지 않는다.
-- 조회는 `Cache-Control: no-store`로 응답한다. 게시·삭제 뒤 CDN/프록시가 이전 목록·뷰어를 반환하면 안 된다.
+- 조회는 `Cache-Control: no-store`로 응답한다. 저장·삭제 뒤 CDN/프록시가 이전 목록·뷰어를 반환하면 안 된다.
 
 성공 응답은 HTTP 200/201과 다음 외피를 사용한다. **`data`는 객체**여야 한다.
 
@@ -61,11 +57,11 @@ VITE_PROJECT_API_BASE=https://checklab.co.kr/api/v1
 | 이름 | 생성 주체 / 의미 | 사용 위치 |
 |---|---|---|
 | `externalProjectId` | 프론트 프로젝트 ID, text. UUID로 제한하지 않음 | 생성 요청·자산 업로드·로컬/서버 카드 연결 |
-| `id`, 요청 경로의 `{id}`, 응답 `projectId` | 서버가 발급한 프로젝트 UUID | draft/validate/publish/GET/DELETE |
+| `id`, 요청 경로의 `{id}`, 응답 `projectId` | 서버가 발급한 프로젝트 UUID | draft/GET/DELETE |
 | `layout.version` | JSON 구조 버전, 현재 **18** | 스키마 호환 검사 |
-| `revision` | 프로젝트별 저장 순번, 최초 저장 1 | 편집 조회·초안 저장 결과 |
+| `revision` | 프로젝트별 저장 순번, 최초 저장 1 | 편집·뷰어 조회 및 저장 결과 |
 | `baseRevision` | 클라이언트가 마지막으로 저장/조회한 revision | 낙관적 잠금. 최초 저장 0 |
-| `publishedRevision` | 공개 뷰어가 읽는 저장 순번, 미게시 null | 목록·게시 응답 |
+| `publishedRevision` | 기존 게시 기능의 선택 응답 필드 | 프론트의 진입·조회 기준에서 제외 |
 | `asset_id` | 서버 원본 ZIP 또는 표시 자산 ID | `assetManifest[]` |
 | `equipmentId`, `binding.id`, `assetId`, 센서/ROI ID | layout 내부 원문 식별자 | 타입·접두어·대소문자·참조를 그대로 보존 |
 
@@ -92,23 +88,17 @@ sequenceDiagram
   E->>B: PUT /projects/{id}/draft (baseRevision, layout, assetManifest)
   B-->>E: revision
   E->>L: savedRevision, serverSavedAt 기록
-  opt 최종 완료 저장 READY
-    E->>B: POST /projects/{id}/validate (revision)
-    B-->>E: valid=true
-    E->>B: POST /projects/{id}/publish (revision)
-    B-->>E: publishedRevision
-  end
-  V->>B: GET /projects/{id}?mode=viewer
-  B-->>V: 게시 revision의 전체 layout와 assetManifest
+  V->>B: GET /projects/{id}?mode=editor
+  B-->>V: 최신 revision, 전체 layout, assetManifest
   V->>B: 필요한 자산 파일 GET
 ```
 
-- 목록 복귀 시 사용자가 서버 저장을 선택해야 `DRAFT`를 전송한다. 마지막 설정 완료 후 저장은 `READY`이며 validate/publish까지 호출한다. 미완료 설비 단계가 있으면 DRAFT로 저장한다.
-- **초안 저장만으로 게시본을 바꾸지 않는다.** revision 5가 게시된 상태에서 초안 6을 저장하면 editor는 6, viewer는 5를 반환한다. 6의 publish 성공 뒤 viewer가 6을 반환한다.
+- 사용자가 저장하면 미완료·완료·건너뛴 단계와 현재 배치를 함께 보낸다. 저장 성공은 `PUT /draft`의 서버 UUID와 증가한 `revision`을 확인한 시점이다.
+- 같은 프로젝트에 다시 저장하면 다음 편집과 뷰어 진입은 새 버전을 읽는다. 예를 들어 기존 게시본이 5여도 최신 저장본이 6이면 두 화면 모두 6을 읽는다.
 - 자산 업로드가 프로젝트 생성보다 먼저 실행될 수 있다. 업로드는 `externalProjectId`로 접수할 수 있어야 한다.
 - API 주소가 없거나 서버 저장에 실패하면 현재 탭에 작업 내용을 유지한다. 목록의 `임시` 항목은 새로고침이나 탭 종료 전에 압축파일로 내보내거나 서버에 저장해야 한다.
 - 자동 재시도·충돌 자동 병합·서버 강제 덮어쓰기는 하지 않는다. 쓰기 성공 응답이 유실되면 실제 서버 revision을 조회해 조정해야 한다.
-- 이미 열린 뷰어에 새 구성을 밀어 넣는 실시간 구성 이벤트는 없다. 게시 후 뷰어를 다시 열거나 새로고침하면 게시본을 조회한다. 센서 WSS는 구성 게시 이벤트가 아니다.
+- 이미 열린 뷰어는 새로고침하거나 다시 열어 변경된 구성을 조회한다. 센서 이벤트와 프로젝트 구성 변경은 별도로 처리한다.
 
 ## 5. 프로젝트 생성
 
@@ -169,7 +159,7 @@ sequenceDiagram
 }
 ```
 
-위 JSON은 **전송·보존 확인용 최소 초안 예제**다. 모든 모델/센서 옵션과 게시 검증을 통과하는 생산용 프로젝트 예제가 아니다. 실제 요청은 프론트 `serializeLayout()`이 만든 전체 객체이며, 서버는 위 예제의 키만 골라 저장해서는 안 된다.
+위 JSON은 **전송·보존 확인용 최소 예제**다. 실제 요청에서 `serializeLayout()`이 만든 전체 객체와 미등록 확장 필드를 보존한다.
 
 ```json
 {"request_id":"trace-save","data":{"projectId":"9543f04b-c357-4c20-919c-0fbbe1d5ff5f","revision":1}}
@@ -181,9 +171,9 @@ sequenceDiagram
 2. `baseRevision`은 0 이상의 정수이며 현재 초안 revision과 같아야 한다. 다르면 409 `REVISION_CONFLICT`다. 최초 초안 없음은 0으로 비교한다.
 3. 새로운 revision = 기존 revision + 1. 전체 layout과 assetManifest를 동일 트랜잭션으로 저장한다. 기존 revision을 수정하지 않는다.
 4. `name`, `scope`, `updatedAt` 목록 메타데이터도 최신 layout과 동기화한다. `updatedAt`은 서버 저장 시각이다. `layout.savedAt` 원문을 서버 시각으로 덮어쓰지 않는다.
-5. `layout.projectStatus`의 DRAFT/READY는 편집 완료 상태다. READY라는 값만으로 게시를 승인하지 않는다. publish API가 별도로 필요하다.
+5. `layout.projectStatus`가 `DRAFT`이거나 단계가 미완료여도 저장·조회할 수 있다. 단계별 진행 상태는 각 설비의 `metadata.detailSetup.steps`에 유지한다.
 6. null, false, 0, 빈 배열, 배열 순서, 객체 키, 미지의 중첩 필드를 보존한다. 검색용 테이블에서 layout을 재조립하지 않는다. JSON 문자열 이스케이프/공백 변화는 허용하지만 수치·문자·구조는 동일해야 한다.
-7. `clientRequestId`가 같은 요청은 사용자/작업 범위와 본문 해시가 같으면 이전 결과를 반환한다. 같은 키의 다른 본문은 409 `IDEMPOTENCY_CONFLICT`. 다른 키의 정상 저장은 본문이 같아도 새 revision이다. 프론트가 사용자의 각 새 저장 시도마다 새 UUID를 만든다는 점에 유의한다.
+7. `clientRequestId`로 요청을 추적한다. 프로젝트 생성·저장의 멱등성을 가정하지 않는다. 응답을 받지 못하면 12절에 따라 기존 요청의 처리 결과를 먼저 대조한다.
 
 ### layout 전체 항목의 보존 위치
 
@@ -204,7 +194,7 @@ sequenceDiagram
 | `serverBindings[]` | 서버 데이터 연결 설정 |
 | `observationConfig` | 위 4개 binding/point 배열의 동일 내용 복제 |
 
-각 중첩 객체는 JSON/JSONB 그대로 저장한다. `equipmentByFloorId`와 `roomScenes`의 서로 다른 데이터 위치를 임의 병합하거나 중복으로 판단해 삭제하지 않는다. 최상위 4개 배열과 observationConfig 안의 4개 배열은 같은 값이어야 하며, 다른 요청은 게시 검증에서 실패시킨다.
+각 중첩 객체는 JSON/JSONB 그대로 저장한다. `equipmentByFloorId`와 `roomScenes`의 서로 다른 데이터 위치를 임의 병합하거나 중복으로 판단해 삭제하지 않는다. 최상위 4개 배열과 observationConfig 안의 4개 배열은 같은 값이어야 하며, 불일치가 있으면 어느 필드가 다른지 오류에 포함한다.
 
 단위: 일반 장면 위치·크기는 m, rotation은 rad. 카메라 fov·센서 fieldOfView·문 angle은 deg. 모델 정합의 `alignment.unit`은 원본 MM/CM/M 구분이다. 행렬의 저장 순서·벡터 규칙·UV 원점은 각 객체에 저장된 규약을 유지한다. 서버는 표시 단위 cm/mm로 역변환하지 않는다. 런타임 Three.js 객체·objectUrl·undo 기록·실시간 센서 스트림은 이 API의 저장 대상이 아니다. 저장된 미리보기 수치를 실측 데이터로 해석하지 않는다.
 
@@ -214,43 +204,19 @@ sequenceDiagram
 - inline data URL 대표 사진은 이 크기에 포함된다. 사진 업로드 UI의 2MB 제한은 **서버 구성 JSON 1MiB 제한과 별개**다. 사진을 포함한 구성이 1MiB를 넘으면 현재는 로컬에만 저장될 수 있다.
 - 이 변경은 기존 서버의 한도를 임의로 늘리거나 사진 전용 업로드 API를 추가하지 않는다. 큰 사진의 별도 영속 참조 전송 또는 JSON 상한 확대는 프론트·백엔드 공동 변경이 필요하다. 이 조건을 해결하지 않고 모든 크기의 사진 저장이 호환된다고 승인하면 안 된다.
 
-## 7. 검증과 게시
+## 7. 저장 검증과 기존 게시 API
 
-`POST /projects/{id}/validate`
+사용자는 목록이나 에디터에서 저장을 선택한다. FE는 별도의 `POST /projects/{id}/validate` 또는 `POST /projects/{id}/publish`를 호출하지 않는다. 다른 클라이언트가 사용하는 게시 API와 서버의 이력 보관 정책은 유지할 수 있다.
 
-```json
-{"revision":1}
-```
-
-```json
-{"request_id":"trace-validate","data":{"valid":true,"issues":[]}}
-```
-
-검증 실패는 다음처럼 반환한다. 프론트는 `valid !== true`면 publish를 호출하지 않는다.
-
-```json
-{"request_id":"trace-validate","data":{"valid":false,"issues":[{"code":"ASSET_NOT_FOUND","path":"/equipmentAssetBindings/0/assetId","message":"연결된 원본 모델이 없습니다."}]}}
-```
-
-검증 대상: version 18, hierarchy ID/부모/순환, 설비·층·방·ROI·센서·카메라 참조, 중복 배열 일치, 자산 소유권/READY 상태/해시, 저장된 좌표계와 기하 제약. 초안은 미완성이어도 보존하되 게시 가능한지 별도 검사한다. 이미 생성된 실제 센서나 운영 장치를 재구성·활성화하는 명령을 여기서 실행하지 않는다.
-
-`POST /projects/{id}/publish`
-
-```json
-{"revision":1,"clientRequestId":"66835d56-1c0d-4377-9ada-14e9eaa6bb11"}
-```
-
-```json
-{"request_id":"trace-publish","data":{"projectId":"9543f04b-c357-4c20-919c-0fbbe1d5ff5f","publishedRevision":1}}
-```
-
-서버는 동일 revision와 자산 해시에 대한 검증 성공 여부를 확인한다. validate와 publish 사이에 최신 초안이 달라지면 409 `REVISION_CONFLICT`; 게시 대상이 검증되지 않았으면 422 `VALIDATION_FAILED`. 게시 포인터·시각만 원자적으로 바꾸고 과거 revision의 원문을 수정하지 않는다. 실패하면 이전 게시본을 유지한다. 같은 게시 요청의 재시도는 같은 결과를 반환한다.
+- **저장 허용** — 일부 센서 미연결, ROI 미설정, 단계 미완료. 미설정 값과 설정한 값을 구분해 보존한다.
+- **계속 검사** — 권한, 구성 버전과 필수 구조, 자산 소유권·무결성, 허용 크기, `baseRevision` 일치. 다른 사용자가 먼저 저장했으면 409 충돌을 전달하고 강제 재시도하지 않는다.
+- **권한** — 조회 권한과 수정 권한을 서버에서 구분한다. 뷰어 링크를 열어도 쓰기 권한을 부여하지 않는다. 조회 전용 계정에서 `mode=editor` 호출을 거절하는 정책이 있으면 같은 최신 구성을 읽을 수 있는 읽기 전용 경로를 FE와 협의한다.
 
 ## 8. 편집·뷰어 조회 및 목록
 
-`GET /projects/{id}?mode=editor` → 최신 초안.
+`GET /projects/{id}?mode=editor`로 최신 저장본을 읽는다. 에디터·뷰어·설비 직접 링크 모두 같은 조회 함수를 사용한다.
 
-`GET /projects/{id}?mode=viewer` → 마지막 게시본. 초안 최신값을 자동 반환하지 않는다.
+기존 `?mode=viewer`는 미게시 프로젝트에서 409가 발생할 수 있어 이 프론트에서 호출하지 않는다.
 
 응답의 `layout`에는 6절의 실제 전체 저장 객체, `assetManifest`에는 그 revision과 함께 저장한 배열이 들어간다. 아래에서 layout은 구조 설명을 위해 축약했다.
 
@@ -267,7 +233,7 @@ sequenceDiagram
 }
 ```
 
-`revision`은 반환한 layout 자체의 revision이다. viewer 조회에서 최신 초안 revision을 넣으면 안 된다. 미게시 viewer는 404 `PROJECT_NOT_PUBLISHED`, 없는 프로젝트는 404 `PROJECT_NOT_FOUND`, 삭제된 프로젝트는 410 `PROJECT_DELETED`를 반환한다. 프론트는 version 18·hierarchy.nodes·manifest를 검사하고 파일 복원 후 화면을 연다.
+`revision`은 반환한 구성과 자산의 저장 순번이다. 프론트는 `version=18`, `hierarchy.nodes`, manifest를 검사하고 파일 복원 후 화면을 연다. 권한 거부, 삭제, 필수 구조 오류나 자산 복원 실패가 발생하면 오류를 표시한다.
 
 `GET /projects?limit=20&cursor={opaqueCursor}`
 
@@ -291,11 +257,11 @@ sequenceDiagram
 }
 ```
 
-- 필수: id/name/scope(비어 있지 않은 문자열), revision(정수), items(배열). publishedRevision은 null 또는 양의 정수, externalProjectId/thumbnailUrl은 문자열 또는 null. nextCursor는 문자열 또는 null이다.
+- 목록은 `id`, `name`, `scope`와 0 이상의 정수 `revision`을 제공한다. `revision=0`은 생성만 된 상태다. `publishedRevision`은 생략할 수 있다. `externalProjectId`, `thumbnailUrl`, `nextCursor`는 문자열 또는 null이다.
 - 날짜는 타임존이 명시된 ISO 8601. 목록은 서버에서 `(updatedAt DESC, id DESC)` 같은 안정적인 순서로 페이지를 제공한다. 프론트는 불러온 서버·로컬 목록을 합쳐 다시 정렬한다.
 - 프로젝트명 검색·최근/오래된 수정순·이름순은 현재 불러온 항목에 대한 프론트 처리다. search/sort 파라미터가 서버로 전송된다고 가정하지 않는다.
 - thumbnailUrl은 브라우저 `<img>`에서 직접 접근 가능한 영속 주소다. 선택 사항이다. Authorization 헤더를 필요로 하는 이미지 주소는 현재 img에서 자동 인증하지 않는다.
-- 로컬 대표 이미지 우선순위: layout.representativeImage → 저장 설비 metadata.representativeImage → 범위별 기본 이미지. 서버 전용 카드는 thumbnailUrl → 기본 이미지다. 서버에서도 같은 사진을 보이게 하려면 저장된 두 경로의 사진에서 썸네일을 생성하고 목록에 URL을 반환한다. 원본 layout을 URL로 임의 치환하지 않는다.
+- 로컬 대표 이미지 우선순위: layout.representativeImage → 저장 설비 metadata.representativeImage → 이미지 없음 아이콘. 서버 전용 카드는 thumbnailUrl → 아이콘다. 서버에서도 같은 사진을 보이게 하려면 저장된 두 경로의 사진에서 썸네일을 생성하고 목록에 URL을 반환한다. 원본 layout을 URL로 임의 치환하지 않는다.
 
 ## 9. 원본 파일: 모델·텍스처가 있는 프로젝트의 필수 계약
 
@@ -421,10 +387,9 @@ saveDraft:
   UPDATE project draft_revision, name, scope, updated_at
   저장 결과와 멱등성 기록을 함께 COMMIT
 
-publish:
-  BEGIN; SELECT project FOR UPDATE; deleted_at이면 410
-  요청 revision = 최신 draft이고 해당 revision의 검증 성공 확인
-  UPDATE published_revision, published_at; 멱등성 결과와 COMMIT
+read latest (editor / viewer):
+  접근 권한과 삭제 여부 확인
+  같은 프로젝트의 draft_revision으로 전체 layout과 manifest 함께 조회
 
 delete:
   BEGIN; SELECT project FOR UPDATE; 권한 확인
@@ -439,9 +404,9 @@ delete:
 |---|---|---|
 | 400 | INVALID_REQUEST, INVALID_LAYOUT | 잘못된 JSON/형식/ID. 로컬 유지 |
 | 401 / 403 | UNAUTHENTICATED, FORBIDDEN | 인증/권한 필요. 로컬 캐시로 서버 뷰어 권한을 우회하지 않음 |
-| 404 | PROJECT_NOT_FOUND, PROJECT_NOT_PUBLISHED, ASSET_NOT_FOUND | 없는 리소스/게시본. 삭제 성공으로 취급하지 않음 |
+| 404 | PROJECT_NOT_FOUND, ASSET_NOT_FOUND | 없는 프로젝트 또는 자산. 삭제 완료로 추정하지 않는다. |
 | 405 / 501 | METHOD_NOT_ALLOWED, NOT_IMPLEMENTED | 신규 API 미지원. 서버에서 구현 후 재시도 |
-| 409 / 412 | REVISION_CONFLICT, IDEMPOTENCY_CONFLICT | 저장/게시 충돌. 자동 강제 덮어쓰기 없음 |
+| 409 / 412 | REVISION_CONFLICT, IDEMPOTENCY_CONFLICT | 저장 충돌. 자동 강제 덮어쓰기 없음 |
 | 410 | PROJECT_DELETED | 삭제된 프로젝트. 조회·쓰기 금지 |
 | 413 | PAYLOAD_TOO_LARGE | JSON/ZIP 상한 초과 |
 | 422 | VALIDATION_FAILED, ASSET_HASH_MISMATCH | 참조/기하/파일 검증 실패 |
@@ -454,10 +419,10 @@ delete:
 | 위치 | 담당 |
 |---|---|
 | `src/features/digitalTwin/editor/api/layoutRepository.js` | serializeLayout, 편집 layout 직렬화 |
-| `src/features/digitalTwin/editor/DigitalTwinEditorPage.jsx`의 saveAndReturnToProjects | 자산 → 생성 → draft → READY validate/publish |
-| `src/features/portal/projects/projectConfigurationApi.js` | API base, 공통 HTTP/오류, 생성·저장·게시 |
+| `src/features/digitalTwin/editor/DigitalTwinEditorPage.jsx`의 saveAndReturnToProjects | 자산 → 생성 → draft → 저장 응답 확인 |
+| `src/features/portal/projects/projectConfigurationApi.js` | API base, 공통 HTTP/오류, 생성·저장 |
 | `projectAssetApi.js`, `projectAssetTransport.js` | ZIP 업로드, manifest 전달, 해시 검사·파일 복원 |
-| `projectEditApi.js`, `projectViewerApi.js`, `projectViewerLoader.js` | 초안/게시본 조회, 로컬 복구 정책 |
+| `projectEditApi.js`, `projectViewerApi.js`, `projectViewerLoader.js` | 최신 저장본 공통 조회, 자산 복원 및 오프라인 처리 |
 | `projectDeleteApi.js`, `ProjectsPage.jsx`, `ProjectDeleteDialog.jsx` | DELETE 요청·성공 검증·확인창·성공 후 로컬 정리 |
 | `projectRepository.js` | 로컬 ID ↔ 서버 ID, revision, 프로젝트별 저장본 |
 | `ProjectThumbnail.jsx`, `ProjectsPage.module.css` | 112px 리스트 행, 확대 미리보기. 저장 데이터는 변경하지 않음 |
@@ -469,20 +434,20 @@ node --test tests/projectConfigurationApi.test.js tests/projectDeleteApi.test.js
 npm run build
 ```
 
-projectLifecycleApi 테스트는 모의 응답으로 초안/게시 분리, 서버 UUID, JSON 보존, 삭제 후 조회 실패를 검증한다. 원본 파일 왕복은 projectAssetsIntegration 테스트에서 검증한다. 이 테스트들은 실제 백엔드 DB·스토리지·인증·CORS를 검증하지 않는다.
+`projectLifecycleApi`는 모의 서버로 미게시 저장본과 이전 게시본이 있는 프로젝트의 최신 버전 조회, JSON 보존, 충돌, 삭제 후 조회 실패를 검사한다. `projectAssetsIntegration`은 모의 서버로 원본 파일·대표 이미지·텍스처 복원을 검사한다.
 
 ## 14. 백엔드 인수 체크리스트
 
 1. 신규 프로젝트를 실제 에디터에서 저장하고 네트워크의 externalProjectId와 반환된 서버 UUID를 기록한다. DB의 이름/범위/revision과 일치한다.
 2. 위치·치수·문 설정·시작 카메라·대표 사진·센서/ROI/이미지 보정을 포함한 **실제 전체 layout**을 저장한다. editor GET과 구조적으로 비교해 필드 손실이 없다.
-3. revision 1 게시 → 초안 2 저장. editor=2, viewer=1 확인 → 2 검증·게시 → viewer=2 확인. 저장/게시 응답을 성공으로 위장하지 않는다.
-4. 같은 baseRevision으로 두 개의 다른 요청을 동시에 보내 하나만 성공하고 나머지는 409다. 동일 clientRequestId의 동일 요청은 같은 결과다.
-5. 파일이 있는 프로젝트는 ZIP 원본 바이트와 두 해시를 비교한다. **빈 캐시의 다른 브라우저**에서 게시 뷰어와 편집 화면을 열어 OBJ/PLY/MTL/텍스처/커스텀 모델을 확인한다.
+3. 게시 이력이 없는 revision 1을 두 화면에서 연다. 미완성 상태로 다시 저장한 뒤 두 화면과 공유 링크에서 revision 2를 확인한다. 이전 `publishedRevision` 유무에 따라 결과가 달라지지 않아야 한다.
+4. 같은 baseRevision의 상이한 요청은 하나만 성공하고 나머지는 409가 된다. 저장 응답 유실 시 최신 revision과 원문·manifest를 대조한다. `clientRequestId`만으로 중복 방지를 가정하지 않는다.
+5. 파일이 있는 프로젝트는 ZIP 원본 바이트와 두 해시를 비교한다. **빈 캐시의 다른 브라우저**에서 뷰어와 편집 화면을 열어 OBJ/PLY/MTL/텍스처/커스텀 모델을 확인한다.
 6. 대표 사진은 16절에 따라 원본 자산으로 분리한다. 분리 후에도 1MiB 초과 layout은 명확한 오류, 현재 탭의 구성 유지. 2GiB 초과 ZIP·해시 불일치·경로 탈출·누락 파일은 거절된다. 대표 사진의 2MB UI 제한과 별도 JSON 제한을 실제 사례로 확인한다.
 7. 프로젝트 삭제 확인창 → DELETE → 목록 제거 → 새 브라우저의 직접 링크 410 확인. 기존 게시본/자산 URL 권한과 프로젝트 전용 매핑도 검사한다.
 8. 삭제 403/500/네트워크 실패 시 브라우저 사본이 유지된다. 동일 삭제 재요청은 204다. 서버 삭제 성공 후 로컬 저장소 오류를 유발하면 서버/로컬 결과가 구분된다.
 9. 공유 자산/함체/센서를 사용하는 다른 프로젝트는 삭제 뒤에도 정상이다. 동시에 들어오는 save/publish가 삭제 프로젝트를 되살리지 않는다.
-10. 배포 Origin의 CORS·세션·HTTPS·프록시 body limit·타임아웃을 실제 브라우저에서 확인한다. 목록/뷰어 캐시 때문에 삭제·게시 결과가 지연되지 않는다.
+10. 배포 Origin의 CORS·세션·HTTPS·프록시 body limit·타임아웃을 실제 브라우저에서 확인한다. 목록/뷰어 캐시 때문에 삭제·저장 결과가 지연되지 않는다.
 
 위 확인을 완료한 환경과 서버 배포 버전을 기록해야 운영 호환 검증 완료로 볼 수 있다. 문서 작성·프론트 빌드·모의 테스트만으로 운영 API 구현 완료라고 판단하지 않는다.
 
@@ -507,15 +472,15 @@ projectLifecycleApi 테스트는 모의 응답으로 초안/게시 분리, 서�
 5. `scanAppearance`는 프론트 렌더 보정이므로 서버는 원본 파일을 다시 만들지 않는다. 기본 제공 `sample_N.jpg/png/webp` 파일은 프론트 빌드에 포함되며 projectionSample URL만 저장한다. 운영 샘플 추가는 프론트 재배포가 필요하다.
 6. 에디터 센서 조회는 시리얼의 존재·소속 확인이다. 실시간 측정값은 뷰어에서 별도 수신한다. 테스트 뷰어·시뮬레이션은 클라이언트 표시 검토 기능이며 실제 센서나 API 인증을 대체하지 않는다.
 
-추가 인수: 문 한 짝/상하 두 공간, 양문/공유 공간, 앞뒤 서로 다른 제어 방식, 밝기 비기본값·0, textureSourceKey=null, OBJ 단독·복수 MTL·PLY+PNG·나중에 보조 파일 추가, 서로 다른 카메라 샘플을 저장한다. editor GET과 원본 JSON·파일을 비교한 뒤 게시하고 **빈 캐시의 다른 브라우저**에서 같은 모습으로 열어 확인한다. DELETE·CORS·revision 인수는 14절을 유지한다. 이 항목들은 실서버에서 확인되기 전까지 미검증이다.
+추가 인수: 문 한 짝/상하 두 공간, 양문/공유 공간, 앞뒤 서로 다른 제어 방식, 밝기 비기본값·0, textureSourceKey=null, OBJ 단독·복수 MTL·PLY+PNG·나중에 보조 파일 추가, 서로 다른 카메라 샘플을 저장한다. editor GET과 원본 JSON·파일을 비교한 뒤 **빈 캐시의 다른 브라우저**에서 같은 모습으로 열어 확인한다. DELETE·CORS·revision 인수는 14절을 유지한다. 이 항목들은 실서버에서 확인되기 전까지 미검증이다.
 
 ## 16. 2026-12-04 대표 사진 원본 자산·전송 중 이동 보호
 
 1. 새 저장의 `representativeImage` Base64 값은 `asset-image://representative-image-<sha256>` 문자열로 전송한다. 원본 이미지는 기존 native ZIP `assets.textures[]`의 `{id,name,type,blob,dataUrlHeader}`로 보존한다. 필드·해시 정의와 실제 재현 수치는 [ZIP 저장 적용 결과](zip-import-persistence-integration.md)의 2026-12-04 절을 따른다. 새 API·DDL이나 layout 버전 변경은 없으며 JSON 전체 1MiB 제한을 유지한다.
-2. BE는 참조 문자열·자산 메타데이터와 원본 파일을 그대로 보존해야 한다. URL 허용 목록·DTO 필드 필터가 있다면 이 형식을 수용하는지 확인한다. editor/viewer GET은 같은 revision의 layout/manifest를 반환한다. FE가 다운로드·해시 검증 후 원래 이미지로 복원한다. 실제 BE 수용·게시 검증은 아직 미확인이다.
+2. BE는 참조 문자열·자산 메타데이터와 원본 파일을 그대로 보존해야 한다. URL 허용 목록·DTO 필드 필터가 있다면 이 형식을 수용하는지 확인한다. 두 화면의 `mode=editor` 조회은 같은 revision의 layout/manifest를 반환한다. FE가 다운로드·해시 검증 후 원래 이미지로 복원한다. 실제 서버 저장·복원 검증은 아직 미확인이다.
 3. 현재 native 전송 대기 기준은 17절을 따른다. 요청 응답 유실 시 성공 manifest와 pendingSave를 재사용하고, draft 응답 유실은 revision 및 서버용 layout/manifest 비교 후 재시도한다. 기존 진행 중 저장 형식도 유지한다.
-4. 서버 저장·게시 동안 모달로 중복 실행과 화면 이동을 막고, 새로고침/창 닫기에는 브라우저 기본 경고를 표시한다. 강제 종료 시 서버 롤백이나 업로드 지속을 보장하지 않는다. 탭을 닫았다면 서버 조회와 로그로 이전 결과를 확인한다. 성공/실패 시 보호를 해제하고 기존 상세 실패 진단을 유지한다.
-5. 인수: 1MiB를 넘는 대표 사진 포함 layout으로 자산 저장→draft→게시→빈 캐시의 새 브라우저에서 편집/뷰어 복원을 확인한다. 대표 이미지·모델·텍스처 원본 해시가 일치하고 JSON은 1MiB 이하이며, 저장 중 뒤로 이동/새로고침 경고 및 응답 유실 재시도가 중복 생성·revision 증가 없이 처리되어야 한다. FE 모의 API/브라우저 검증은 완료했지만 실제 BE 왕복 완료를 의미하지 않는다.
+4. 서버 저장 동안 모달로 중복 실행과 화면 이동을 막고, 새로고침/창 닫기에는 브라우저 기본 경고를 표시한다. 강제 종료 시 서버 롤백이나 업로드 지속을 보장하지 않는다. 탭을 닫았다면 서버 조회와 로그로 이전 결과를 확인한다. 성공/실패 시 보호를 해제하고 기존 상세 실패 진단을 유지한다.
+5. 인수: 1MiB를 넘는 대표 사진 포함 layout으로 자산 저장→draft→빈 캐시의 새 브라우저에서 편집/뷰어 복원을 확인한다. 대표 이미지·모델·텍스처 원본 해시가 일치하고 JSON은 1MiB 이하이며, 저장 중 뒤로 이동/새로고침 경고 및 응답 유실 재시도가 중복 생성·revision 증가 없이 처리되어야 한다. FE 모의 API/브라우저 검증은 완료했지만 실제 BE 왕복 완료를 의미하지 않는다.
 
 ## 17. 2026-12-15 원본 자산 ZIP 전송 및 응답 유실 대응
 
@@ -528,5 +493,19 @@ projectLifecycleApi 테스트는 모의 응답으로 초안/게시 분리, 서�
 
 - **요청 변경 범위** — 설비 객체의 선택 필드 `metadata.faceTextures`를 허용한다. 예를 들어 `{"FRONT":{"textureAssetId":"TEXTURE_a"}}`는 정면 기본 이미지 한 장이다. 캐비닛의 벽·문 ID와 표시 우선순위는 [면별 기본 이미지 계약](../viewer/project-bundle-and-scan-runtime.md)을 따른다. 과거 구성에서 누락되거나 전체 해제 후 빈 객체여도 유효하다.
 - **자산 검증** — `POST /project-assets`의 `NATIVE_BUNDLE`에 업로드 이미지와 선택한 샘플을 같은 방식으로 넣는다. 모델 없이 텍스처만 있는 묶음도 허용한다. 각 참조가 ZIP 내 `project.json`의 `assets.textures[].id` 및 `blob.$file`과 연결되는지 확인한다. 동일 이미지의 여러 참조를 허용한다.
-- **저장·조회** — `PUT /projects/{id}/draft`부터 게시·재조회까지 같은 revision의 layout과 assetManifest를 보존한다. 엄격한 스키마나 DTO를 사용하면 면 ID를 키로 갖는 객체를 통과시키고 직렬화 시 누락되지 않게 한다. 기존 JSON·파일 저장 경로를 유지할 수 있으면 신규 API와 DB 컬럼은 필요 없다. 이미지 바이너리와 실시간 프레임을 draft에 추가하지 않는다.
+- **저장·조회** — `PUT /projects/{id}/draft`부터 재조회까지 같은 revision의 layout과 assetManifest를 보존한다. 엄격한 스키마나 DTO를 사용하면 면 ID를 키로 갖는 객체를 통과시키고 직렬화 시 누락되지 않게 한다. 기존 JSON·파일 저장 경로를 유지할 수 있으면 신규 API와 DB 컬럼은 필요 없다. 이미지 바이너리와 실시간 프레임을 draft에 추가하지 않는다.
 - **운영 인수** — 업로드와 샘플을 다른 두 면에 적용해 저장한 후 새 브라우저의 에디터·뷰어에서 두 이미지와 문 안팎 방향을 확인한다. 부분 영상이 들어올 때는 지정 영역만 덮고 만료되면 기본 이미지가 다시 보여야 한다. 한쪽 면을 해제하고 저장하면 다른 면만 복원되어야 한다. 서버 왕복과 별도로 오프라인 내보내기·가져오기도 확인한다.
+
+## 19. 2026-12-15 에디터·뷰어 최신 저장본 통일
+
+| 시점 | 프론트 동작 | 백엔드 확인 사항 |
+|---|---|---|
+| 최초 저장 | 자산이 있으면 업로드하고 프로젝트를 생성한 뒤 `baseRevision=0`으로 전체 구성 저장 | 생성 직후 revision 0과 첫 저장 성공 revision 1 구분 |
+| 수정 후 저장 | 같은 서버 UUID와 마지막으로 읽은 `baseRevision`으로 전체 구성 갱신 | 동시 수정 충돌 보호 유지. 이전 버전 이력을 삭제할 필요 없음 |
+| 목록·직접 링크·공유 링크 | `GET /projects/{id}?mode=editor`로 최신 저장본 조회 | 조회 전용 권한, 미게시 자산 다운로드, 동일 revision의 구성·파일 반환 확인 |
+| 센서 일부 연결 | 배치된 센서와 실제 연결 정보를 분리해 복원 | 미연결 센서 때문에 다른 센서의 매핑 또는 실시간 수신이 차단되지 않는지 확인 |
+| 미저장 편집 | 명시적인 미리보기와 압축파일 내보내기에 현재 작업 내용을 사용 | 일반 뷰어에서는 서버 저장 성공 전 편집 내용이 노출되지 않아야 함 |
+
+**연동 범위** — 기존 전체 저장·조회 계약을 지원하면 추가 API·DB 컬럼이나 서버 자동 게시가 필요 없다. 조회 모드 변경으로 공유 링크에서도 최신 미완성 구성이 보이므로 프로젝트 읽기 권한과 반환 가능한 필드를 확인한다. 초음파 차트와 대표 이미지 대체 아이콘은 화면 표시 변경이다.
+
+**확인 범위** — 운영 프로젝트의 미게시 revision 1을 읽어 설비 1대와 센서 12개의 구성을 확인했다. 센서 12개 중 1개만 연결한 구성의 두 번째 저장과 재조회는 모의 서버에서 확인했다. 실제 서버 쓰기, 새 브라우저의 파일 복원 및 측정값 수신은 추가 인수 대상이다.

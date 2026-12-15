@@ -42,7 +42,6 @@
 .importDialog h2 { margin: 0; font-size: 20px; }
 .importSummary { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 14px; margin-block: 16px 12px; }
 .importSummary .thumbnail { width: 96px; height: 72px; }
-.importSummary .thumbnailPlaceholder { gap: 3px; font-size: 11px; }
 .importSummary strong { display: block; overflow-wrap: anywhere; }
 .importSummary span, .importDialog p { color: var(--muted); font-size: 13px; }
 .importDialog p { margin: 0; line-height: 1.55; }
@@ -74,7 +73,7 @@
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .card { display: flex; flex-direction: column; overflow: hidden; min-width: 0; border: 1px solid #bdc9d3; border-radius: 3px; background: #fff; }
 .thumbnail { display: block; width: 100%; height: 152px; object-fit: contain; background: #edf0f2; }
-.thumbnailPlaceholder { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; box-sizing: border-box; background: #f0f3f7; color: #65768d; font-size: 12px; }
+.thumbnailPlaceholder { display: flex; align-items: center; justify-content: center; box-sizing: border-box; background: #f0f3f7; color: #65768d; }
 .thumbnailPlaceholder svg { flex-shrink: 0; }
 .cardBody { display: flex; flex: 1; flex-direction: column; gap: 14px; padding: 16px; border-top: 1px solid #cbd4dc; }
 .cardInfo { min-width: 0; }
@@ -134,7 +133,6 @@
 .grid[data-view="list"] .card { border: 0; border-bottom: 1px solid #cad3db; border-radius: 0; overflow: visible; }
 .grid[data-view="list"] .card:last-child { border-bottom: 0; }
 .grid[data-view="list"] .thumbnail, .thumbnailButton { width: 72px; height: 52px; box-sizing: border-box; }
-.grid[data-view="list"] .thumbnailPlaceholder { gap: 3px; font-size: 10px; }
 .grid[data-view="list"] .thumbnailPlaceholder svg { width: 16px; height: 16px; }
 .thumbnailButton { display: block; padding: 0; overflow: hidden; border: 0; background: #edf0f2; cursor: zoom-in; }
 .grid[data-view="list"] :is(.cardBody, .cardInfo, .cardHeading, .cardMeta) { display: contents; }

@@ -38,7 +38,6 @@ import { VIEW_MODES } from "@/features/digitalTwin/editor/constants/equipmentSha
 import { SITE_INTERACTION_MODES } from "@/features/digitalTwin/editor/constants/siteEnvironmentTemplates";
 import { MOVEMENT_PLAYBACK_STATES } from "@/features/digitalTwin/editor/model/movementPath";
 import { getProjectDetails, PROJECT_STORAGE_KEY } from "./projectRepository";
-import { projectApiBase } from "./projectConfigurationApi";
 import { findLocalViewerProject, loadProjectForViewer, localViewerProject } from "./projectViewerLoader";
 import { receiveViewerSession } from "./projectSession.js";
 import useViewerLiveStatus from "./useViewerLiveStatus";
@@ -57,20 +56,15 @@ export default function ProjectViewerPage(props) {
 function ProjectViewerContent({ projectId, requestedEquipmentId = null, operationsSection = null, operationsRecord = null }) {
   const sessionParam = new URLSearchParams(window.location.search).get("session");
   const viewerSession = sessionParam?.startsWith("viewer-session:") ? sessionParam : null;
-  const [result, setResult] = useState(() => {
-    try {
-      const project = findLocalViewerProject(projectId);
-      if (viewerSession && !project?.sessionOnly) return { loading: true };
-      if (projectApiBase && (!project || !project.sessionOnly && project.storageMode === "SERVER" && project.layout.savedAt === project.serverSavedAt)) return { loading: true };
-      return project ? { project: localViewerProject(project) } : { error: "프로젝트를 찾을 수 없습니다. 임시 프로젝트였다면 압축파일을 다시 가져와 주세요." };
-    } catch (error) { return projectApiBase ? { loading: true } : { error: error.message }; }
-  });
-  const localImport = Boolean(result.project && (result.project.sessionOnly || result.project.storageMode !== "SERVER"));
+  const [result, setResult] = useState({ loading: true });
+  const localImport = result.project?.storageMode === "LOCAL";
   useEffect(() => {
-    if (localImport || (!projectApiBase && !viewerSession)) return;
     const controller = new AbortController();
     async function load() {
       if (!viewerSession) return loadProjectForViewer(projectId, controller.signal);
+      // Only explicit temporary previews may use the editor's in-memory snapshot.
+      const preview = findLocalViewerProject(projectId);
+      if (preview?.sessionOnly) return localViewerProject(preview);
       const { project, assets } = await receiveViewerSession(viewerSession, projectId, controller.signal);
       if (assets.custom.length) setRuntimeCustomAssets(assets.custom, { merge: true });
       return localViewerProject(project);
@@ -79,8 +73,9 @@ function ProjectViewerContent({ projectId, requestedEquipmentId = null, operatio
       .then((project) => { if (!controller.signal.aborted) setResult({ project }); })
       .catch((error) => { if (!controller.signal.aborted) setResult({ error: error.message }); });
     return () => controller.abort();
-  }, [projectId, localImport, viewerSession]);
+  }, [projectId, viewerSession]);
   useEffect(() => {
+    if (!localImport) return;
     let timer;
     function refresh(event) {
       if (event.type === "digital-twin-roi-change") {

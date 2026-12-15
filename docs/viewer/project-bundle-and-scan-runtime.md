@@ -14,7 +14,7 @@ ZIP에 담기지 않는 것은 앱 빌드의 기본 제공 리소스, 외부 HTT
 
 1. 에디터에서 관측영역을 저장한다. ROI 위치·크기·측정 항목·임계치와 기준 사진 참조는 로컬 구성에 보관한다. 지원하지 않는 ROI API 또는 통신 실패 때문에 로컬 저장을 취소하지 않는다.
 2. **ZIP 내보내기**는 서버 ROI 조회를 기다리지 않고 현재 에디터의 관측영역과 로컬 파일을 포함한다. 이전 v2 ZIP에 ROI가 별도 `rois`에만 있어도 가져올 때 `observationPoints`로 복원한다.
-3. 프로젝트 목록의 **프로젝트 가져오기**는 ZIP을 풀어 현재 탭의 메모리에 임시 등록한다. 즉시 뷰어·에디터로 열 수 있고 **에디터에서 저장을 누른 뒤에만** 자산 업로드·서버 생성·초안 저장을 시작한다. 원본의 서버 식별자·버전은 승계하지 않는다. 서버 미저장 안내를 표시하며 새로고침·탭 닫기 시 임시 구성과 파일은 사라진다. 개발·배포 환경에 동일 적용하고 가져오기만으로 게시하지 않는다.
+3. 프로젝트 목록의 **프로젝트 가져오기**는 ZIP을 풀어 현재 탭의 메모리에 임시 등록한다. 즉시 뷰어·에디터로 열 수 있고 **목록 또는 에디터에서 저장을 선택한 뒤에만** 자산 업로드·서버 생성·구성 저장을 시작한다. 원본의 서버 식별자·버전은 승계하지 않는다. 서버 미저장 안내를 표시하며 새로고침·탭 닫기 시 임시 구성과 파일은 사라진다. 개발·배포 환경에 동일 적용하고 가져오기만으로 서버에 전송하지 않는다.
 4. 서버 프로젝트도 이 브라우저에 저장본이 있으면 서버 조회 실패 시 로컬 뷰어로 연다. 서버에 아직 반영하지 않은 편집본은 로컬 구성을 우선한다.
 
 기존 영속 로컬 프로젝트는 설정·ROI를 localStorage에, 원본 모델·기준 사진을 IndexedDB에 보관한다. ZIP 임시 프로젝트의 layout·ROI·첨부 파일·저장 재시도 상태는 메모리만 사용한다. 경고 확인과 뷰어 운영 환경설정의 기존 저장 방식은 유지한다. 센서 보정값은 프로젝트 저장·ZIP 내보내기에 포함한다. 로컬 ROI 변경을 서버의 오래된 목록으로 덮어쓰거나 자동 서버 재동기화하지 않는다.
@@ -60,7 +60,7 @@ ZIP에 담기지 않는 것은 앱 빌드의 기본 제공 리소스, 외부 HTT
 | `textureProjection.layerOrder` | 정수 0~100, 기본 0. 같은 면의 비전 영상 겹침 순서. |
 | `sensorBindings[].id` / `serverSensorId` | 로컬 영상 연결 ID와 서버의 실제 장치 ID를 구분. 같은 설비에서 하나의 장치를 여러 영상 연결로 재사용 가능. 다른 설비의 장치 소유권 검사는 그대로 적용. |
 
-**백엔드 전달 사항:** 시리얼 조회·프레임 조회 URL, 촬영 시각·freshness 규칙, 저장·게시 API는 바꾸지 않는다. 동일 `serverSensorId`/영상 종류의 수신은 주기당 한 요청으로 공유하고 로컬 연결 ID별로 전달한다. 서버는 프로젝트 JSON에서 위 필드와 서로 다른 로컬 연결을 원문 보존해야 한다. `IMAGE_ONLY`에 물리 설치 좌표·화각 보정 완료를 강제하거나 `serverSensorId`가 같다는 이유로 연결 항목을 하나로 합치면 안 된다. `imageProcessingPayload.target`에도 `targetRegion`·`layerOrder`와 적용 후 `surface`를 포함한다. 별도 센서 등록·보정 API 호출이나 DB DDL 변경은 FE에서 수행하지 않는다.
+**백엔드 전달 사항:** 시리얼 조회·프레임 조회 URL, 촬영 시각·freshness 규칙, 저장 API는 바꾸지 않는다. 동일 `serverSensorId`/영상 종류의 수신은 주기당 한 요청으로 공유하고 로컬 연결 ID별로 전달한다. 서버는 프로젝트 JSON에서 위 필드와 서로 다른 로컬 연결을 원문 보존해야 한다. `IMAGE_ONLY`에 물리 설치 좌표·화각 보정 완료를 강제하거나 `serverSensorId`가 같다는 이유로 연결 항목을 하나로 합치면 안 된다. `imageProcessingPayload.target`에도 `targetRegion`·`layerOrder`와 적용 후 `surface`를 포함한다. 별도 센서 등록·보정 API 호출이나 DB DDL 변경은 FE에서 수행하지 않는다.
 
 설정 직렬화·ZIP 복원, 카메라 모형 없는 투영, 영역 바깥 제외, 복수 영상의 순서·ROI 픽킹, 동일 소스 요청 공유와 기존 freshness를 코드 테스트로 확인했다. 로컬 브라우저에서도 영상만 연결·샘플 선택·부분 영역 입력 후 ZIP 다운로드를 확인했고, 내려받은 파일을 다시 해제해 프로젝트명 폴더와 `IMAGE_ONLY`, 적용면, 입력한 영역 값의 보존을 확인했다. 실제 운영 BE의 저장·재조회와 브라우저 GPU 출력은 별도 확인 대상이다.
 
@@ -74,7 +74,7 @@ ZIP에 담기지 않는 것은 앱 빌드의 기본 제공 리소스, 외부 HTT
 
 ### 현재 프로젝트 API 흐름
 
-`POST /api/v1/project-assets`에 `digital-twin-assets` v2 자산 ZIP을 multipart `file`로 전송한다. 반환된 `NATIVE_BUNDLE` 참조를 전체 layout과 함께 `PUT /api/v1/projects/{id}/draft`에 전달한다. 신규 프로젝트는 자산 업로드 후 `POST /projects`로 서버 UUID를 발급받는다. 명시적 READY 저장만 validate/publish를 이어간다. 전체 프로젝트 ZIP인 `digital-twin-project`와 서버 자산 ZIP을 동일한 요청 본문으로 취급하지 않는다.
+`POST /api/v1/project-assets`에 `digital-twin-assets` v2 자산 ZIP을 multipart `file`로 전송한다. 반환된 `NATIVE_BUNDLE` 참조를 전체 layout과 함께 `PUT /api/v1/projects/{id}/draft`에 전달한다. 신규 프로젝트는 자산 업로드 후 `POST /projects`로 서버 UUID를 발급받는다. 2026-12-15부터 두 화면 모두 `GET /projects/{id}?mode=editor`로 최신 저장본과 동일 revision의 자산을 복원한다. 전체 프로젝트 ZIP인 `digital-twin-project`와 서버 자산 ZIP을 동일한 요청 본문으로 취급하지 않는다.
 
 다른 PC에서는 `GET /projects/{id}?mode=editor|viewer`의 전체 layout과 assetManifest를 읽고 `GET /project-assets/{asset_id}/file`에서 자산 ZIP을 내려받는다. 프론트가 archive/project.json SHA-256과 파일·의존성을 검사한 뒤 IndexedDB에 자산을 복원한다. 서버는 native 구성의 `sourceType: UPLOAD`, `assetId`, `sourceKey`, `relatedSourceKey`, `textureSourceKey`를 임의 URL이나 `SERVER_KEY`로 재작성하지 않는다. 모든 원본 파일·상대경로와 같은 revision의 manifest를 함께 보존해야 한다. 기존 DISPLAY_ASSET의 glTF/GLB 조회는 별도 호환 경로다.
 

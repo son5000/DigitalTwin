@@ -159,8 +159,17 @@ test("explicit save sends unchanged or edited data; failed save stays temporary 
     assert.deepEqual(writes.map((layout) => layout.name), ["Imported draft", "Changed after failure"]);
     assert.equal(session.isTemporaryProject(current()), false);
     assert.equal(current().pendingSave, null);
-    assert.equal((await loader.loadProjectForViewer(f.id, undefined, f.storage)).storageMode, "SERVER");
     assert.equal(f.requests(), 0);
+    globalThis.fetch = async (url) => {
+      assert.equal(new URL(url).pathname, "/api/v1/projects/server");
+      assert.equal(new URL(url).searchParams.get("mode"), "editor");
+      return Response.json({ data: { project: { id: "server", revision: 3, assetManifest: [],
+        layout: { version: 18, name: "Newer server save", hierarchy: { nodes: [] } } } } });
+    };
+    const latest = await loader.loadProjectForViewer(f.id, undefined, f.storage);
+    assert.equal(latest.storageMode, "SERVER");
+    assert.equal(latest.layout.name, "Newer server save");
+    assert.equal(latest.revision, 3);
   } finally { projects.removeProject(f.id, f.storage); }
 });
 

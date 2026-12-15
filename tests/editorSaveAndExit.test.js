@@ -28,7 +28,7 @@ function harness(t, { failAt, pauseAt, temporary = false } = {}) {
     calls.push(stage);
     assert.ok(savedLayout, "Local save must finish before any remote work");
     assert.ok(signal instanceof AbortSignal);
-    assert.ok(getNavigationGuard(), "Navigation must stay blocked during draft save and publish");
+    assert.ok(getNavigationGuard(), "Navigation must stay blocked until the server confirms the save");
     if (stage === pauseAt) await new Promise((resolve) => { resume = resolve; });
     if (stage === failAt) throw new Error(stage);
     return result;
@@ -43,11 +43,9 @@ function harness(t, { failAt, pauseAt, temporary = false } = {}) {
     showObservationScopeSelector: false,
     restoreEditorSnapshot: () => calls.push("restore"),
     setShowExitDialog: () => calls.push("exitDialog"),
-    getCurrentSetupSummary: () => ({ equipmentCount: 1, pendingCount: 3 }),
-    OBSERVATION_SCOPE_TYPES: { SINGLE_EQUIPMENT: "SINGLE", MULTI_EQUIPMENT: "MULTI" },
     STEP_TRANSITION_ACTION_IDS: { CANCEL: "cancel", SAVE_AND_EXIT: "save" },
     editor: { observationWorkflow: { configured: true, scopeType: "SINGLE" }, projectName: "TR-L1",
-      allMonitoringEquipment: [{}], layoutDocument: { name: "TR-L1" } },
+      allMonitoringEquipment: [{}], layoutDocument: { name: "TR-L1", sensorBindings: [{ id: "s1", serialNumber: "" }] } },
     saveLayout: (layout) => {
       assert.ok(getNavigationGuard(), "The guard must cover serialization as well as upload");
       calls.push("local");
@@ -72,8 +70,7 @@ function harness(t, { failAt, pauseAt, temporary = false } = {}) {
       signal.throwIfAborted();
       return { projectId: "server-id", revision: 1 };
     },
-    publishProjectConfiguration: (id, revision, signal) => remote("publish", signal),
-    markProjectPublishedRevision: () => calls.push("published"), window: globalThis.window,
+    window: globalThis.window,
   };
   context.saveAndReturnToProjects = callback("saveAndReturnToProjects", context);
   return { calls, context, save: context.saveAndReturnToProjects,
@@ -86,7 +83,7 @@ for (const failAt of [undefined, "persist"]) {
   test(`unfinished setup exits only after confirmed server save: ${failAt ?? "server success"}`, async (t) => {
     const h = harness(t, { failAt });
     await h.save();
-    assert.equal(h.layout().projectStatus, "DRAFT");
+    assert.equal(h.layout(), h.context.editor.layoutDocument);
     assert.equal(h.calls.includes("prompt"), false);
     if (failAt) assert.equal(h.calls.includes("/projects"), false);
     else assert.deepEqual(h.calls.slice(-3), ["clean", "clearPrompt", "/projects"]);
@@ -100,11 +97,12 @@ test("local storage failure keeps the editor and releases the guard for retry", 
   assert.equal(h.context.isSaving, false);
 });
 
-for (const pauseAt of ["persist", "publish"]) {
-  test(`block duplicate save and exit while ${pauseAt} is pending; finish before navigating`, async (t) => {
+for (const stage of ["PENDING", "DONE"]) {
+  test(`save preserves ${stage} setup and blocks duplicate actions until the server responds`, async (t) => {
+    const pauseAt = "persist";
     const h = harness(t, { pauseAt });
-    h.context.getCurrentSetupSummary = () => ({ equipmentCount: 0 });
-    const pending = h.save("READY");
+    h.context.editor.layoutDocument.equipmentSetup = { steps: { SENSOR: stage } };
+    const pending = h.save();
     let finished = false;
     void pending.finally(() => { finished = true; });
     while (!h.calls.includes(pauseAt) && !finished) await new Promise((resolve) => setImmediate(resolve));
@@ -121,7 +119,8 @@ for (const pauseAt of ["persist", "publish"]) {
     h.resume();
     await pending;
     assert.equal(h.calls.filter((call) => call === "/projects").length, 1);
-    assert.ok(h.calls.indexOf("published") < h.calls.indexOf("/projects"));
+    assert.equal(h.layout().equipmentSetup.steps.SENSOR, stage);
+    assert.equal(h.calls.filter((call) => call === "persist").length, 1);
     assert.equal(h.context.projectSaveControllerRef.current, null);
     assert.equal(h.context.isSaving, false);
   });
@@ -138,10 +137,23 @@ test("temporary project remains editable after a failed server save", async (t) 
 
 test("explicit save-and-exit choice stays in editor when the server fails", async (t) => {
   const h = harness(t, { failAt: "persist" });
-  await h.save("DRAFT", { stayOnFailure: true });
+  await h.action("save");
+  assert.equal(h.calls.includes("persist"), true);
   assert.equal(h.calls.includes("/projects"), false);
   assert.equal(h.context.isSaving, false);
   assert.equal(getNavigationGuard(), null);
+});
+
+test("review saves incomplete settings without marking the step done or redirecting to a missing setting", () => {
+  const panel = readFileSync(new URL("../src/features/digitalTwin/editor/components/MonitoringSettingsPanel.jsx", import.meta.url), "utf8");
+  const handler = panel.slice(panel.indexOf("function saveReview()"), panel.indexOf("function setStep("));
+  let requested = 0;
+  runInNewContext(handler + "\nsaveReview();", {
+    getSetupStepValidation: () => ({ step: "SENSOR" }), setupContext: {},
+    onUpdateEquipment: () => assert.fail("Must preserve the unfinished step"),
+    onRequestSave: () => { requested++; },
+  });
+  assert.equal(requested, 1);
 });
 
 test("untouched new project returns directly without saving or prompting", (t) => {

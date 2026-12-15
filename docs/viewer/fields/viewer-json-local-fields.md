@@ -201,7 +201,7 @@ JSON 위치: `$rois[]`.
 
 ## ProjectRegistry
 
-브라우저 digital-twin-projects-v1. 서버 API 요청 외피와 구분한다.
+기존 브라우저 기록 digital-twin-projects-v1의 호환용 필드다. 현재 작업은 탭 메모리에 유지하며 서버 조회는 최신 저장 순번을 따른다.
 
 JSON 위치: `$registry`.
 
@@ -216,7 +216,7 @@ JSON 위치: `$registry`.
 | `projects[].serverProjectId` | string | 서버 ID |
 | `projects[].storageMode` | string | LOCAL/SERVER |
 | `projects[].savedRevision` | integer | 서버 저장 revision |
-| `projects[].publishedRevision` | integer | 발행 revision |
+| `projects[].publishedRevision` | integer&#124;null | 과거 게시 순번. 현재 저장·조회와 뷰어 진입에는 사용하지 않음 |
 | `projects[].serverSavedAt` | string | 서버 저장 시각 |
 | `projects[].*` | JSON | 서버 응답/추가 관리값 보존 |
 

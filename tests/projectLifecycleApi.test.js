@@ -18,7 +18,7 @@ before(async () => {
 });
 after(async () => { globalThis.fetch = originalFetch; globalThis.BroadcastChannel = originalChannel; await server?.close(); });
 
-test("create, edit, publish, list and delete use one server identity and preserve complete layout", async () => {
+test("editor and viewer read the latest save even without a publication or with an older one", async () => {
   let revision = 0, publishedRevision = null, deleted = false;
   const layouts = new Map();
   globalThis.fetch = async (url, options) => {
@@ -38,42 +38,49 @@ test("create, edit, publish, list and delete use one server identity and preserv
     if (method === "DELETE") { deleted = true; return new Response(null, { status: 204 }); }
     if (deleted) return Response.json({ error: { code: "PROJECT_DELETED", message: "deleted" } }, { status: 410 });
     if (pathname.endsWith("/draft")) {
+      assert.equal(method, "PUT");
       assert.equal(body.baseRevision, revision);
       layouts.set(++revision, body.layout);
       return ok({ projectId: "server-id", revision });
     }
-    if (pathname.endsWith("/validate")) { assert.equal(body.revision, revision); return ok({ valid: true, issues: [] }); }
-    if (pathname.endsWith("/publish")) { publishedRevision = body.revision; return ok({ projectId: "server-id", publishedRevision }); }
-    const selected = searchParams.get("mode") === "viewer" ? publishedRevision : revision;
-    return ok({ project: { id: "server-id", externalProjectId: "local-id", revision: selected, layout: layouts.get(selected), assetManifest: [] } });
+    assert.equal(method, "GET");
+    assert.equal(pathname, "/api/v1/projects/server-id");
+    assert.equal(searchParams.get("mode"), "editor");
+    return ok({ project: { id: "server-id", externalProjectId: "local-id", revision, layout: layouts.get(revision), assetManifest: [] } });
   };
-  const layout = { version: 18, name: "설비", hierarchy: { nodes: [] }, observationWorkflow: { scopeType: "SINGLE_EQUIPMENT" },
+  const layout = { version: 18, name: "설비", hierarchy: { nodes: [] }, observationWorkflow: { configured: false, scopeType: "SINGLE_EQUIPMENT" },
     equipmentByFloorId: {}, viewerPreset: { arbitraryNestedFutureField: { values: [0, false, null] } },
     equipmentAssetBindings: [], sensorBindings: [], observationPoints: [], serverBindings: [],
     observationConfig: { equipmentAssetBindings: [], sensorBindings: [], observationPoints: [], serverBindings: [] } };
   const project = await config.createBackendProject("local-id", layout);
   await config.saveProjectConfiguration(project.id, layout);
-  await config.publishProjectConfiguration(project.id, 1);
-  const changed = { ...layout, name: "설비 수정", viewerPreset: { ...layout.viewerPreset, backgroundTheme: "DARK" } };
-  await config.saveProjectConfiguration(project.id, changed, undefined, 1);
   assert.deepEqual((await viewer.loadViewerProjectConfiguration(project.id)).layout, layout);
+  assert.deepEqual((await editor.loadEditableProject(project.id)).layout, layout);
+  publishedRevision = 1; // An older server-side publication must not select the viewer's version.
+  const sensors = Array.from({ length: 12 }, (_, i) => ({ id: "sensor-" + i, serialNumber: i === 0 ? "SN-1" : "" }));
+  const changed = { ...layout, name: "설비 수정", sensorBindings: sensors,
+    observationConfig: { ...layout.observationConfig, sensorBindings: sensors },
+    viewerPreset: { ...layout.viewerPreset, backgroundTheme: "DARK" } };
+  await config.saveProjectConfiguration(project.id, changed, undefined, 1);
+  const latest = await viewer.loadViewerProjectConfiguration(project.id);
+  assert.equal(latest.revision, 2);
+  assert.deepEqual(latest.layout, changed);
   assert.deepEqual((await editor.loadEditableProject(project.id)).layout, changed);
-  await config.publishProjectConfiguration(project.id, 2);
-  assert.deepEqual((await viewer.loadViewerProjectConfiguration(project.id)).layout, changed);
-  assert.equal((await list.listProjectConfigurations()).items[0].projectId, project.id);
+  const row = (await list.listProjectConfigurations()).items[0];
+  assert.equal(row.projectId, project.id);
+  assert.equal(row.savedRevision, 2);
   await deletion.deleteProjectConfiguration(project.id);
   assert.equal((await list.listProjectConfigurations()).items.length, 0);
   await assert.rejects(viewer.loadViewerProjectConfiguration(project.id), (error) => error.status === 410);
 });
 
-test("failed revision checks and validation do not publish a new viewer", async () => {
+test("revision conflict stops the save without forcing an overwrite", async () => {
   const requests = [];
   globalThis.fetch = async (url) => {
     requests.push(url);
-    return url.endsWith("/draft") ? Response.json({ error: { code: "REVISION_CONFLICT", message: "changed" } }, { status: 409 })
-      : Response.json({ data: { valid: false, issues: [{ message: "missing asset" }] } });
+    return Response.json({ error: { code: "REVISION_CONFLICT", message: "changed" } }, { status: 409 });
   };
   await assert.rejects(config.saveProjectConfiguration("server", { version: 18, hierarchy: { nodes: [] } }), (error) => error.code === "REVISION_CONFLICT");
-  await assert.rejects(config.publishProjectConfiguration("server", 2), /missing asset/);
-  assert.equal(requests.some((url) => url.endsWith("/publish")), false);
+  assert.equal(requests.length, 1);
+  assert.ok(requests[0].endsWith("/projects/server/draft"));
 });

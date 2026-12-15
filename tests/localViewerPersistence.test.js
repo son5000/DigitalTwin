@@ -136,18 +136,27 @@ test("v2 ZIP with ROI only in rois restores it into both layout locations", asyn
   assert.deepEqual(imported.layout.observationConfig.observationPoints, imported.layout.observationPoints);
 });
 
-test("server viewer falls back to cached project by server ID; unsynced edits skip server", async () => {
-  setup("SERVER");
+test("only synchronized server copies can open offline and unsaved edits never override a server viewer", async () => {
+  const original = setup("SERVER");
   const loaded = await loader.loadProjectForViewer("server", new AbortController().signal, storage);
   assert.equal(loaded.id, "local");
   assert.equal(loaded.localFallback, true);
   assert.equal(loaded.storageMode, "LOCAL");
   await roiApi.createRoiRepository("server", storage).save(roi());
+  await assert.rejects(loader.loadProjectForViewer("server", undefined, storage), /offline/);
   let calls = 0;
-  globalThis.fetch = async () => { calls++; throw new Error("offline"); };
-  const edited = await loader.loadProjectForViewer("server", undefined, storage);
-  assert.equal(edited.layout.observationPoints.length, 1);
-  assert.equal(calls, 0);
+  globalThis.fetch = async (url) => {
+    calls++;
+    assert.equal(new URL(url).searchParams.get("mode"), "editor");
+    return Response.json({ data: { project: { id: "server", revision: 2,
+      layout: { ...original.layout, name: "Latest" }, assetManifest: [] } } });
+  };
+  const latest = await loader.loadProjectForViewer("server", undefined, storage);
+  assert.equal(latest.layout.name, "Latest");
+  assert.equal(latest.layout.observationPoints.length, 0);
+  assert.equal(latest.storageMode, "SERVER");
+  assert.equal(loader.findLocalViewerProject("server", storage).layout.observationPoints.length, 1);
+  assert.equal(calls, 1);
 });
 
 test("alarm acknowledgement remains persisted when backend is unavailable", async () => {

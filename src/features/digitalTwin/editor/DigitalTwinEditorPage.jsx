@@ -11,10 +11,10 @@ import { getRuntimeCustomAsset } from "@/features/customAssets/core/customAssetR
 import { CUSTOM_BUILDING_CREATE_ID, CUSTOM_EQUIPMENT_CREATE_ID } from "@/features/customAssets/core/customAssetTypes";
 import { loadLayout, saveLayout, serializeLayout } from "@/features/digitalTwin/editor/api/layoutRepository";
 import { monitoringApiBase } from "@/features/digitalTwin/editor/api/monitoringClient";
-import { markProjectPublishedRevision, readProjects } from "@/features/portal/projects/projectRepository";
+import { readProjects } from "@/features/portal/projects/projectRepository";
 import { activeSessionProject, getSessionStorage, removeSessionProject, serveViewerSession, setSessionAssetOwner } from "@/features/portal/projects/projectSession.js";
 import TemporaryProjectNotice from "@/features/portal/projects/TemporaryProjectNotice.jsx";
-import { projectApiBase, publishProjectConfiguration } from "@/features/portal/projects/projectConfigurationApi";
+import { projectApiBase } from "@/features/portal/projects/projectConfigurationApi";
 import { persistImportedProject } from "@/features/portal/projects/projectPersistence.js";
 import { reportSaveFailure } from "@/features/portal/projects/projectSaveDiagnostics.js";
 import BuildingDetailNavigator from "@/features/digitalTwin/editor/components/BuildingDetailNavigator";
@@ -85,7 +85,7 @@ import {
 } from "@/features/digitalTwin/editor/model/observationWorkflow";
 import { createLocalEquipmentAssetRecord } from "@/features/digitalTwin/editor/model/equipmentAssetFiles";
 import { saveEquipmentScanFiles } from "./api/equipmentScanUpload.js";
-import { getEquipmentSetup, getEquipmentSetupSaveSummary, hasEquipmentModelPreview, updateEquipmentSetup } from "@/features/digitalTwin/editor/model/equipmentSetup";
+import { getEquipmentSetup, hasEquipmentModelPreview, updateEquipmentSetup } from "@/features/digitalTwin/editor/model/equipmentSetup";
 
 import styles from "./DigitalTwinEditorPage.module.css";
 
@@ -916,11 +916,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
     setStepTransitionPrompt(null);
     enterStep(stepId);
   }, [editor.allMonitoringEquipment.length, editor.observationWorkflow.activeStepIds, editor.observationWorkflow.scopeType, enterStep, userBuildings.length, wizardStepId]);
-  const getCurrentSetupSummary = useCallback((equipment = editor.allMonitoringEquipment) => getEquipmentSetupSaveSummary(
-    equipment, editor.equipmentAssetBindings,
-    { sensors: editor.sensorBindings, points: editor.observationPoints, viewerPreset: editor.viewerPreset },
-  ), [editor.allMonitoringEquipment, editor.equipmentAssetBindings, editor.sensorBindings, editor.observationPoints, editor.viewerPreset]);
-  const saveAndReturnToProjects = useCallback(async (projectStatus = "DRAFT") => {
+  const saveAndReturnToProjects = useCallback(async () => {
     if (isSaving || projectSaveControllerRef.current || getNavigationGuard()) return;
     if (pendingAssetUploads > 0) {
       setSaveStatus("3D 파일 저장이 끝난 후 다시 저장해 주세요.");
@@ -929,65 +925,46 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
     const guard = beginProtectedSave("현재 설정과 파일을 확인하고 있습니다…", { title: "프로젝트를 저장하고 있습니다" });
     setIsSaving(true);
     try {
-    await showProtectedProgress();
-    const summary = getCurrentSetupSummary();
-    const needsEquipment = [OBSERVATION_SCOPE_TYPES.SINGLE_EQUIPMENT, OBSERVATION_SCOPE_TYPES.MULTI_EQUIPMENT].includes(editor.observationWorkflow.scopeType);
-    const finalStatus = projectStatus === "READY" && (summary.equipmentCount || needsEquipment && !editor.allMonitoringEquipment.length) ? "DRAFT" : projectStatus;
-    let payload = null;
-    try {
-      payload = saveLayout({ ...editor.layoutDocument, projectStatus: finalStatus });
-    } catch {
-      setSaveStatus("저장하지 못했습니다");
-      setStepTransitionPrompt({
-        caption: "저장 안내", title: "저장하지 못했습니다",
-        projectStatus,
-        message: "현재 구성을 준비하지 못했습니다. 편집 화면에서 다시 시도해 주세요.",
-        actions: [{ id: STEP_TRANSITION_ACTION_IDS.CANCEL, label: "계속 편집" }, { id: STEP_TRANSITION_ACTION_IDS.SAVE_AND_EXIT, label: "다시 저장" }],
-      });
-      return;
-    }
-    if (payload) {
+      await showProtectedProgress();
+      let payload;
+      try {
+        payload = saveLayout(editor.layoutDocument);
+      } catch {
+        setSaveStatus("저장하지 못했습니다");
+        setStepTransitionPrompt({
+          caption: "저장 안내", title: "저장하지 못했습니다",
+          message: "현재 구성을 준비하지 못했습니다. 편집 화면에서 다시 시도해 주세요.",
+          actions: [{ id: STEP_TRANSITION_ACTION_IDS.CANCEL, label: "계속 편집" }, { id: STEP_TRANSITION_ACTION_IDS.SAVE_AND_EXIT, label: "다시 저장" }],
+        });
+        return;
+      }
       const controller = new AbortController();
       projectSaveControllerRef.current = controller;
       const { signal } = controller;
-      setIsSaving(true);
       setSaveStatus("3D 파일과 텍스처를 준비하고 서버에 전송하는 중입니다…");
-      let stage = "서버 초안 저장";
-      let savedResult = null;
       try {
         if (!projectApiBase) throw new Error("서버 저장을 연결하지 못했습니다. 프로젝트 API 주소 설정을 확인해 주세요.");
-        const projects = readProjects();
-        const projectId = projects.activeId;
-        const result = await persistImportedProject(projectId, undefined, { signal, layout: payload, onProgress: setSaveStatus, navigationGuard: guard });
-        savedResult = result;
-        const serverProjectId = result.projectId;
-        if (finalStatus === "READY") {
-          stage = "초안 저장 완료 후 게시 검증·공개";
-          setSaveStatus("서버 게시 검증과 공개를 진행하는 중입니다…");
-          guard.update("저장한 프로젝트를 확인하고 게시하고 있습니다…");
-          await publishProjectConfiguration(serverProjectId, result.revision, signal, guard);
-          signal.throwIfAborted();
-          stage = "서버 게시 완료 후 브라우저 상태 갱신";
-          markProjectPublishedRevision(projectId, result.revision);
-        }
-        setSaveStatus(`서버 ${finalStatus === "READY" ? "게시" : "초안 저장"} 완료 · 버전 ${result.revision}`);
+        const result = await persistImportedProject(readProjects().activeId, undefined, {
+          signal, layout: payload, onProgress: setSaveStatus, navigationGuard: guard,
+        });
+        signal.throwIfAborted();
+        setSaveStatus(`서버 저장 완료 · 버전 ${result.revision}`);
       } catch (error) {
         if (signal.aborted) return;
         setSaveStatus(`서버 저장 실패 · ${error.message}`);
-        reportSaveFailure(error, { localSaved: false, temporary: true, stage, confirmedDraftRevision: savedResult?.revision, serverProjectId: savedResult?.projectId });
+        reportSaveFailure(error, { localSaved: false, temporary: true, stage: "서버 저장" });
         setStepTransitionPrompt(null);
         return;
-      } finally {
-        projectSaveControllerRef.current = null;
-        if (!signal.aborted) setIsSaving(false);
       }
+      setHasUnsavedChanges(false);
+      setStepTransitionPrompt(null);
+    } finally {
+      projectSaveControllerRef.current = null;
+      guard.release();
+      setIsSaving(false);
     }
-    setHasUnsavedChanges(false);
-    setStepTransitionPrompt(null);
-    guard.release();
     navigateToAppRoute("/projects");
-    } finally { guard.release(); setIsSaving(false); }
-  }, [editor.allMonitoringEquipment.length, editor.layoutDocument, editor.observationWorkflow.scopeType, getCurrentSetupSummary, isSaving, pendingAssetUploads]);
+  }, [editor.layoutDocument, isSaving, pendingAssetUploads]);
   const requestReturnToProjects = useCallback(() => {
     if (getNavigationGuard()) return;
     const untouchedNewProject = exitSnapshotRef.current?.values[0][1] === null
@@ -1006,8 +983,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
   const handleStepTransitionAction = useCallback((actionId) => {
     if (getNavigationGuard()) return;
     if (actionId === STEP_TRANSITION_ACTION_IDS.SAVE_AND_EXIT) {
-      saveAndReturnToProjects(stepTransitionPrompt?.projectStatus ?? "DRAFT");
-      return;
+      return saveAndReturnToProjects();
     }
     setStepTransitionPrompt(null);
     if (actionId === STEP_TRANSITION_ACTION_IDS.CANCEL) return;
@@ -1031,7 +1007,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
       setWorkspaceMode(WORKSPACE_MODES.EQUIPMENT);
       setActiveFloatingPanelId(WORLD_PANEL_IDS.OBJECT_LIST);
     }
-  }, [enterStep, saveAndReturnToProjects, stepTransitionPrompt]);
+  }, [enterStep, saveAndReturnToProjects]);
   const handleObservationScopeSelect = useCallback((scopeType, options = {}) => {
     const result = configureObservationWorkflow(scopeType, {
       ...options,
@@ -1054,52 +1030,23 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
     setShowObservationScopeSelector(false);
     setActiveFloatingPanelId(firstStepId === WORLD_WIZARD_STEP_IDS.MONITORING ? WORLD_PANEL_IDS.DETAILS : WORLD_PANEL_IDS.OBJECTS);
   }, [clearFloorPlacement, configureObservationWorkflow, editor.observationWorkflow.viewerSettings, navigateToSite, resetSiteInteraction]);
-  const handlePrimaryAction = useCallback(() => {
-    const currentIndex = activeWizardSteps.findIndex((step) => step.id === wizardStepId);
-    const nextStep = activeWizardSteps[currentIndex + 1];
-    if (nextStep) {
-      requestStepChange(nextStep.id);
-    } else {
-      if (pendingAssetUploads > 0) {
-        setSaveStatus("3D 파일 저장이 끝난 후 다시 저장해 주세요.");
-        return;
-      }
-      const summary = getCurrentSetupSummary();
-      const needsEquipment = [OBSERVATION_SCOPE_TYPES.SINGLE_EQUIPMENT, OBSERVATION_SCOPE_TYPES.MULTI_EQUIPMENT].includes(editor.observationWorkflow.scopeType);
-      if (summary.equipmentCount > 0 || needsEquipment && !editor.allMonitoringEquipment.length) {
-        setStepTransitionPrompt({
-          caption: "저장 확인", title: summary.equipmentCount ? "아직 완료되지 않은 단계가 있습니다" : "관측할 설비가 없습니다",
-          message: summary.equipmentCount ? `설비 ${summary.equipmentCount}개에 미완료·재확인 ${summary.pendingCount}단계, 건너뛴 ${summary.skippedCount}단계가 있습니다. 현재 상태를 작업 중으로 저장하고 나중에 이어서 편집할 수 있습니다.` : "설비를 등록해야 뷰어를 완성할 수 있습니다. 현재 상태를 작업 중으로 저장하시겠습니까?",
-          actions: [{ id: STEP_TRANSITION_ACTION_IDS.CANCEL, label: "계속 편집" }, { id: STEP_TRANSITION_ACTION_IDS.SAVE_AND_EXIT, label: "저장 후 목록으로" }],
-        });
-        return;
-      }
-      setStepTransitionPrompt({
-        caption: "저장 확인", title: "프로젝트 목록으로 돌아가시겠습니까?", projectStatus: "READY",
-        message: "현재 구성을 저장하고 프로젝트 목록으로 이동합니다.",
-        actions: [{ id: STEP_TRANSITION_ACTION_IDS.CANCEL, label: "계속 편집" }, { id: STEP_TRANSITION_ACTION_IDS.SAVE_AND_EXIT, label: "저장 후 목록으로" }],
-      });
-    }
-  }, [activeWizardSteps, editor.allMonitoringEquipment.length, editor.observationWorkflow.scopeType, getCurrentSetupSummary, pendingAssetUploads, requestStepChange, wizardStepId]);
-  const handleFinalReviewSave = useCallback((equipmentId) => {
+  const requestProjectSave = useCallback(() => {
     if (pendingAssetUploads > 0) {
       setSaveStatus("3D 파일 저장이 끝난 후 다시 저장해 주세요.");
       return;
     }
-    const reviewedEquipment = editor.allMonitoringEquipment.map((item) => item.id === equipmentId
-      ? { ...item, metadata: { ...item.metadata, detailSetup: updateEquipmentSetup(item, "REVIEW", "DONE", editor.equipmentAssetBindings) } }
-      : item);
-    const summary = getCurrentSetupSummary(reviewedEquipment);
-    setStepTransitionPrompt(summary.equipmentCount > 0 ? {
-      caption: "저장 확인", title: "아직 완료되지 않은 단계가 있습니다",
-      message: `설비 ${summary.equipmentCount}개에 미완료·재확인 ${summary.pendingCount}단계, 건너뛴 ${summary.skippedCount}단계가 있습니다. 현재 상태를 작업 중으로 저장하고 나중에 이어서 편집할 수 있습니다.`,
-      actions: [{ id: STEP_TRANSITION_ACTION_IDS.CANCEL, label: "계속 편집" }, { id: STEP_TRANSITION_ACTION_IDS.SAVE_AND_EXIT, label: "저장 후 목록으로" }],
-    } : {
-      caption: "최종 확인", title: "이 화면으로 저장하시겠습니까?", projectStatus: "READY",
-      message: "확인한 시작 화면과 설비 설정을 저장하고 프로젝트 목록으로 이동합니다.",
+    setStepTransitionPrompt({
+      caption: "저장 확인", title: "현재 구성을 저장하시겠습니까?",
+      message: "서버에 저장한 뒤 프로젝트 목록으로 이동합니다.",
       actions: [{ id: STEP_TRANSITION_ACTION_IDS.CANCEL, label: "계속 편집" }, { id: STEP_TRANSITION_ACTION_IDS.SAVE_AND_EXIT, label: "저장 후 목록으로" }],
     });
-  }, [editor.allMonitoringEquipment, editor.equipmentAssetBindings, getCurrentSetupSummary, pendingAssetUploads]);
+  }, [pendingAssetUploads]);
+  const handlePrimaryAction = useCallback(() => {
+    const currentIndex = activeWizardSteps.findIndex((step) => step.id === wizardStepId);
+    const nextStep = activeWizardSteps[currentIndex + 1];
+    if (nextStep) requestStepChange(nextStep.id);
+    else requestProjectSave();
+  }, [activeWizardSteps, requestProjectSave, requestStepChange, wizardStepId]);
   const handleLoad = useCallback(() => {
     const saved = loadLayout();
     setSaveStatus(saved && hydrateLayout(saved) ? "저장된 월드를 불러왔습니다" : "저장된 배치가 없습니다");
@@ -1312,7 +1259,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
     onCancel={() => setShowExitDialog(false)}
     onSave={async () => {
       if (!projectApiBase) throw new Error("서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.");
-      await saveAndReturnToProjects("DRAFT");
+      await saveAndReturnToProjects();
       setShowExitDialog(false);
     }}
     onExport={async () => { if (await handleExportBundle()) leaveWithoutSaving(); }}
@@ -1428,7 +1375,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
             {isMonitoringStep ? <button type="button" onClick={() => setMonitoringEquipmentPickerOpen(true)}>설비 추가</button> : null}
             <button type="button" className={styles.expandScopeButton} onClick={() => setShowObservationScopeSelector(true)}>관측 범위 변경</button>
             <button type="button" disabled={pendingAssetUploads > 0 || isSaving || isExporting} onClick={previewProject}>뷰어 미리보기</button>
-            {hasNextWizardStep && <button type="button" disabled={pendingAssetUploads > 0 || isSaving || isExporting} onClick={() => saveAndReturnToProjects("DRAFT")}>서버에 저장</button>}
+            {hasNextWizardStep && <button type="button" disabled={pendingAssetUploads > 0 || isSaving || isExporting} onClick={saveAndReturnToProjects}>서버에 저장</button>}
             <button type="button" disabled={pendingAssetUploads > 0 || isSaving || isExporting} onClick={() => { void handleExportBundle().catch(() => {}); }} title="현재 설정과 대표 이미지·스캔·텍스처를 함께 내보내기">{isExporting ? "압축파일 생성 중…" : "프로젝트 내보내기"}</button>
             {monitoringApiBase && !projectApiBase && <button type="button" disabled={pendingAssetUploads > 0 || isSaving || isExporting} onClick={handleSendBundle} title="설정과 등록된 파일을 프로젝트 서버로 전송">서버로 전송</button>}
             <button type="button" className={styles.projectBackButton} disabled={pendingAssetUploads > 0 || isSaving} onClick={requestReturnToProjects}>프로젝트 목록으로 돌아가기</button>
@@ -1804,7 +1751,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
                 onUploadAssetFiles={handleMonitoringAssetFiles}
                 onTexturePendingChange={(delta) => setPendingAssetUploads((count) => count + delta)}
                 onStartInitialViewFraming={startInitialViewFraming}
-                onRequestSave={handleFinalReviewSave}
+                onRequestSave={requestProjectSave}
                 saveDisabled={pendingAssetUploads > 0 || isSaving}
                 onClose={handleFloatingPanelClose}
               />

@@ -10,7 +10,7 @@
 |---|---|
 | 에디터 | 시리얼 확인 → 서버 센서 ID 연결 → 사용자가 기능·위치·회전·화각·부착면·ROI 설정 → 프로젝트 저장 |
 | 백엔드 | 센서 원본과 소속 관리, 조회 시 소속 반환, 저장 시 경쟁 충돌 재검사, 뷰어 실시간 데이터 제공 |
-| 뷰어 | 게시 구성의 센서 ID와 배치 복원 → 해당 센서 조회/구독 → 측정 시각·상태와 함께 화면 갱신 |
+| 뷰어 | 최신 저장본의 센서 ID와 배치 복원 → 해당 센서 조회/구독 → 측정 시각·상태와 함께 화면 갱신 |
 
 기존 FE01 `GET /api/fe/v1/sensors/by-serial`을 재사용한다. 이 저장소에서 별도 백엔드 서버를 만든 것은 아니다. 이전 전달서 `[프론트전달] 백엔드_접속과_기능별_연동_안내.docx`를 반영한 [연동 설정](../integration/backend-api-integration.md), [API 대응표](../integration/backend-api-coverage.md), [관제 계약](../monitoring/frontend-monitoring-contract.md)을 대조했다. 이번 실행 환경에는 이전 첨부 경로의 원본 파일이 없어 저장소에 보존된 계약과 실제 오류 응답을 근거로 했다.
 
@@ -146,7 +146,7 @@ position/rotation/capabilities/fieldOfView는 **사용자가 설정한 구성값
 
 ## 6. 뷰어 실시간 흐름
 
-게시본에서 serverSensorId·equipmentIds와 위치/회전/투영/ROI를 복원한다. FE01 시리얼 확인을 주기적으로 반복하지 않는다.
+`GET /projects/{id}?mode=editor`의 최신 구성에서 serverSensorId·equipmentIds와 위치/회전/투영/ROI를 복원한다. FE01 시리얼 확인을 주기적으로 반복하지 않는다.
 
 - 설비 상태: H51 → W02 `GET /api/v1/enclosures/{uid}/snapshot?view_type=...`.
 - 변경 통지: W03 `wss://checklab.co.kr/api/v1/events` 함체 구독 → REST 재조회. 기존 폴링 복구 유지.

@@ -2,9 +2,11 @@
 
 정리 기준일: **2026-12-04**. 문서 32개를 주제별로 분류했다. 이 파일은 각 문서의 용도와 읽는 순서를 안내하는 전체 목록이다.
 
+**2026-12-15** [프로젝트 저장·조회·삭제 통합 계약 19절](integration/project-save-publish-delete-handoff.md). 에디터와 뷰어에서 완료 여부와 관계없이 최신 저장본을 연다. 저장 응답, 권한, 자산 및 실시간 센서 확인 범위를 정리했다.
+
 2026-12-04 DB 검토: [프론트·백엔드·DB 저장 및 복원 호환성 검토 전달서](integration/database-schema-compatibility-review-2026-12-04.md). 실제 제공 DDL과 FE를 대조한 판정, 담당별 확인 요청, 미실행 SQL 제안을 정리했다. BE 처리 소스와 운영 왕복은 미확인이며 기존 제안 스키마와 구분한다.
 
-최신 변경: [2026-11-25 스캔·캐비넷·테스트 뷰어 연동 안내](integration/editor-scan-viewer-update-2026-11-25.md). 이번 배포 기능, 추가 저장 필드, 샘플 운영, 테스트 뷰어 진입과 백엔드 인수 조건을 정리했다.
+이전 변경 [2026-11-25 스캔·캐비넷·테스트 뷰어 연동 안내](integration/editor-scan-viewer-update-2026-11-25.md). 이번 배포 기능, 추가 저장 필드, 샘플 운영, 테스트 뷰어 진입과 백엔드 인수 조건을 정리했다.
 
 2026-12-01 SDK 문서 대조: [연동 현황](integration/backend-api-integration.md)의 MTL·독립 시계 반영, 기본 2초 polling·게이지 null/사유 보완을 확인한다. [API 대응표](integration/backend-api-coverage.md)는 H57 필수 연결 철회, H71/H72 분석·ACK·시청 임대의 잔여 조건과 개발/운영 차이를 구분한다. 기존 폴더·파일을 유지했으며 신규 API·DDL은 없다. 추가 보완은 로컬 적용이고 운영 인수 완료가 아니다.
 
@@ -15,7 +17,7 @@
 | 하고 싶은 일 | 읽는 순서 |
 |---|---|
 | 실제 DB와 프론트 저장·복원 호환성을 백엔드·DB 담당자에게 전달하기 | [2026-12-04 DB 호환성 검토](integration/database-schema-compatibility-review-2026-12-04.md) — 확정 사항·미확인 매핑·담당별 조치·SQL 제안 |
-| 편집 저장·뷰어 반영·프로젝트 삭제를 백엔드에 한 문서로 전달하기 | [프로젝트 저장·게시·삭제 통합 계약](integration/project-save-publish-delete-handoff.md) — 요청·응답, DB, 파일, 오류, 인수 조건 포함 |
+| 편집 저장·뷰어 반영·프로젝트 삭제를 백엔드에 한 문서로 전달하기 | [프로젝트 저장·조회·삭제 통합 계약](integration/project-save-publish-delete-handoff.md) — 요청·응답, DB, 파일, 오류, 인수 조건 포함 |
 | 에디터의 모든 설정을 백엔드에 저장·복원하기 | [전체 JSON·DB 계약](viewer/viewer-json-database-contract.md) → `viewer/fields/`의 세부 필드 → [DB 스키마](viewer/schema/viewer-configuration-schema.sql) |
 | 프론트와 백엔드의 연결 상태·부족한 API 확인하기 | [API 대응 현황](integration/backend-api-coverage.md) → [연동 설정](integration/backend-api-integration.md) → `api/`의 해당 기능 |
 | 프로젝트가 열리지 않거나 모델 파일이 복원되지 않는 이유 확인하기 | [뷰어·자산 전달 사항](integration/backend-viewer-asset-handoff.md) → [뷰어 조회 API](api/project-viewer-api.md) → [파일 API](api/project-asset-api.md) |
@@ -53,7 +55,7 @@
 | [database-schema-compatibility-review-2026-12-04.md](integration/database-schema-compatibility-review-2026-12-04.md) | 제공 PostgreSQL DDL과 FE 저장·복원 흐름의 호환성 검토. 백엔드·DB 담당자 확인 요청, 매핑표, 미실행 SQL 보완 후보와 후속 인수 기준. | 수동 관리 |
 | [backend-api-integration.md](integration/backend-api-integration.md) | API 주소·환경 설정, 응답 처리, 연결 방식과 제한. 로컬/배포 환경의 연동을 설정할 때 본다. | 수동 관리 |
 | [backend-viewer-asset-handoff.md](integration/backend-viewer-asset-handoff.md) | 목업 프로젝트의 구성 부족, 표시 자산·원본 파일의 저장/다운로드/복원 요구사항과 제안 API. 백엔드 개발자에게 전달한다. | 수동 관리 |
-| [project-save-publish-delete-handoff.md](integration/project-save-publish-delete-handoff.md) | 편집 저장·검증·게시·조회·삭제의 단일 전달 계약. 원본 자산, 식별자, DB 처리, 오류, 크기 제한, 프론트 호출 위치와 인수 조건을 포함한다. | 수동 관리 |
+| [project-save-publish-delete-handoff.md](integration/project-save-publish-delete-handoff.md) | 편집 저장·조회·삭제의 단일 전달 계약. 원본 자산, 식별자, DB 처리, 오류, 크기 제한, 프론트 호출 위치와 인수 조건을 포함한다. | 수동 관리 |
 
 ### 프로젝트 API — `api/`
 
@@ -62,9 +64,9 @@
 | 파일 | 정의하는 내용 / 언제 보는가 | 관리 |
 |---|---|---|
 | [project-list-api.md](api/project-list-api.md) | 프로젝트 목록 조회, 목록 행의 필드와 페이지 처리. 목록 화면을 연결할 때 본다. | 수동 관리 |
-| [project-configuration-api.md](api/project-configuration-api.md) | 프로젝트 생성, 구성 초안 저장, 검증, 발행과 리비전 처리. 에디터의 저장 흐름을 구현할 때 본다. | 수동 관리 |
-| [project-edit-api.md](api/project-edit-api.md) | 기존 프로젝트를 편집기로 다시 열기 위한 조회·초안 복원 계약. 재편집 기능을 연결할 때 본다. | 수동 관리 |
-| [project-viewer-api.md](api/project-viewer-api.md) | 발행된 뷰어 구성과 `assetManifest`의 조회·응답. 뷰어 진입과 복원을 구현할 때 본다. | 수동 관리 |
+| [project-configuration-api.md](api/project-configuration-api.md) | 프로젝트 생성, 미완성 구성 저장과 리비전 처리. 에디터의 저장 흐름을 구현할 때 본다. | 수동 관리 |
+| [project-edit-api.md](api/project-edit-api.md) | 기존 프로젝트를 편집기로 다시 열기 위한 조회·최신 저장본 복원 계약. 재편집 기능을 연결할 때 본다. | 수동 관리 |
+| [project-viewer-api.md](api/project-viewer-api.md) | 최신 저장본과 `assetManifest`의 조회·응답. 뷰어 진입과 복원을 구현할 때 본다. | 수동 관리 |
 | [project-delete-api.md](api/project-delete-api.md) | 프로젝트 삭제 요청과 응답·오류 처리. 목록의 삭제 기능을 연결할 때 본다. | 수동 관리 |
 | [project-asset-api.md](api/project-asset-api.md) | 프로젝트 자산 업로드·다운로드와 표시 자산 형식. 모델·텍스처 파일을 서버와 주고받을 때 본다. | 수동 관리 |
 | [project-viewer-live-api.md](api/project-viewer-live-api.md) | W02 스냅샷, WSS 알림, REST 재조회로 관제 값을 갱신하는 흐름. 실시간 뷰어를 연결할 때 본다. | 수동 관리 |
@@ -83,7 +85,7 @@
 
 | 파일 | 정의하는 내용 / 언제 보는가 | 관리 |
 |---|---|---|
-| [viewer-json-database-contract.md](viewer/viewer-json-database-contract.md) | 현재 `layout.version=18`의 전체 JSON 저장 계약. 최상위 항목, 중첩 값의 DB 자리, 저장·검증·발행·복원, 보존/제외 규칙을 설명하는 기준 문서다. | 수동 관리 |
+| [viewer-json-database-contract.md](viewer/viewer-json-database-contract.md) | 현재 `layout.version=18`의 전체 JSON 저장 계약. 최상위 항목, 중첩 값의 DB 자리, 저장·검증·복원, 보존/제외 규칙을 설명하는 기준 문서다. | 수동 관리 |
 | [project-bundle-and-scan-runtime.md](viewer/project-bundle-and-scan-runtime.md) | 전체 프로젝트 내보내기/가져오기 번들, 서버 자산 전송과의 차이, 다중 스캔 파일의 의존성과 로딩·렌더링 수명. 파일 복원 흐름을 이해할 때 본다. | 수동 관리 |
 
 ### 세부 필드 사전 — `viewer/fields/`

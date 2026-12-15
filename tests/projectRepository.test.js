@@ -11,14 +11,13 @@ function storageWith(layout) {
 }
 const world = (name) => ({ version: 18, savedAt: "2026-09-07T00:00:00.000Z", hierarchy: { nodes: [{ id: "SITE_MAIN", type: "SITE", name }] }, observationWorkflow: { configured: true, scopeType: "SITE" }, equipmentAssetBindings: [{ assetId: "keep-local-asset" }] });
 
-test("프로젝트 목록은 실제로 열 수 있는 로컬·공개 뷰어만 안내한다", () => {
-  const draft = { id: "draft", layout: { ...world("초안"), projectStatus: "DRAFT" } };
-  assert.equal(canOpenProjectViewer(draft, null, false), true);
-  assert.equal(canOpenProjectViewer(draft, null, true), true);
-  assert.equal(canOpenProjectViewer({ ...draft, storageMode: "LOCAL" }, null, true), true);
-  assert.equal(canOpenProjectViewer({ ...draft, storageMode: "SERVER", savedRevision: 2 }, { publishedRevision: 1 }, true), true);
-  assert.equal(canOpenProjectViewer({ ...draft, storageMode: "SERVER", savedRevision: 2 }, null, true), true);
-  assert.equal(canOpenProjectViewer({ ...draft, storageMode: "SERVER", savedRevision: 2, publishedRevision: 1 }, null, true), true);
+test("미완성 임시 구성과 최신 저장본 모두 게시 여부와 무관하게 뷰어로 열린다", () => {
+  const layout = { ...world("구성 중"), projectStatus: "DRAFT", observationWorkflow: { configured: false } };
+  assert.equal(canOpenProjectViewer({ id: "temp", layout }), true);
+  assert.equal(canOpenProjectViewer({ projectId: "server", savedRevision: 1, publishedRevision: null }), true);
+  assert.equal(canOpenProjectViewer({ projectId: "server", savedRevision: 2, publishedRevision: 1 }), true);
+  assert.equal(canOpenProjectViewer({ projectId: "server", savedRevision: 0 }), false);
+  assert.equal(canOpenProjectViewer({ id: "missing" }), false);
 });
 
 test("empty and unconfigured working documents are not sample projects", () => {

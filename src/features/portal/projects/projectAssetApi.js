@@ -38,7 +38,7 @@ export async function loadProjectAssets(projectId, revision, layout, signal, ass
       for (const kind of Object.keys(assets)) assets[kind].push(...restored[kind]);
     } else {
       const targets = bindings.filter((binding) => (binding.backendAsset?.asset_id ?? binding.assetId) === reference.asset_id);
-      if (!targets.length) throw new Error(`표시 자산 ${reference.asset_id}에 연결된 설비 모델 설정이 없습니다. equipmentAssetBindings를 포함해 다시 게시해 주세요.`);
+      if (!targets.length) throw new Error(`표시 자산 ${reference.asset_id}에 연결된 설비 모델 설정이 없습니다. equipmentAssetBindings를 포함해 다시 저장해 주세요.`);
       const record = await loadDisplayAsset(reference, signal);
       for (const target of targets) {
         const id = target.assetId || reference.asset_id;

@@ -39,24 +39,24 @@
 | 사용자 동작 | 실제 백엔드 호출 | 프론트 코드 |
 | --- | --- | --- |
 | 새 프로젝트 저장 | `POST /projects` → `PUT /projects/{서버 UUID}/draft` | `projectConfigurationApi.js`, `DigitalTwinEditorPage.jsx` |
-| 뷰어로 공개 | `POST /projects/{id}/validate` → `POST /projects/{id}/publish` | `projectConfigurationApi.js` |
+| 재저장 | `PUT /projects/{서버 UUID}/draft` | `projectPersistence.js`, `projectConfigurationApi.js` |
 | 목록과 추가 페이지 | `GET /projects?limit=20&cursor=...` | `projectListApi.js`, `ProjectsPage.jsx` |
 | 이어서 편집 | `GET /projects/{id}?mode=editor` | `projectEditApi.js` |
-| 공개 뷰어 열기 | `GET /projects/{id}?mode=viewer` | `projectViewerApi.js`, `ProjectViewerPage.jsx` |
+| 뷰어 및 공유 링크 | `GET /projects/{id}?mode=editor` | `projectViewerApi.js`, `ProjectViewerPage.jsx` |
 | 설비와 함체 연결 | `GET /equipment-mappings?projectId={외부 프로젝트 ID}&equipmentId={프론트 설비 ID}` | `projectViewerLiveApi.js` |
 | 최신 함체 상태 | `GET /enclosures/{uid}/snapshot?view_type=VISION|THERMAL|ULTRASONIC` | `projectViewerLiveApi.js`, `useViewerLiveStatus.js` |
 | 변경 통지 | `wss://checklab.co.kr/api/v1/events`, 연결 후 `{"op":"SUBSCRIBE","enclosure_uid":"..."}` | `useViewerLiveStatus.js` |
 | 센서 원본 영상 | `GET /api/fe/v1/sensors/{sensorId}/frame?kind=VISION|THERMAL` | `monitoringClient.js` |
 
-프론트의 로컬 `projectId`는 `externalProjectId`로 보내고, 서버가 발급한 `data.project.id`를 이후 프로젝트 경로에 쓴다. 초안 저장 본문은 `{baseRevision,layout,assetManifest,clientRequestId}`이며 `layout.version`은 18이다. 공개 뷰어는 게시본을, 이어서 편집은 최신 초안을 각각 조회한다. 실시간 WebSocket은 변경 사실만 알리므로 수신 후 REST 스냅샷을 다시 조회한다. 연결이 끊기면 15초 간격 재조회로 복구한다. 서버의 관찰값과 프론트 ROI 측정값 사이에 확정된 결합 키가 없어 KPI 숫자는 임의로 만들어 표시하지 않는다.
+프론트의 로컬 `projectId`는 `externalProjectId`로 보내고, 서버가 발급한 `data.project.id`를 이후 프로젝트 경로에 쓴다. 구성 저장 본문은 `{baseRevision,layout,assetManifest,clientRequestId}`이며 `layout.version`은 18이다. 2026-12-15부터 뷰어와 편집기는 동일한 최신 저장본을 조회한다. 별도 검증·게시 호출은 제거했다. 실시간 WebSocket은 변경 사실만 알리므로 수신 후 REST 스냅샷을 다시 조회한다. 연결이 끊기면 15초 간격 재조회로 복구한다. 서버의 관찰값과 프론트 ROI 측정값 사이에 확정된 결합 키가 없어 KPI 숫자는 임의로 만들어 표시하지 않는다.
 
 ## 현재 연동 제한
 
 - 표시 자산 조회·해시 검사·glTF/GLB 복원과 native 원본 ZIP의 `/project-assets` 업로드·다운로드를 구현했다. 전달 문서 H73은 개발 환경의 복수 MTL/PLY 저장·새 브라우저 복원을 보고한다. 이 경로를 일괄 미구현으로 분류하지 않는다. 2026-12-15 현재 BE 운영 반영 안내에 맞춰 FE 원본 ZIP 한도를 2GiB로 조정했다. 표시 자산은 512MiB를 유지한다. [전송 한도·재시도](zip-import-persistence-integration.md)의 운영 왕복은 별도 인수 대상이다.
-- 현재 SYNTHETIC 목업은 `layout.hierarchy.nodes` 및 설비/모델 연결 정보가 없다. 실제 에디터 전체 저장본으로 다시 게시해야 하며 프론트는 누락된 구성을 임의 생성하지 않는다.
+- 현재 SYNTHETIC 목업은 `layout.hierarchy.nodes` 및 설비/모델 연결 정보가 없다. 실제 에디터 전체 저장본으로 다시 저장해야 하며 프론트는 누락된 구성을 임의 생성하지 않는다.
 - 기존 백엔드 문서에 프로젝트 삭제 API가 없었다. 현재 목록은 신규 DELETE를 호출하고 서버 성공 후 로컬 사본을 정리한다. 서버의 논리 삭제·게시본 접근 차단·자산 정책은 통합 계약에 따라 구현해야 한다.
 - 서버 프로젝트의 legacy ROI·설비 telemetry는 중지 상태를 유지한다. 전달 문서는 H57 정합 v1/v2/v3, H58/H72 온도 preview/readings, H66 ACK, H71 gauge-analysis의 개발 환경 구현을 보고한다. API 부재와 FE 미연결을 구분하며 표시용 draft 보존을 분석 원장 활성화로 취급하지 않는다. 선행 조건은 [대응표](backend-api-coverage.md)의 잔여 항목을 따른다.
-- `WSS /events`의 실제 브라우저 handshake·Origin 허용 여부와 서버 저장·게시·뷰어 전체 흐름은 백엔드 환경에서 아직 검증되지 않았다. 로컬 검증은 요청 형식과 빌드에 한정된다.
+- `WSS /events`의 실제 브라우저 handshake·Origin 허용 여부와 서버 저장·뷰어 전체 흐름은 백엔드 환경에서 아직 검증되지 않았다. 로컬 검증은 요청 형식과 빌드에 한정된다.
 
 ## 2026-11-30 운영 데이터 통신
 

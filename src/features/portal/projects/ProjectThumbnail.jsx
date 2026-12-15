@@ -61,7 +61,6 @@ export default function ProjectThumbnail({ source, name, preview }) {
       <circle cx="8" cy="8" r="1.5" />
       <path d="m3 17 5-5 4 4 3-3 6 6" />
     </svg>
-    <span>대표 이미지 없음</span>
   </div>;
 
   const image = <img className={styles.thumbnail} src={source} alt={`${name} 대표 이미지`} width="800" height="480" />;

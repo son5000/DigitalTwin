@@ -236,22 +236,18 @@ export default function ProjectsPage() {
             const details = isLocal ? getProjectDetails(project) : {
               name: project.name,
               thumbnail: project.thumbnailUrl || null,
-              isDraft: project.status === "DRAFT",
               modified: Number.isNaN(modified.getTime()) ? "수정일 정보 없음" : modified.toLocaleString("ko-KR", { dateStyle: "medium", timeStyle: "short" }),
             };
             const temporary = isTemporaryProject(project);
             const savedOnServer = !isLocal || (project.storageMode === "SERVER" && !project.pendingSave
               && Boolean(project.serverSavedAt) && project.serverSavedAt === project.layout.savedAt);
             const saveLabel = savedOnServer && !temporary ? "서버" : "임시";
-            const localOnly = isLocal && (!projectApiBase || !savedOnServer);
-            const viewerProjectId = isLocal ? savedOnServer ? project.serverProjectId ?? project.id : project.id : project.projectId;
+            const localOnly = isLocal && (!projectApiBase || project.storageMode !== "SERVER" || !project.savedRevision);
+            const viewerProjectId = isLocal ? localOnly ? project.id : project.serverProjectId ?? project.id : project.projectId;
             const viewerParams = new URLSearchParams({ project: viewerProjectId });
-            if (project.sessionOnly && (!savedOnServer || !project.publishedRevision)) {
-              viewerParams.set("project", project.id);
-              viewerParams.set("session", viewerSession);
-            }
+            if (project.sessionOnly && localOnly) viewerParams.set("session", viewerSession);
             const viewerHref = `/viewer?${viewerParams}`;
-            const canOpenViewer = isLocal ? canOpenProjectViewer(project) : Boolean(project.publishedRevision);
+            const canOpenViewer = canOpenProjectViewer(project);
             const serverProject = isLocal ? serverResult.items.find((item) => item.projectId === (project.serverProjectId ?? project.id) || item.externalProjectId === project.id) : project;
             const deleteServerId = projectApiBase ? serverProject?.projectId ?? project.serverProjectId ?? (project.storageMode === "SERVER" ? project.id : null) : null;
             const expanded = expandedProjectKey === key;
@@ -275,7 +271,7 @@ export default function ProjectsPage() {
                     <button type="button" className={styles.moreButton} title="더보기" aria-label={`${details.name} 더보기`} aria-expanded={expanded} aria-controls={toolsId} onClick={() => setExpandedProjectKey(expanded ? null : key)}><MoreIcon size={20} /></button>
                   </div>
                   <div id={toolsId} className={styles.secondaryActions} hidden={!expanded} onKeyDown={(event) => { if (event.key === "Escape") { setExpandedProjectKey(null); event.currentTarget.previousElementSibling?.querySelector('[aria-expanded]')?.focus(); } }}>
-                    {canOpenViewer && (!project.sessionOnly || savedOnServer && project.publishedRevision) && <button type="button" disabled={Boolean(editingId)} onClick={() => setLinkTarget({ id: viewerProjectId, name: details.name, layout: localOnly ? project.layout : null, localOnly, draft: details.isDraft })}>관제 화면 링크 공유</button>}
+                    {canOpenViewer && (!project.sessionOnly || !localOnly) && <button type="button" disabled={Boolean(editingId)} onClick={() => setLinkTarget({ id: viewerProjectId, name: details.name, layout: localOnly ? project.layout : null, localOnly })}>관제 화면 링크 공유</button>}
                     {canOpenViewer && canUseDeveloperViewer() && <button type="button" disabled={Boolean(editingId)} onClick={() => window.open(`${viewerHref}&developer=1`, "_blank", "noopener")}>관제 시뮬레이션 열기</button>}
                     {isLocal && <button type="button" disabled={bundleState.busy || Boolean(editingId)} onClick={() => exportBundle(project)}>내보내기</button>}
                     {temporary && <button type="button" disabled={bundleState.busy || Boolean(editingId)} onClick={() => saveImportedProject(project)}>{project.pendingSave ? "서버 저장 재시도" : "서버에 저장"}</button>}
@@ -296,6 +292,6 @@ export default function ProjectsPage() {
     {deleteTarget && <ProjectDeleteDialog name={deleteTarget.name} serverDelete={Boolean(deleteTarget.serverId)} serverCopy={Boolean(result.projects.find((item) => item.id === deleteTarget.id)?.serverProjectId)} busy={deleteBusy} error={deleteError}
       onCancel={() => { if (!deleteBusy) setDeleteTarget(null); }} onConfirm={confirmDelete} />}
     {linkTarget && <ProjectViewerLinksDialog key={linkTarget.id} projectId={linkTarget.id} name={linkTarget.name}
-      layout={linkTarget.layout} localOnly={linkTarget.localOnly} draft={linkTarget.draft} onClose={() => setLinkTarget(null)} />}
+      layout={linkTarget.layout} localOnly={linkTarget.localOnly} onClose={() => setLinkTarget(null)} />}
   </div>;
 }

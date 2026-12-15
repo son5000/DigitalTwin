@@ -13,27 +13,35 @@ export function findLocalViewerProject(projectId, storage = window.localStorage)
   return readProjects(storage).projects.find((item) => item.id === projectId || item.serverProjectId === projectId);
 }
 
+function hasUnsavedChanges(project) {
+  return project && (project.pendingSave || project.layout.savedAt !== project.serverSavedAt);
+}
+
 export async function loadProjectForViewer(projectId, signal, storage = window.localStorage) {
   const local = findLocalViewerProject(projectId, storage);
-  if (local && (local.sessionOnly || !projectApiBase || local.storageMode !== "SERVER" || local.layout.savedAt !== local.serverSavedAt)) {
+  if (!projectApiBase || (local && local.storageMode !== "SERVER")) {
+    if (!local) throw new Error("프로젝트를 찾을 수 없습니다. 임시 프로젝트였다면 압축파일을 다시 가져와 주세요.");
     return localViewerProject(local);
   }
+  const serverId = local?.serverProjectId ?? projectId;
+  let result;
   try {
-    const serverId = local?.serverProjectId ?? projectId;
-    const result = await loadViewerProjectConfiguration(serverId, signal);
-    await loadViewerProjectAssets(serverId, result.revision, result.layout, signal, result.assetManifest);
-    signal?.throwIfAborted();
-    const project = { id: local?.id ?? serverId, serverProjectId: serverId, externalProjectId: result.externalProjectId,
-      layout: result.layout, revision: result.revision, savedRevision: result.revision, publishedRevision: result.revision,
-      serverSavedAt: result.layout.savedAt, storageMode: "SERVER" };
-    // Cache without changing the active editor or replacing unsynced edits.
-    const latest = findLocalViewerProject(projectId, storage);
-    if (latest && latest.layout.savedAt !== latest.serverSavedAt) return { ...latest, storageMode: "LOCAL" };
-    cacheRemoteProject(project, storage);
-    return project;
+    result = await loadViewerProjectConfiguration(serverId, signal);
   } catch (error) {
     signal?.throwIfAborted();
-    if (local && ![401, 403, 404, 409, 410].includes(error.status)) return { ...local, storageMode: "LOCAL", localFallback: true };
+    // Only a previously saved, unchanged copy is eligible for offline viewing.
+    if (local?.savedRevision && !hasUnsavedChanges(local) && error.requestInfo?.failureType === "NETWORK") {
+      return { ...local, storageMode: "LOCAL", localFallback: true };
+    }
     throw error;
   }
+  // After receiving a revision, never substitute another version if its assets fail.
+  await loadViewerProjectAssets(serverId, result.revision, result.layout, signal, result.assetManifest);
+  signal?.throwIfAborted();
+  const project = { id: local?.id ?? serverId, serverProjectId: serverId, externalProjectId: result.externalProjectId,
+    layout: result.layout, revision: result.revision, savedRevision: result.revision,
+    serverSavedAt: result.layout.savedAt, storageMode: "SERVER" };
+  const latest = findLocalViewerProject(projectId, storage);
+  if (!hasUnsavedChanges(latest)) cacheRemoteProject(project, storage);
+  return project;
 }

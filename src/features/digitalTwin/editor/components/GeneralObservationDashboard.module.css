@@ -16,9 +16,9 @@
 @media (max-width: 560px) { .dashboard[data-compact="true"] { grid-template-columns: 1fr; } .dashboard[data-compact="true"] .thermalReadout { height: 220px; } }
 .section { display: grid; gap: 10px; min-width: 0; }
 .section + .section { padding-top: 15px; border-top: 1px solid var(--portal-border, #41505e); }
-.heading, .chartHeading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; min-width: 0; }
+.heading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; min-width: 0; }
 .heading strong { font-size: 13px; }
-.heading > small, .sourceNames, .chartHeading span { min-width: 0; color: var(--portal-muted, #a9b8c4); font-size: 11px; overflow-wrap: anywhere; }
+.heading > small, .sourceNames { min-width: 0; color: var(--portal-muted, #a9b8c4); font-size: 11px; overflow-wrap: anywhere; }
 .heading > small { text-align: right; }
 .thermalReadout { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 14px; box-sizing: border-box; height: 176px; padding: 18px 0; }
 .palette { position: relative; display: flex; justify-content: center; }
@@ -45,14 +45,47 @@
 .singleTemperature strong small { font-size: 12px; font-weight: 500; }
 .singleTemperature span { color: var(--portal-muted, #a9b8c4); font-size: 10px; }
 .lastUpdated { grid-column: 1 / -1; justify-self: end; color: var(--portal-muted, #a9b8c4); font-size: 10px; line-height: 1.3; }
-.signalValue { color: var(--portal-text, #f1f5f8); font-size: 21px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.1; }
-.signalValue small { font-size: 11px; font-weight: 500; }
-.signalValue[data-empty="true"] { color: var(--portal-muted, #a9b8c4); font-size: 12px; font-weight: 400; }
-.ultrasoundThresholds { display: grid; gap: 4px; min-width: 0; margin: 2px 0 4px; }
-.thresholdTrack { position: relative; height: 8px; margin: 4px 4px 0; border-radius: 4px; background: var(--portal-surface, #25343d); }
-.thresholdMark { position: absolute; top: -4px; width: 2px; height: 16px; transform: translateX(-50%); background: var(--threshold-color); }
-.thresholdCurrent { position: absolute; z-index: 1; top: 50%; width: 9px; height: 9px; box-sizing: border-box; transform: translate(-50%, -50%); border: 2px solid var(--portal-panel, #17242b); border-radius: 50%; background: var(--portal-blue, #53c5e4); box-shadow: 0 0 0 1px var(--portal-blue, #53c5e4); }
-.thresholdScale { display: flex; justify-content: space-between; gap: 4px; color: var(--portal-muted, #a9b8c4); font-size: 9px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ultrasound {
+  --signal-bg: var(--roi-bg, var(--portal-panel, var(--color-surface, #17242b)));
+  --signal-ink: var(--roi-text, var(--portal-text, var(--color-heading, #e7f0fb)));
+  --signal-muted: var(--roi-muted, var(--portal-muted, var(--color-text-muted, #a9b8c4)));
+  --signal-rule: var(--portal-border, var(--color-border, #41505e));
+  --fft: light-dark(#185dc5, #70baff);
+  --wave: light-dark(#00776c, #55d8c1);
+  container-type: inline-size;
+  color: var(--signal-ink);
+  font-variant-numeric: tabular-nums;
+}
+.readouts {
+  display: grid;
+  grid-template-columns: 1.08fr 1.04fr 1fr;
+  align-items: stretch;
+  margin: 0;
+  padding: 2px 0 12px;
+  border-bottom: 1px solid var(--signal-rule);
+  line-height: 1.15;
+}
+.readouts > div { display: flex; flex-direction: column; justify-content: space-between; gap: 5px; }
+.readouts > div + div { padding-left: clamp(8px, 3.6cqi, 18px); border-left: 1px solid var(--signal-rule); }
+.readouts dt { font-size: 11px; font-weight: 500; color: var(--signal-muted); }
+.readouts dd { display: flex; align-items: baseline; gap: 3px; margin: 0; font-size: clamp(17px, 6.4cqi, 21px); font-weight: 600; letter-spacing: -.025em; }
+.readouts small { font-size: 11px; font-weight: 500; color: var(--signal-muted); letter-spacing: 0; }
+.signalValue:only-child { grid-column: 1 / -1; flex-direction: row; align-items: baseline; }
+.signalValue dt { font-weight: 600; color: var(--signal-ink); }
+.signalValue dd { font-size: clamp(23px, 8.7cqi, 29px); font-weight: 650; color: var(--fft); }
+.signalValue dd[data-empty="true"] { color: var(--signal-muted); font-size: 12px; font-weight: 400; }
+.ultrasound .sourceNames, .ultrasound .thresholdScale { color: var(--signal-muted); font-size: 11px; }
+.ultrasoundThresholds { display: grid; gap: 5px; min-width: 0; margin-block: 3px; }
+.thresholdTrack { position: relative; height: 5px; margin: 4px 5px; border-radius: 2px; background: color-mix(in srgb, var(--signal-ink) 13%, var(--signal-bg)); }
+.thresholdMark { position: absolute; top: -4px; width: 2px; height: 13px; transform: translateX(-50%); background: var(--threshold-color); }
+.thresholdCurrent { position: absolute; z-index: 1; top: 50%; width: 10px; height: 10px; box-sizing: border-box; transform: translate(-50%, -50%); border: 2px solid var(--signal-bg); border-radius: 50%; background: var(--fft); box-shadow: 0 0 0 1px var(--fft); }
+.thresholdScale { display: flex; justify-content: space-between; gap: 4px; flex-wrap: wrap; }
+.ultrasound .thresholdList li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; color: var(--signal-muted); font-size: 11px; }
+.ultrasound .thresholdList li strong { margin-left: auto; font-size: inherit; }
+.ultrasound .thresholdList li::before { width: 10px; align-self: center; margin: 0; }
+.ultrasound .thresholdList li[data-severity="WARNING"] { --threshold-color: light-dark(#996000, #ffc067); }
+.ultrasound .thresholdList li[data-severity="DANGER"] { --threshold-color: light-dark(#b82535, #ff8791); }
+.ultrasound .thresholdList li[data-triggered="true"] strong { color: var(--threshold-color); }
 .thresholdList { display: grid; gap: 4px; min-width: 0; margin: 3px 0 0; padding: 0; list-style: none; }
 .thresholdList li { display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: 1px 4px; min-width: 0; color: var(--portal-muted, #a9b8c4); font-size: 10px; font-variant-numeric: tabular-nums; }
 .thresholdList li[data-severity="WARNING"] { --threshold-color: #d49132; }
@@ -61,28 +94,112 @@
 .thresholdList li strong { grid-column: 2; color: var(--portal-text, #f1f5f8); font-size: 10px; font-weight: 650; }
 .thresholdList li[data-triggered="true"][data-severity="WARNING"] strong { color: #d49132; }
 .thresholdList li[data-triggered="true"][data-severity="DANGER"] strong { color: #df5960; }
-.chartHeading { margin-top: 5px; }
-.chartHeading strong { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 650; }
-.spectrumKey, .waveformKey { display: inline-block; flex: none; width: 13px; height: 0; border-top: 2px solid var(--portal-blue, #53c5e4); }
-.waveformKey { border-top-width: 1px; }
-.chart { display: block; box-sizing: border-box; width: 100%; height: auto; background: color-mix(in srgb, var(--portal-panel, #17242b) 96%, var(--portal-surface, #25343d)); border: 1px solid var(--portal-border, #41505e); border-radius: 3px; }
-.chart text { fill: var(--portal-muted, #a9b8c4); font-size: 9px; font-variant-numeric: tabular-nums; }
-.chart .axisTitle { font-size: 8px; font-weight: 600; letter-spacing: .15px; }
-.axis, .grid { fill: none; stroke: var(--portal-border, #41505e); stroke-width: 1; }
-.grid { opacity: .26; }
-.trace, .waveformLine { fill: none; stroke: var(--portal-blue, #53c5e4); stroke-width: 1.55; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-.waveformLine { stroke-width: 1.05; }
-.peakGuide { fill: none; stroke: var(--portal-blue, #53c5e4); stroke-width: 1; stroke-dasharray: 2 3; opacity: .7; }
-.peakDot { fill: var(--portal-panel, #17242b); stroke: var(--portal-blue, #53c5e4); stroke-width: 2; }
-.zeroLine { fill: none; stroke: var(--portal-muted, #a9b8c4); stroke-width: 1; opacity: .7; }
-.peakReadout { display: flex; align-items: center; gap: 6px; margin-top: -4px; color: var(--portal-muted, #a9b8c4); font-size: 10px; font-variant-numeric: tabular-nums; }
-.peakKey { display: block; flex: none; width: 5px; height: 5px; border: 1px solid var(--portal-blue, #53c5e4); border-radius: 50%; }
-.peakReadout strong { margin-left: auto; color: var(--portal-text, #f1f5f8); font-size: 12px; }
-@media (max-height: 760px) { .dashboard[data-compact="true"] .section { gap: 4px; } .dashboard[data-compact="true"] .spectrumChart { height: clamp(88px, 17dvh, 122px); } .dashboard[data-compact="true"] .waveformChart { height: clamp(76px, 14dvh, 100px); } .dashboard[data-compact="true"] .thermalReadout { height: clamp(180px, 38dvh, 280px); } }
+.signalChart {
+  --signal-line: var(--wave);
+  display: grid;
+  min-width: 0;
+  gap: 9px;
+  padding-block: 3px;
+}
+.signalChart[data-spectrum="true"] { --signal-line: var(--fft); }
+.chartHeading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 3px 8px; line-height: 1.4; }
+.chartHeading strong { display: inline-flex; gap: 6px; align-items: center; color: var(--signal-ink); font-size: 12px; font-weight: 650; }
+.chartHeading strong::before { content: ""; width: 12px; border-top: 2px solid var(--signal-line); }
+.chartHeading span { color: var(--signal-muted); font-size: 11px; }
+.chartHeading span[data-inspecting="true"] { color: var(--signal-line); font-weight: 600; }
+.chart {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-rows: clamp(72px, 25cqi, 116px) 1em;
+  gap: 9px 9px;
+  padding: 12px 13px 9px 7px;
+  border-radius: 4px;
+  color: var(--signal-muted);
+  background: color-mix(in srgb, var(--signal-ink) 3%, var(--signal-bg));
+  font-size: 10.5px;
+  line-height: 1;
+}
+.signalChart[data-spectrum="true"] .chart { grid-template-rows: clamp(94px, 33cqi, 152px) 1em; }
+.yAxis { display: flex; flex-direction: column; justify-content: space-between; align-items: end; min-width: 2.1em; margin-block: -.5em; }
+.xAxis { grid-column: 2; position: relative; }
+.xAxis span { position: absolute; transform: translateX(-50%); }
+.xAxis span:first-child { transform: none; }
+.xAxis span:last-child { transform: translateX(-100%); }
+.plot { position: relative; min-width: 0; cursor: crosshair; touch-action: pan-y; }
+.plot:focus-visible { outline: 2px solid var(--signal-line); outline-offset: 4px; }
+.plot svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.plot path { vector-effect: non-scaling-stroke; }
+.grid, .axis { fill: none; stroke: var(--signal-ink); stroke-width: 1; opacity: .25; }
+.grid { opacity: .14; stroke-dasharray: 2 3; }
+.trace { fill: none; stroke: var(--signal-line); stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
+.signalChart[data-spectrum="true"] .trace { stroke-width: 1.8; }
+.marker {
+  position: absolute;
+  inset-block: 0;
+  color: var(--signal-line);
+  pointer-events: none;
+}
+.marker::before { content: ""; position: absolute; inset-block: 0; border-left: 1px dashed currentColor; opacity: .65; }
+.marker::after {
+  content: "";
+  position: absolute;
+  top: var(--signal-y);
+  width: 6px;
+  height: 6px;
+  transform: translate(-50%, -50%);
+  border: 1.5px solid var(--signal-bg);
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 17%, transparent);
+}
+.ultrasound .empty { padding: 14px 8px; border: 0; background: color-mix(in srgb, var(--signal-ink) 4%, var(--signal-bg)); color: var(--signal-muted); }
+
+@container (max-width: 254px) {
+  .readouts { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 9px; }
+  .readouts .signalValue { grid-column: 1 / -1; flex-direction: row; align-items: baseline; justify-content: space-between; }
+  .readouts .signalValue + div { border: 0; padding: 0; }
+  .chartHeading strong { font-size: 11px; }
+  .chartHeading span { font-size: 10px; }
+  .chart { padding-right: 9px; column-gap: 6px; }
+  .xAxis span:nth-child(even) { display: none; }
+}
+@media (max-height: 760px) {
+  .dashboard[data-compact="true"] .section { gap: 4px; }
+  .dashboard[data-compact="true"] .chart { grid-template-rows: clamp(50px, 9dvh, 68px) 1em; }
+  .dashboard[data-compact="true"] .signalChart[data-spectrum="true"] .chart { grid-template-rows: clamp(60px, 12dvh, 90px) 1em; }
+  .dashboard[data-compact="true"] .thermalReadout { height: clamp(180px, 38dvh, 280px); }
+}
 .empty { margin: 0; padding: 12px; border: 1px dashed var(--portal-border, #41505e); border-radius: 4px; color: var(--portal-muted, #a9b8c4); font-size: 11px; text-align: center; }
-.audioRow { display: flex; align-items: end; gap: 8px; min-width: 0; }
-.audioRow label { display: grid; flex: 1; gap: 4px; min-width: 0; font-size: 11px; color: var(--portal-muted, #a9b8c4); }
-.audioRow select { width: 100%; min-width: 0; min-height: 38px; padding: 0 5px; border: 1px solid var(--portal-border, #41505e); border-radius: 5px; background: var(--portal-surface, #263844); color: var(--portal-text, #f1f5f8); }
-.audioRow button { flex: 0 0 auto; white-space: nowrap; }
+.audioRow { display: flex; align-items: end; gap: 8px; min-width: 0; padding-top: 9px; border-top: 1px solid var(--signal-rule); }
+.audioRow label { display: grid; flex: 1; gap: 5px; min-width: 0; font-size: 11px; color: var(--signal-muted); }
+.ultrasound .audioRow :is(select, button) {
+  box-sizing: border-box;
+  min-height: 36px;
+  border: 1px solid color-mix(in srgb, var(--signal-muted) 48%, var(--signal-bg));
+  border-radius: 4px;
+  background: var(--signal-bg);
+  font-size: 12px;
+  color: var(--signal-ink);
+}
+.ultrasound .audioRow select { width: 100%; min-width: 0; padding: 0 6px; text-overflow: ellipsis; }
+.ultrasound .audioRow button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px;
+  color: var(--fft);
+  border-color: color-mix(in srgb, var(--fft) 44%, var(--signal-bg));
+  background: color-mix(in srgb, var(--fft) 7%, var(--signal-bg));
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ultrasound .audioRow button:is(:enabled:hover, [aria-pressed="true"]) { border-color: var(--fft); background: color-mix(in srgb, var(--fft) 15%, var(--signal-bg)); }
+@container (max-width: 219px) {
+  .audioRow { display: grid; }
+}
+@media (pointer: coarse) {
+  .ultrasound .audioRow :is(select, button) { min-height: 44px; }
+}
 .section audio { width: 100%; }
 .error { color: var(--portal-muted, #a9b8c4); font-size: 12px; }
