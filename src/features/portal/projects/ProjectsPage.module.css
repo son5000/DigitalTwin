@@ -37,6 +37,20 @@
 .fileInput:disabled { cursor: wait; }
 .bundleMessage { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--line); color: var(--ink); font-size: 13px; overflow-wrap: anywhere; }
 .bundleMessage[data-error="true"] { color: #942e29; }
+.importDialog { box-sizing: border-box; width: min(440px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow: auto; margin: auto; padding: 22px; border: 1px solid var(--line); border-top: 3px solid var(--action); border-radius: 4px; background: white; color: var(--ink); }
+.importDialog::backdrop { background: #102a4659; }
+.importDialog h2 { margin: 0; font-size: 20px; }
+.importSummary { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 14px; margin-block: 16px 12px; }
+.importSummary .thumbnail { width: 96px; height: 72px; }
+.importSummary .thumbnailPlaceholder { gap: 3px; font-size: 11px; }
+.importSummary strong { display: block; overflow-wrap: anywhere; }
+.importSummary span, .importDialog p { color: var(--muted); font-size: 13px; }
+.importDialog p { margin: 0; line-height: 1.55; }
+.importActions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.importActions button { min-height: 44px; padding: 0 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.importActions button:not(.createButton) { background: white; color: var(--ink); border: 1px solid var(--line); border-radius: 3px; }
+.importActions button:not(.createButton):hover { background: #edf4ff; border-color: var(--action); }
+@media (max-width: 440px) { .importActions { display: grid; justify-content: stretch; } }
 .register { border: 1px solid var(--line); border-top: 2px solid var(--action); background: white; }
 .listToolbar { flex-wrap: wrap; padding: 12px 16px; color: var(--muted); font-size: 13px; }
 .listToolbar strong { color: var(--ink); font-variant-numeric: tabular-nums; }

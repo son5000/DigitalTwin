@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { downloadAssetFile, downloadNativeAssetBundle, sha256, uploadNativeAssetBundle, validateAssetManifest } from "../src/features/portal/projects/projectAssetTransport.js";
+import { createHash } from "node:crypto";
+import { readAssetDownload } from "../src/features/portal/projects/assetTransfer.js";
+import { checkNativeUploadSize, downloadAssetFile, downloadNativeAssetBundle, MAX_NATIVE_REQUEST_BYTES, sha256, uploadNativeAssetBundle, validateAssetManifest } from "../src/features/portal/projects/projectAssetTransport.js";
 import { loadDisplayAsset, parseDisplayAsset } from "../src/features/portal/projects/displayAssetApi.js";
 import { assertAssetsComplete, restoreAssetRecords, validateNativeAssets } from "../src/features/portal/projects/projectAssetRestore.js";
 import { encodeProjectZip, decodeProjectFile } from "../src/features/portal/projects/projectBundleFiles.js";
@@ -12,6 +14,51 @@ import { equipmentScanBindings } from "../src/features/digitalTwin/editor/model/
 const hash = "a".repeat(64);
 const emptyAssets = () => ({ equipment: [], textures: [], custom: [] });
 
+test("native upload and download allow 2 GiB, display assets retain the 512 MiB cap", async () => {
+  const limit = 2_147_483_648;
+  assert.equal(MAX_NATIVE_REQUEST_BYTES, 2_148_532_224);
+  assert.doesNotThrow(() => checkNativeUploadSize(limit, 300));
+  assert.throws(() => checkNativeUploadSize(limit + 1), /2GiB/);
+  assert.throws(() => checkNativeUploadSize(limit, 1024 * 1024 + 1), /2,148,532,224/);
+  const fetchWithSize = (size, native) => downloadAssetFile("/test", undefined, {
+    base: "/api", native, fetcher: async () => new Response("asset", { headers: { "content-length": String(size) } }),
+  });
+  await assert.rejects(fetchWithSize(536_870_913, false), /512MiB/);
+  await assert.rejects(fetchWithSize(limit + 1, true), /2GiB/);
+  assert.equal(await (await fetchWithSize(limit, true)).text(), "asset");
+});
+
+test("incremental SHA-256 never reads the entire archive and agrees with Node crypto", async () => {
+  const bytes = new Uint8Array(3 * 1024 * 1024 + 15).fill(77);
+  const blob = new Blob([bytes]);
+  blob.arrayBuffer = () => assert.fail("whole-archive read");
+  assert.equal(await sha256(blob), createHash("sha256").update(bytes).digest("hex"));
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(sha256(blob, controller.signal), { name: "AbortError" });
+});
+
+test("native download counts unannounced chunks, verifies while receiving and resets the read timeout", async (t) => {
+  const schedule = globalThis.setTimeout;
+  let reads = 0;
+  t.mock.method(globalThis, "setTimeout", (callback, delay) => {
+    if (delay === 1_860_000) reads++;
+    return schedule(callback, delay);
+  });
+  const stream = async () => new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array([1, 2]));
+      controller.enqueue(new Uint8Array([3]));
+      controller.close();
+    },
+  }));
+  const downloaded = await readAssetDownload(stream, "/file", undefined, { native: true, maxBytes: 3 });
+  assert.equal(reads, 4);
+  downloaded.slice = () => assert.fail("download must not be read again for its hash");
+  assert.equal(await sha256(downloaded), createHash("sha256").update(new Uint8Array([1, 2, 3])).digest("hex"));
+  await assert.rejects(readAssetDownload(stream, "/file", undefined, { native: true, maxBytes: 2 }), /2GiB/);
+});
+
 test("native ZIP upload uses multipart and passes the immutable reference into the draft", async () => {
   const archive = await encodeProjectZip({ format: "digital-twin-assets", version: 2, assets: emptyAssets() });
   const archiveHash = await sha256(archive);
@@ -20,6 +67,7 @@ test("native ZIP upload uses multipart and passes the immutable reference into t
   const uploaded = await uploadNativeAssetBundle("local-1", archive, undefined, async (path, options) => {
     assert.equal(path, "/project-assets");
     assert.equal(options.method, "POST");
+    assert.equal(options.timeout, null);
     assert.ok(options.body instanceof FormData);
     assert.equal(options.headers, undefined); // Browser supplies the multipart boundary.
     assert.equal(await sha256(options.body.get("file")), archiveHash);

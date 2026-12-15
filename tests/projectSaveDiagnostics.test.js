@@ -62,6 +62,43 @@ test("successful HTTP with invalid application result retains response details",
   } finally { globalThis.fetch = original; }
 });
 
+test("native upload uses separate idle windows for sending and validation, with no total timer", async (t) => {
+  const original = globalThis.XMLHttpRequest;
+  t.after(() => { globalThis.XMLHttpRequest = original; });
+  const delays = [];
+  const schedule = globalThis.setTimeout;
+  t.mock.method(globalThis, "setTimeout", (fn, delay) => {
+    delays.push(delay);
+    return schedule(fn, delay);
+  });
+  globalThis.XMLHttpRequest = class {
+    upload = {};
+    status = 413;
+    responseText = "Request Entity Too Large";
+    getResponseHeader(key) { return key === "x-request-id" ? "proxy-413" : null; }
+    open(method) { assert.equal(method, "POST"); }
+    send() {
+      this.upload.onprogress({ loaded: 1024 });
+      this.upload.onload();
+      this.onprogress();
+      this.onload();
+      this.onloadend();
+    }
+  };
+  await assert.rejects(diagnosticRequest("/project-assets", {
+    method: "POST", body: new FormData(), nativeUpload: { maxFileBytes: 2147483648 },
+  }, null), (error) => {
+    const report = createSaveFailureReport(error);
+    assert.equal(report.status, 413);
+    assert.equal(report.requestId, "proxy-413");
+    assert.equal(report.message, "Request Entity Too Large");
+    assert.equal(report.limits.maxFileBytes, 2147483648);
+    assert.equal(error.requestInfo.timeoutMs, null);
+    assert.deepEqual(delays, [150000, 150000, 1860000, 1860000]);
+    return true;
+  });
+});
+
 test("logs redact credentials, stay bounded and survive a storage write failure", () => {
   assert.deepEqual(sanitizeDiagnostic({ password: "secret", headers: { Authorization: "Bearer hidden" } }), { password: "[REDACTED]", headers: { Authorization: "[REDACTED]" } });
   assert.equal(sanitizeDiagnostic("x".repeat(20000)).length, 16000);

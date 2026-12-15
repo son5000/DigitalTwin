@@ -1,9 +1,10 @@
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 
-let server, api, repository, serializer, rawRois;
+let server, api, repository, serializer, rawRois, session;
 before(async () => {
   server = await createServer({ configFile: false, envDir: false, cacheDir: "node_modules/.vite-persistence-tests", optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, hmr: false, watch: null },
     resolve: { alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) } } });
@@ -12,6 +13,7 @@ before(async () => {
   try {
     api = await server.ssrLoadModule("/src/features/portal/projects/projectPersistence.js");
     repository = await server.ssrLoadModule("/src/features/portal/projects/projectRepository.js");
+    session = await server.ssrLoadModule("/src/features/portal/projects/projectSession.js");
     serializer = await server.ssrLoadModule("/src/features/digitalTwin/editor/api/layoutRepository.js");
     rawRois = await server.ssrLoadModule("/src/features/portal/projects/projectRawRois.js");
   } finally { globalThis.BroadcastChannel = channel; }
@@ -149,5 +151,6 @@ test("raw polygon ROI survives remote activation unchanged without calling monit
   const layout = { ...f.layout, importedRois: [roi] };
   assert.deepEqual(rawRois.retainedRois([roi], layout), [roi]);
   repository.openRemoteProject("server", layout, 2, f.storage);
-  assert.deepEqual(JSON.parse(f.storage.getItem(repository.roiStorageKey("server"))), [roi]);
+  assert.deepEqual(JSON.parse(session.getSessionStorage(f.storage).getItem(repository.roiStorageKey("server"))), [roi]);
+  assert.equal(f.storage.getItem(repository.roiStorageKey("server")), null);
 });

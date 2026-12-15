@@ -419,7 +419,7 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, activePa
       if (profileIssue) throw new Error(profileIssue);
       const result = await monitoring.save(point ? observationPointToRoi(point) : currentDraft, equipment);
       setDraft(result); setEditing(false); setPreview(null);
-      setNotice("ROI를 이 브라우저에 저장했습니다. 프로젝트 내보내기에도 포함됩니다.");
+      setNotice("ROI를 현재 구성에 반영했습니다.");
     } catch (issue) { setError(issue.message); }
     finally { setBusy(false); }
   }

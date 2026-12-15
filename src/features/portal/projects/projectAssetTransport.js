@@ -1,10 +1,12 @@
 import { isRecord, projectApiBase, projectRequest } from "./projectConfigurationApi.js";
-import { readProjectArchive } from "./projectArchive.js";
+import { MAX_ARCHIVE_BYTES, readProjectArchive } from "./projectArchive.js";
+import { readAssetDownload, sha256 } from "./assetTransfer.js";
 import { responseError } from "./projectSaveDiagnostics.js";
 import { viewerFetch } from "../viewer/viewerCommunication.js";
 
 export const NATIVE_ASSET_KIND = "NATIVE_BUNDLE";
 export const MAX_REMOTE_ASSET_BYTES = 512 * 1024 * 1024;
+export const MAX_NATIVE_REQUEST_BYTES = MAX_ARCHIVE_BYTES + 1024 * 1024;
 const HASH = /^[a-f0-9]{64}$/i;
 export function assertAssetReference(reference) {
   if (!isRecord(reference) || typeof reference.asset_id !== "string" || !reference.asset_id.trim()
@@ -28,54 +30,59 @@ export function validateAssetManifest(manifest = []) {
   return manifest;
 }
 
-export async function sha256(blob) {
-  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer())), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-export async function verifyAssetBlob(blob, expectedHash, expectedSize) {
-  if (!(blob instanceof Blob) || blob.size > MAX_REMOTE_ASSET_BYTES || !HASH.test(expectedHash ?? "")
+export { sha256 };
+export async function verifyAssetBlob(blob, expectedHash, expectedSize, { native = false, signal } = {}) {
+  const maxBytes = native ? MAX_ARCHIVE_BYTES : MAX_REMOTE_ASSET_BYTES;
+  if (!(blob instanceof Blob) || blob.size > maxBytes || !HASH.test(expectedHash ?? "")
     || (expectedSize != null && blob.size !== expectedSize)
-    || await sha256(blob) !== expectedHash.toLowerCase()) throw new Error("서버 자산 파일의 크기 또는 SHA-256이 일치하지 않습니다.");
+    || await sha256(blob, signal) !== expectedHash.toLowerCase()) throw new Error("서버 자산 파일의 크기 또는 SHA-256이 일치하지 않습니다.");
   return blob;
 }
 
 // Pin file downloads to API paths. Never follow an arbitrary URL from a manifest.
-export async function downloadAssetFile(path, signal, { base = projectApiBase, fetcher = viewerFetch } = {}) {
+export async function downloadAssetFile(path, signal, { base = projectApiBase, fetcher = viewerFetch, native = false } = {}) {
   if (!base) throw new Error("프로젝트 API 주소가 설정되지 않았습니다.");
-  const requestSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(120000)]) : AbortSignal.timeout(120000);
-  const response = await fetcher(`${base}${path}`, { signal: requestSignal, credentials: "same-origin", redirect: "error" });
-  if (!response.ok) throw new Error(`서버 자산 파일을 내려받지 못했습니다 (${response.status}).`);
-  if (Number(response.headers.get("content-length")) > MAX_REMOTE_ASSET_BYTES) throw new Error("자산 파일은 512MiB 이하여야 합니다.");
-  const chunks = [];
-  let size = 0;
-  const reader = response.body.getReader();
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > MAX_REMOTE_ASSET_BYTES) { await reader.cancel(); throw new Error("자산 파일은 512MiB 이하여야 합니다."); }
-      chunks.push(value);
-    }
-  } finally { reader.releaseLock(); }
-  return new Blob(chunks, { type: response.headers.get("content-type") || "application/octet-stream" });
+  return readAssetDownload(fetcher, `${base}${path}`, signal, { native, maxBytes: native ? MAX_ARCHIVE_BYTES : MAX_REMOTE_ASSET_BYTES });
 }
 
-// Proposed backend contract: docs/integration/backend-viewer-asset-handoff.md.
-export async function uploadNativeAssetBundle(projectId, blob, signal, request = projectRequest) {
-  if (blob.size > MAX_REMOTE_ASSET_BYTES) throw new Error("서버에 저장할 원본 자산 압축파일은 512MiB 이하여야 합니다.");
-  const archiveHash = await sha256(blob);
+export function checkNativeUploadSize(fileBytes, metadataBytes = 0) {
+  if (fileBytes > MAX_ARCHIVE_BYTES) throw new Error("서버에 저장할 원본 자산 압축파일은 2GiB 이하여야 합니다.");
+  // Fixed field names, filename and MIME type. Reserve space for the browser's
+  // multipart headers and boundaries without serializing a second file body.
+  const framingAllowance = 1024;
+  if (fileBytes + metadataBytes + framingAllowance > MAX_NATIVE_REQUEST_BYTES) {
+    throw new Error("파일과 전송 정보를 합친 요청은 2,148,532,224바이트 이하여야 합니다.");
+  }
+}
+
+export async function prepareNativeUpload(projectId, blob, signal) {
+  checkNativeUploadSize(blob.size);
   const archive = await readProjectArchive(blob);
-  const manifestHash = await sha256(await archive.read("project.json", "application/json"));
+  const manifestHash = await sha256(await archive.read("project.json", "application/json"), signal);
+  const archiveHash = await sha256(blob, signal);
+  const clientRequestId = crypto.randomUUID();
+  return Object.freeze({ projectId, archiveHash, manifestHash, clientRequestId, sizeBytes: blob.size });
+}
+
+export async function uploadNativeAssetBundle(projectId, blob, signal, request = projectRequest, prepared) {
+  const upload = prepared ?? await prepareNativeUpload(projectId, blob, signal);
+  if (upload.projectId !== projectId || upload.sizeBytes !== blob.size) throw new Error("최초 전송한 자산 파일을 확인해 주세요.");
+  const { archiveHash, manifestHash, clientRequestId } = upload;
+  const metadata = JSON.stringify({ externalProjectId: projectId, format: "digital-twin-assets", version: 2,
+    archive_sha256: archiveHash, clientRequestId });
+  checkNativeUploadSize(blob.size, new Blob([metadata]).size);
+  signal?.throwIfAborted();
   const form = new FormData();
   form.append("file", blob, "project-assets.zip");
-  form.append("metadata", JSON.stringify({ externalProjectId: projectId, format: "digital-twin-assets", version: 2,
-    archive_sha256: archiveHash, clientRequestId: crypto.randomUUID() }));
+  form.append("metadata", metadata);
   let result;
   try {
-    result = await request("/project-assets", { method: "POST", body: form, signal, timeout: 600000 });
+    result = await request("/project-assets", {
+      method: "POST", body: form, signal, timeout: null,
+      nativeUpload: { maxFileBytes: MAX_ARCHIVE_BYTES, maxRequestBytes: MAX_NATIVE_REQUEST_BYTES },
+    });
   } catch (error) {
-    if ([404, 405, 501].includes(error.status)) throw new Error("백엔드의 원본 자산 저장 API(POST /api/v1/project-assets)가 아직 준비되지 않았습니다. 로컬 저장은 유지됩니다.", { cause: error });
+    if ([404, 405, 501].includes(error.status)) throw new Error("백엔드의 원본 자산 저장 API(POST /api/v1/project-assets)가 아직 준비되지 않았습니다. 현재 구성은 유지됩니다.", { cause: error });
     throw error;
   }
   let reference;
@@ -88,9 +95,9 @@ export async function uploadNativeAssetBundle(projectId, blob, signal, request =
 
 export async function downloadNativeAssetBundle(reference, signal, download = downloadAssetFile) {
   assertAssetReference(reference);
-  const blob = await download(`/project-assets/${encodeURIComponent(reference.asset_id)}/file`, signal);
-  await verifyAssetBlob(blob, reference.archive_sha256);
+  const blob = await download(`/project-assets/${encodeURIComponent(reference.asset_id)}/file`, signal, { native: true });
+  await verifyAssetBlob(blob, reference.archive_sha256, undefined, { native: true, signal });
   const archive = await readProjectArchive(blob);
-  await verifyAssetBlob(await archive.read("project.json", "application/json"), reference.manifest_sha256);
+  await verifyAssetBlob(await archive.read("project.json", "application/json"), reference.manifest_sha256, undefined, { signal });
   return blob;
 }

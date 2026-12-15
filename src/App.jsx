@@ -11,7 +11,8 @@ import DigitalTwinEditorPage from "@/features/digitalTwin/editor/DigitalTwinEdit
 import LandingPage from "@/features/portal/landing/LandingPage";
 import ProjectsPage from "@/features/portal/projects/ProjectsPage";
 import { findLocalViewerProject } from "@/features/portal/projects/projectViewerLoader";
-import { openProject, openRemoteProject } from "@/features/portal/projects/projectRepository";
+import { createProject, openProject, openRemoteProject } from "@/features/portal/projects/projectRepository";
+import { activeSessionProject, isTemporaryProject } from "@/features/portal/projects/projectSession.js";
 import { projectApiBase } from "@/features/portal/projects/projectConfigurationApi";
 import { loadEditableProject } from "@/features/portal/projects/projectEditApi";
 import ProjectSaveFailureDialog from "@/features/portal/projects/ProjectSaveFailureDialog";
@@ -36,8 +37,13 @@ function ProjectEditorEntry({ projectId, revision }) {
   useEffect(() => {
     const controller = new AbortController();
     async function open() {
+      if (!projectId) {
+        if (!activeSessionProject()) createProject();
+        setState({ ready: true, error: "" });
+        return;
+      }
       const local = findLocalViewerProject(projectId);
-      if (local && (local.sessionOnly || !projectApiBase || local.storageMode !== "SERVER" || local.layout.savedAt !== local.serverSavedAt)) {
+      if (local && (isTemporaryProject(local) || !projectApiBase || local.storageMode !== "SERVER")) {
         openProject(local.id);
       } else {
         const serverId = local?.serverProjectId || projectId;
@@ -79,9 +85,9 @@ function AppRoute() {
   if (equipmentEditMatch) return <CustomEquipmentEditorPage assetId={decodeURIComponent(equipmentEditMatch[1])} />;
   if (pathname === "/editor" || pathname === "/editor/") {
     const projectId = new URLSearchParams(search).get("project");
-    return projectId ? <ProjectEditorEntry key={projectId} projectId={projectId} revision={revision} /> : <DigitalTwinEditorPage customAssetRevision={revision} />;
+    return <ProjectEditorEntry key={projectId} projectId={projectId} revision={revision} />;
   }
-  return <DigitalTwinEditorPage customAssetRevision={revision} />;
+  return <ProjectEditorEntry revision={revision} />;
 }
 
 function App() {

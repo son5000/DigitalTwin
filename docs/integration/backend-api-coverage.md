@@ -79,7 +79,7 @@
 | H66 ACK | BE 지원 보고. FE legacy guard·LOCAL 확인 경로 남음 | 실제 사건 ID와 ACK·후속 조회를 명시 연결. LOCAL 시각은 DB ACK가 아님. POST 성공/재조회 실패/POST 실패 구분 |
 | 시청 임대 | 시작/유지/종료 연결이 잔여로 언급됨 | 첨부에 구체 요청·응답 계약이 없어 경로를 추정하지 않음. 후속 lease 계약 필요 |
 | 저장 정책 | H52 clientRequestId trace-only, DELETE 미구현, 미게시 viewer 409 보고 | FE 제안의 멱등성·삭제·미게시 404·externalProjectId 재사용·미소속 자동 배정과 별개. 정책/마이그레이션 합의 없이 서버 의미 변경 금지 |
-| 운영 | SDK 개발·격리 검증과 운영 H68 native 상태 구분 | 실물 식별/촬영 근거, 배포 Origin CORS, FE 512MiB/BE 1GiB 차이, 동일 센서 A→B 표시 미검증 |
+| 운영 | SDK 개발·격리 검증과 운영 H68 native 상태 구분 | 실물 식별/촬영 근거, 배포 Origin CORS, [원본 ZIP 2GiB](zip-import-persistence-integration.md) 운영 왕복·응답 유실 시 중복 여부, 동일 센서 A→B 표시 미검증 |
 
 새 API·DDL·장치 설정은 추가·변경하지 않았다. 미연결 분석 기능은 표시 오류 수정의 완료 범위에 포함하지 않는다. 요청 빈도·DTO 소비 변화와 검증 범위는 [연동 현황](backend-api-integration.md)을 따른다.
 

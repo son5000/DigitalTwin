@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { canOpenProjectViewer, createProject, getProjectDetails, markProjectSavedRevision, openProject, openRemoteProject, readProjects, removeProject, roiStorageKey, PROJECT_STORAGE_KEY } from "../src/features/portal/projects/projectRepository.js";
 import { LAYOUT_STORAGE_KEY } from "../src/features/digitalTwin/editor/model/layoutInitialization.js";
 
+import { getSessionStorage } from "../src/features/portal/projects/projectSession.js";
+
 function storageWith(layout) {
   const data = new Map(layout ? [[LAYOUT_STORAGE_KEY, JSON.stringify(layout)]] : []);
   return { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => data.set(key, value), removeItem: (key) => data.delete(key) };
@@ -28,15 +30,16 @@ test("legacy document, second world, and subsequent edits survive project switch
   const storage = storageWith(world("기존 월드"));
   const first = readProjects(storage).projects[0];
   createProject(storage);
-  assert.equal(storage.getItem(LAYOUT_STORAGE_KEY), null);
+  assert.equal(getSessionStorage(storage).getItem(LAYOUT_STORAGE_KEY), null);
   assert.deepEqual(readProjects(storage).projects[0], first);
-  storage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(world("새 월드")));
+  getSessionStorage(storage).setItem(LAYOUT_STORAGE_KEY, JSON.stringify(world("새 월드")));
   const second = readProjects(storage).projects.find((project) => project.id !== first.id);
   openProject(first.id, storage);
-  assert.deepEqual(JSON.parse(storage.getItem(LAYOUT_STORAGE_KEY)), first.layout);
-  storage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(world("기존 월드 수정")));
+  assert.deepEqual(JSON.parse(getSessionStorage(storage).getItem(LAYOUT_STORAGE_KEY)), first.layout);
+  getSessionStorage(storage).setItem(LAYOUT_STORAGE_KEY, JSON.stringify(world("기존 월드 수정")));
   openProject(second.id, storage);
-  assert.equal(JSON.parse(storage.getItem(LAYOUT_STORAGE_KEY)).hierarchy.nodes[0].name, "새 월드");
+  assert.equal(JSON.parse(getSessionStorage(storage).getItem(LAYOUT_STORAGE_KEY)).hierarchy.nodes[0].name, "새 월드");
+  assert.equal(JSON.parse(storage.getItem(LAYOUT_STORAGE_KEY)).hierarchy.nodes[0].name, "기존 월드");
   assert.equal(readProjects(storage).projects.find((project) => project.id === first.id).layout.hierarchy.nodes[0].name, "기존 월드 수정");
   assert.equal(readProjects(storage).projects.length, 2);
 });
@@ -44,29 +47,21 @@ test("legacy document, second world, and subsequent edits survive project switch
 test("corrupt storage is reported without replacing it", () => {
   const storage = storageWith();
   storage.setItem(LAYOUT_STORAGE_KEY, "{broken");
-  assert.throws(() => createProject(storage));
+  assert.throws(() => readProjects(storage));
   assert.equal(storage.getItem(LAYOUT_STORAGE_KEY), "{broken");
 });
 
-test("quota failure before archiving leaves the current document intact", () => {
-  const storage = storageWith(world("보존"));
-  const previous = storage.getItem(LAYOUT_STORAGE_KEY);
-  storage.setItem = () => { throw new Error("QuotaExceededError"); };
-  assert.throws(() => createProject(storage));
-  assert.equal(storage.getItem(LAYOUT_STORAGE_KEY), previous);
-});
-
-test("failed activation rolls back the working document and registry", () => {
-  const storage = storageWith(world("보존"));
-  const previous = storage.getItem(LAYOUT_STORAGE_KEY);
-  const write = storage.setItem;
-  let writes = 0;
-  storage.setItem = (key, value) => {
-    if (key === PROJECT_STORAGE_KEY && ++writes === 2) throw new Error("QuotaExceededError");
-    write(key, value);
-  };
-  assert.throws(() => createProject(storage));
-  assert.equal(storage.getItem(LAYOUT_STORAGE_KEY), previous);
+test("new projects and server edits work without writing to browser storage", () => {
+  const storage = storageWith(world("이전 저장본"));
+  const original = storage.getItem(LAYOUT_STORAGE_KEY);
+  storage.setItem = () => { throw new Error("Unexpected persistent write"); };
+  createProject(storage);
+  const adapter = getSessionStorage(storage);
+  adapter.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(world("새 구성")));
+  assert.ok(readProjects(storage).projects.find((project) => project.sessionOnly));
+  openRemoteProject("server", world("서버 원본"), 1, storage);
+  adapter.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(world("서버 수정")));
+  assert.equal(storage.getItem(LAYOUT_STORAGE_KEY), original);
   assert.equal(storage.getItem(PROJECT_STORAGE_KEY), null);
 });
 
@@ -93,7 +88,7 @@ test("step 1 photos from each saved equipment collection appear on local project
     const project = readProjects(storage).projects[0];
     assert.equal(getProjectDetails(project).thumbnail, photo);
     createProject(storage);
-    storage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(world("다른 프로젝트")));
+    getSessionStorage(storage).setItem(LAYOUT_STORAGE_KEY, JSON.stringify(world("다른 프로젝트")));
     const projects = readProjects(storage).projects;
     assert.equal(getProjectDetails(projects.find((item) => item.id === project.id)).thumbnail, photo);
     assert.equal(getProjectDetails(projects.find((item) => item.id !== project.id)).thumbnail, null);
@@ -141,11 +136,11 @@ test("deleting the active project removes its layout and ROI but keeps other pro
   const storage = storageWith(world("첫 월드"));
   const firstId = readProjects(storage).activeId;
   createProject(storage);
-  storage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(world("삭제할 월드")));
+  getSessionStorage(storage).setItem(LAYOUT_STORAGE_KEY, JSON.stringify(world("삭제할 월드")));
   const deletedId = readProjects(storage).activeId;
-  storage.setItem(roiStorageKey(deletedId), "[]");
+  getSessionStorage(storage).setItem(roiStorageKey(deletedId), "[]");
   removeProject(deletedId, storage);
-  assert.equal(storage.getItem(LAYOUT_STORAGE_KEY), null);
+  assert.equal(JSON.parse(storage.getItem(LAYOUT_STORAGE_KEY)).hierarchy.nodes[0].name, "첫 월드");
   assert.equal(storage.getItem(roiStorageKey(deletedId)), null);
   assert.equal(readProjects(storage).projects.length, 1);
   openProject(firstId, storage);
@@ -156,10 +151,10 @@ test("deleting an inactive project leaves the active world untouched", () => {
   const storage = storageWith(world("첫 월드"));
   const firstId = readProjects(storage).activeId;
   createProject(storage);
-  storage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(world("현재 월드")));
+  getSessionStorage(storage).setItem(LAYOUT_STORAGE_KEY, JSON.stringify(world("현재 월드")));
   removeProject(firstId, storage);
   assert.equal(readProjects(storage).projects.length, 1);
-  assert.equal(JSON.parse(storage.getItem(LAYOUT_STORAGE_KEY)).hierarchy.nodes[0].name, "현재 월드");
+  assert.equal(JSON.parse(getSessionStorage(storage).getItem(LAYOUT_STORAGE_KEY)).hierarchy.nodes[0].name, "현재 월드");
 });
 
 test("failed local deletion restores the active layout and ROI", () => {

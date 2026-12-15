@@ -102,7 +102,7 @@
 - 원본 자산 업로드는 `POST /projects`보다 먼저 호출될 수 있다. `externalProjectId`를 서버 UUID로 가정하지 않는다.
 - 동일 `clientRequestId`와 동일 본문은 같은 결과를 반환한다. 같은 키의 다른 본문은 409.
 - 같은 archive 해시의 업로드는 소유권 범위 안에서 중복 저장을 줄일 수 있다. 소유권 확인 없이 다른 사용자의 자산을 재사용하지 않는다.
-- 프론트 상한: ZIP 512MiB. 서버도 이 한도를 지원하거나 실제 한도와 오류 코드를 확정해 달라. 업로드 클라이언트 제한 시간은 120초이다.
+- 2026-12-15 기준 원본 ZIP은 최대 2GiB, multipart 전체는 2,148,532,224바이트다. 업로드 무진행과 검증·다운로드 대기를 구분한다. [전송·오류·재시도 기준](zip-import-persistence-integration.md)을 따른다.
 
 ### 성공 응답 (201 또는 200)
 
@@ -166,7 +166,7 @@ project-assets.zip
 - `custom`: 기존 커스텀 설비·건축물 정의(JSON). 부품·재질·식별자·revision 등 미지의 필드도 그대로 보존한다.
 - 중첩 Blob은 모두 `{$file: "files/..."}`로 치환한다. data URL은 `{$file, encoding: "data-url", header, base64}`로 저장될 수 있다. 현재 serializer/decoder를 규격 근거로 사용한다: `projectBundleFiles.js`, `projectArchive.js`.
 - 파일 경로는 상대경로만 허용한다. 절대경로·`..`·역슬래시·중복 경로·암호화 ZIP·ZIP bomb·목록 불일치는 거절한다. 다운로드 ZIP에는 `project.json`과 명세에 선언된 파일만 존재해야 한다.
-- ZIP은 STORE 방식으로 생성한다. 다운로드 시 STORE/DEFLATE를 지원한다. 압축 해제 합계 최대 1GiB, project.json 최대 64MiB, 엔트리 최대 10,000개를 검증한다.
+- ZIP은 STORE 방식으로 생성한다. 다운로드 시 STORE/DEFLATE를 지원한다. 압축 해제 합계 최대 2GiB, project.json 최대 64MiB, 엔트리 최대 10,000개를 검증한다.
 - `$file`의 경로·실제 크기·CRC·존재 여부와 자산 ID 중복을 검증한다. 바이너리를 서버에서 실행하거나 임의 외부 URL에서 파일을 받아오지 않는다.
 - 자산의 프론트 ID를 서버 UUID로 바꾸지 않는다. layout은 프론트 자산 ID를 참조하고, API `asset_id`는 ZIP 전체를 식별한다.
 - 이 ZIP에는 프로젝트 layout이나 실측 데이터·ROI 서비스 저장본이 들어가지 않는다. layout은 별도 `/draft` 요청으로 저장한다.
@@ -254,6 +254,6 @@ project-assets.zip
 | `viewerPreset.equipmentEnvironments[equipmentId]` | 값이 없는 설비 환경은 `backgroundColor=#000000`, `groundColor=#482828`, `gridColor=#3ef9da`, `groundMode=HIDDEN`, `gridSpacing=0.1`을 사용한다. | 기존에 저장된 색상·지면 모드·격자 간격(0.5 포함)은 그대로 보존한다. 공간 전체의 전역 격자 설정과 별개다. |
 | 외관 도형 재질 | 캐비넷 외관 재질 편집은 기존 `appearance`, `appearanceSlots.body`, `enclosure.color/opacity`를 사용한다. | 전체 layout을 보존하고 재질 프리셋·색상·불투명도를 누락하거나 임의 변환하지 않는다. 새 옵션 API는 없다. |
 | 뷰어 통신 오류 | HTTP 오류·네트워크 실패·실시간 연결 끊김·영상/음원 로딩 실패에 하단 토스트를 표시한다. 같은 유형은 30초 동안 중복 표시하지 않는다. | 기존 오류 상태와 오류 응답을 유지한다. 설비 매핑 조회의 미등록 404, 사용자 취소는 일반 장애 토스트에서 제외한다. 촬영 시각·freshness 규칙은 변경하지 않는다. |
-| ZIP 가져오기·저장 진단 | 가져오기는 로컬에만 저장하고 저장 버튼에서 서버 전송을 시작한다. 로컬·배포 환경 모두 실패 상세 팝업과 진단 로그를 제공한다. | 기존 원본 자산 업로드→프로젝트 생성 또는 연결→draft 저장 순서와 revision/해시 검증을 유지한다. 오류의 `code`, `message`, `fields`, `request_id` 및 추적 헤더를 제공한다. 상세 절차는 [저장·게시·삭제 인계](project-save-publish-delete-handoff.md)를 따른다. |
+| ZIP 가져오기·저장 진단 | 가져오기는 현재 탭에 임시로 보관하고 저장 버튼에서 서버 전송을 시작한다. 로컬·배포 환경 모두 실패 상세 팝업과 진단 로그를 제공한다. | 기존 원본 자산 업로드→프로젝트 생성 또는 연결→draft 저장 순서와 revision/해시 검증을 유지한다. 오류의 `code`, `message`, `fields`, `request_id` 및 추적 헤더를 제공한다. 상세 절차는 [저장·게시·삭제 인계](project-save-publish-delete-handoff.md)를 따른다. |
 
 뷰어 버튼 디자인, 설정 아이콘, ROI 문구, 이미지의 점 세 개 로딩 표시는 프론트 표현 변경이다. 저장 키와 센서/ROI 식별자는 바꾸지 않는다. 실제 운영 API·SDK 왕복 검증은 배포 확인과 별도로 수행한다.

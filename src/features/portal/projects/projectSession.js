@@ -12,11 +12,11 @@ let listeningWindow = null;
 export const projectStorageBase = (storage) => bases.get(storage) ?? storage;
 function session(storage) {
   const base = projectStorageBase(storage);
-  if (!sessions.has(base)) sessions.set(base, { projects: new Map(), values: new Map(), activeId: null });
+  if (!sessions.has(base)) sessions.set(base, { projects: new Map(), values: new Map(), uploads: new Map(), activeId: null });
   return sessions.get(base);
 }
 export function isTemporaryProject(project) {
-  return Boolean(project?.sessionOnly && (!project.savedRevision || project.pendingSave
+  return Boolean(project?.sessionOnly && project.layout && (!project.savedRevision || project.pendingSave
     || project.layout.savedAt !== project.serverSavedAt));
 }
 export function hasTemporaryProjects() {
@@ -35,6 +35,14 @@ function announce() {
 }
 export function getSessionProject(id, storage = window.localStorage) { return session(storage).projects.get(id); }
 export function listSessionProjects(storage = window.localStorage) { return [...session(storage).projects.values()]; }
+
+// Keep the original Blob out of JSON checkpoints, diagnostics and viewer snapshots.
+export function getPendingUpload(id, storage) { return session(storage).uploads.get(id); }
+export function setPendingUpload(id, upload, storage) {
+  const { uploads } = session(storage);
+  if (upload) uploads.set(id, upload);
+  else uploads.delete(id);
+}
 
 // A new viewer tab receives only this project's in-memory files and ROI values.
 export function serveViewerSession(channelId, storage = window.localStorage) {
@@ -98,14 +106,16 @@ export function updateSessionProject(id, changes, storage = window.localStorage)
 export function registerSessionProject(project, assets, storage = window.localStorage) {
   const state = session(storage);
   state.projects.set(project.id, { ...project, sessionOnly: true, storageMode: project.storageMode ?? "LOCAL" });
-  state.values.set(`${ROI_PREFIX}${project.id}`, JSON.stringify(project.layout.importedRois ?? []));
-  for (const kind of Object.keys(files)) for (const asset of assets[kind]) files[kind].set(asset.id, { owner: project.id, asset });
+  state.values.set(`${ROI_PREFIX}${project.id}`, JSON.stringify(project.layout?.importedRois ?? []));
+  state.values.delete(`${ROI_PREFIX}${project.id}:local`);
+  for (const kind of Object.keys(files)) for (const asset of assets[kind] ?? []) files[kind].set(asset.id, { owner: project.id, asset });
   liveSessions.add(state);
   watchUnload();
   announce();
 }
 export function removeSessionProject(id, storage = window.localStorage) {
   const state = session(storage);
+  state.uploads.delete(id);
   if (!state.projects.delete(id)) return false;
   for (const key of state.values.keys()) if (key === `${ROI_PREFIX}${id}` || key.startsWith(`${ROI_PREFIX}${id}:`)) state.values.delete(key);
   for (const records of Object.values(files)) for (const [key, value] of records) if (value.owner === id) records.delete(key);
@@ -116,6 +126,16 @@ export function removeSessionProject(id, storage = window.localStorage) {
   return true;
 }
 export function sessionAsset(kind, id) { return files[kind].get(id)?.asset; }
+export function captureSessionFiles(owner) {
+  return Object.fromEntries(Object.entries(files).map(([kind, records]) =>
+    [kind, [...records.entries()].filter(([, record]) => record.owner === owner)]));
+}
+export function restoreSessionFiles(owner, snapshot) {
+  for (const [kind, records] of Object.entries(files)) {
+    for (const [key, record] of records) if (record.owner === owner) records.delete(key);
+    for (const [key, record] of snapshot[kind]) records.set(key, record);
+  }
+}
 export function listSessionAssets(kind) { return [...files[kind].values()].map((value) => value.asset); }
 export function putSessionAsset(kind, asset) {
   const owner = files[kind].get(asset.id)?.owner ?? assetOwner;
@@ -134,7 +154,10 @@ export function getSessionStorage(storage = window.localStorage) {
   const ownsRoi = (key) => [...state.projects.keys()].some((id) => key === `${ROI_PREFIX}${id}` || key.startsWith(`${ROI_PREFIX}${id}:`));
   const adapter = {
     getItem(key) {
-      if (key === LAYOUT_KEY && state.activeId) return JSON.stringify(state.projects.get(state.activeId).layout);
+      if (key === LAYOUT_KEY && state.activeId) {
+        const layout = state.projects.get(state.activeId).layout;
+        return layout ? JSON.stringify(layout) : null;
+      }
       if (ownsRoi(key)) return state.values.get(key) ?? null;
       return storage.getItem(key);
     },
@@ -144,6 +167,7 @@ export function getSessionStorage(storage = window.localStorage) {
       storage.setItem(key, value);
     },
     removeItem(key) {
+      if (key === LAYOUT_KEY && state.activeId) { updateSessionProject(state.activeId, { layout: null }, storage); return; }
       if (ownsRoi(key)) { state.values.delete(key); return; }
       storage.removeItem(key);
     },

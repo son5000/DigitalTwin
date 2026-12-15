@@ -12,6 +12,8 @@
 
 2026-12-02 변경: 위 자동 호출은 제거했다. ZIP 가져오기는 브라우저 저장까지만 수행하고 사용자가 저장을 누른 뒤 기존 upload/create/draft를 호출한다. 실패 상세 팝업과 브라우저 진단 로그는 개발·배포 모두 제공한다. API/DTO는 동일하며 자세한 동작과 검증 범위는 [ZIP 적용 결과](zip-import-persistence-integration.md)를 따른다.
 
+2026-12-15 변경 사항은 17절을 따른다. 가져온 구성은 현재 탭에 임시로 보관하며, 서버 저장을 선택한 경우에만 전송한다.
+
 | 기능 | 프론트 현재 상태 | 백엔드 확인/구현 사항 |
 |---|---|---|
 | 프로젝트 생성 | 구현됨: `POST /projects` | 기존 전달 계약의 API. 실제 저장·응답 확인 필요 |
@@ -37,7 +39,7 @@ VITE_PROJECT_API_BASE=https://checklab.co.kr/api/v1
 - `fetch`는 `credentials: "same-origin"`, `cache: "no-store"`다. 자동 Authorization 토큰, 교차 출처 쿠키 전송은 없다. 현재 데모 로그인은 API 인증 토큰이 아니다.
 - 인증을 붙일 경우 같은 출처의 `/api/v1` 리버스 프록시/세션을 사용하거나 프론트 인증 계약을 함께 변경해야 한다. 서버에서 권한 검사는 반드시 실제 인증 주체에 대해 수행한다. 프론트의 local ID만으로 접근 권한을 인정하지 않는다.
 - 다른 출처에서는 배포 프론트 Origin을 CORS 허용 목록에 등록한다. OPTIONS, GET, POST, PUT, DELETE와 Content-Type을 허용한다. CORS 실패도 프론트에서는 네트워크 실패로 보인다.
-- JSON 요청 제한 시간 30초, 원본 자산 업로드/다운로드 120초. 클라이언트 취소는 서버 트랜잭션의 롤백 완료를 의미하지 않는다.
+- JSON 요청 제한 시간은 30초다. 원본 자산은 17절의 단계별 유휴 시간을 적용한다. 클라이언트 취소가 서버 트랜잭션의 롤백을 보장하지 않는다.
 - 조회는 `Cache-Control: no-store`로 응답한다. 게시·삭제 뒤 CDN/프록시가 이전 목록·뷰어를 반환하면 안 된다.
 
 성공 응답은 HTTP 200/201과 다음 외피를 사용한다. **`data`는 객체**여야 한다.
@@ -74,7 +76,7 @@ VITE_PROJECT_API_BASE=https://checklab.co.kr/api/v1
 ```mermaid
 sequenceDiagram
   participant E as 에디터
-  participant L as 브라우저 저장소
+  participant L as 현재 탭 메모리
   participant B as 백엔드
   participant V as 뷰어
   E->>L: version 18 전체 layout 저장
@@ -101,10 +103,10 @@ sequenceDiagram
   V->>B: 필요한 자산 파일 GET
 ```
 
-- 일반 목록 복귀는 `DRAFT` 저장이다. 마지막 설정 완료 후 저장은 `READY`이며 validate/publish까지 호출한다. 미완료 설비 단계가 있으면 DRAFT로 저장한다.
+- 목록 복귀 시 사용자가 서버 저장을 선택해야 `DRAFT`를 전송한다. 마지막 설정 완료 후 저장은 `READY`이며 validate/publish까지 호출한다. 미완료 설비 단계가 있으면 DRAFT로 저장한다.
 - **초안 저장만으로 게시본을 바꾸지 않는다.** revision 5가 게시된 상태에서 초안 6을 저장하면 editor는 6, viewer는 5를 반환한다. 6의 publish 성공 뒤 viewer가 6을 반환한다.
 - 자산 업로드가 프로젝트 생성보다 먼저 실행될 수 있다. 업로드는 `externalProjectId`로 접수할 수 있어야 한다.
-- API 미설정이면 로컬 저장만 수행한다. 서버 연결 실패 시에도 먼저 성공한 로컬 저장은 유지된다. 현재 저장 흐름은 서버 실패 뒤에도 목록으로 돌아갈 수 있으므로 **목록에 카드가 보인다는 사실은 서버 저장 성공 증거가 아니다**.
+- API 주소가 없거나 서버 저장에 실패하면 현재 탭에 작업 내용을 유지한다. 목록의 `임시` 항목은 새로고침이나 탭 종료 전에 압축파일로 내보내거나 서버에 저장해야 한다.
 - 자동 재시도·충돌 자동 병합·서버 강제 덮어쓰기는 하지 않는다. 쓰기 성공 응답이 유실되면 실제 서버 revision을 조회해 조정해야 한다.
 - 이미 열린 뷰어에 새 구성을 밀어 넣는 실시간 구성 이벤트는 없다. 게시 후 뷰어를 다시 열거나 새로고침하면 게시본을 조회한다. 센서 WSS는 구성 게시 이벤트가 아니다.
 
@@ -305,7 +307,7 @@ multipart 필드:
 
 | 필드 | 내용 |
 |---|---|
-| `file` | `project-assets.zip` 바이너리, 최대 512MiB |
+| `file` | `project-assets.zip` 바이너리, 최대 2GiB |
 | `metadata` | 아래 JSON을 문자열로 보낸 값 |
 
 ```json
@@ -346,7 +348,7 @@ project.json 예시(파일 크기는 설명용):
 - assets.equipment/textures/custom의 원문 키와 내부 ID를 보존한다. layout의 assetId는 이 내부 ID이며 ZIP 전체의 서버 asset_id와 다르다.
 - 중첩 Blob 참조는 `{"$file":"files/..."}`. data URL 인코딩은 `{"$file":"files/...","encoding":"data-url","header":"data:image/png;base64","base64":true}` 형식이다. 디코딩 후 같은 data URL 값을 복원한다.
 - 상대경로만 허용한다. 절대경로·`..`·역슬래시·중복 경로·암호화·선언되지 않은 파일을 거절한다. project.json.files와 실제 ZIP 엔트리의 크기/CRC/개수/경로를 검증한다.
-- 생성은 ZIP STORE, 읽기는 STORE/DEFLATE. 최대 압축 해제 합계 1GiB, project.json 64MiB, 엔트리 10,000개. 원본 ZIP 전송은 512MiB를 넘지 않는다.
+- 생성은 ZIP STORE, 읽기는 STORE/DEFLATE. 최대 압축 해제 합계 2GiB, project.json 64MiB, 엔트리 10,000개. 원본 ZIP 전송은 2GiB를 넘지 않는다.
 - 이 ZIP에는 layout이 없다. 전체 프로젝트 내보내기 ZIP(`digital-twin-project`)과 혼동하지 않는다. layout의 inline 대표 사진은 이 원본 자산 ZIP으로 자동 분리되지 않는다.
 - 응답 asset 객체를 **그대로** 다음 PUT draft의 assetManifest 배열에 넣는다. NATIVE_BUNDLE은 최대 1개이며 모든 asset_id는 중복이 없어야 한다.
 
@@ -445,13 +447,13 @@ delete:
 | 422 | VALIDATION_FAILED, ASSET_HASH_MISMATCH | 참조/기하/파일 검증 실패 |
 | 5xx | INTERNAL_ERROR, STORAGE_UNAVAILABLE | 영속 저장 미확정. 성공 응답을 보내지 않음 |
 
-네트워크 오류·30초/120초 초과·브라우저 취소는 서버에 반영되었는지 알 수 없는 상태다. 먼저 조회로 현재 revision/삭제 상태를 확인한다. 프론트의 `clientRequestId`는 자동 재전송 큐가 아니며 사용자의 새 저장 동작은 다른 키를 생성한다.
+네트워크 오류·응답 지연·브라우저 취소 후에는 서버 반영 여부가 불확실하다. 프로젝트는 먼저 revision과 삭제 상태를 조회한다. 원본 ZIP 수신 결과가 불확실하면 17절에 따라 같은 업로드 요청을 재사용한다.
 
 ## 13. 프론트 연결 위치와 검증 방법
 
 | 위치 | 담당 |
 |---|---|
-| `src/features/digitalTwin/editor/api/layoutRepository.js` | serializeLayout, localStorage 우선 저장 |
+| `src/features/digitalTwin/editor/api/layoutRepository.js` | serializeLayout, 편집 layout 직렬화 |
 | `src/features/digitalTwin/editor/DigitalTwinEditorPage.jsx`의 saveAndReturnToProjects | 자산 → 생성 → draft → READY validate/publish |
 | `src/features/portal/projects/projectConfigurationApi.js` | API base, 공통 HTTP/오류, 생성·저장·게시 |
 | `projectAssetApi.js`, `projectAssetTransport.js` | ZIP 업로드, manifest 전달, 해시 검사·파일 복원 |
@@ -476,7 +478,7 @@ projectLifecycleApi 테스트는 모의 응답으로 초안/게시 분리, 서�
 3. revision 1 게시 → 초안 2 저장. editor=2, viewer=1 확인 → 2 검증·게시 → viewer=2 확인. 저장/게시 응답을 성공으로 위장하지 않는다.
 4. 같은 baseRevision으로 두 개의 다른 요청을 동시에 보내 하나만 성공하고 나머지는 409다. 동일 clientRequestId의 동일 요청은 같은 결과다.
 5. 파일이 있는 프로젝트는 ZIP 원본 바이트와 두 해시를 비교한다. **빈 캐시의 다른 브라우저**에서 게시 뷰어와 편집 화면을 열어 OBJ/PLY/MTL/텍스처/커스텀 모델을 확인한다.
-6. 대표 사진은 16절에 따라 원본 자산으로 분리한다. 분리 후에도 1MiB 초과 layout은 명확한 오류, 로컬 저장 유지. 512MiB 초과 ZIP·해시 불일치·경로 탈출·누락 파일은 거절된다. 대표 사진의 2MB UI 제한과 별도 JSON 제한을 실제 사례로 확인한다.
+6. 대표 사진은 16절에 따라 원본 자산으로 분리한다. 분리 후에도 1MiB 초과 layout은 명확한 오류, 현재 탭의 구성 유지. 2GiB 초과 ZIP·해시 불일치·경로 탈출·누락 파일은 거절된다. 대표 사진의 2MB UI 제한과 별도 JSON 제한을 실제 사례로 확인한다.
 7. 프로젝트 삭제 확인창 → DELETE → 목록 제거 → 새 브라우저의 직접 링크 410 확인. 기존 게시본/자산 URL 권한과 프로젝트 전용 매핑도 검사한다.
 8. 삭제 403/500/네트워크 실패 시 브라우저 사본이 유지된다. 동일 삭제 재요청은 204다. 서버 삭제 성공 후 로컬 저장소 오류를 유발하면 서버/로컬 결과가 구분된다.
 9. 공유 자산/함체/센서를 사용하는 다른 프로젝트는 삭제 뒤에도 정상이다. 동시에 들어오는 save/publish가 삭제 프로젝트를 되살리지 않는다.
@@ -511,6 +513,13 @@ projectLifecycleApi 테스트는 모의 응답으로 초안/게시 분리, 서�
 
 1. 새 저장의 `representativeImage` Base64 값은 `asset-image://representative-image-<sha256>` 문자열로 전송한다. 원본 이미지는 기존 native ZIP `assets.textures[]`의 `{id,name,type,blob,dataUrlHeader}`로 보존한다. 필드·해시 정의와 실제 재현 수치는 [ZIP 저장 적용 결과](zip-import-persistence-integration.md)의 2026-12-04 절을 따른다. 새 API·DDL이나 layout 버전 변경은 없으며 JSON 전체 1MiB 제한을 유지한다.
 2. BE는 참조 문자열·자산 메타데이터와 원본 파일을 그대로 보존해야 한다. URL 허용 목록·DTO 필드 필터가 있다면 이 형식을 수용하는지 확인한다. editor/viewer GET은 같은 revision의 layout/manifest를 반환한다. FE가 다운로드·해시 검증 후 원래 이미지로 복원한다. 실제 BE 수용·게시 검증은 아직 미확인이다.
-3. FE의 native 업로드 대기 시간을 600초로 조정했다. 서버/프록시 타임아웃은 별도다. 요청 응답 유실 시 성공 manifest와 pendingSave를 재사용하고, draft 응답 유실은 revision 및 서버용 layout/manifest 비교 후 재시도한다. 기존 진행 중 저장 형식도 유지한다.
-4. 서버 저장·게시 동안 모달로 중복 실행과 화면 이동을 막고, 새로고침/창 닫기에는 브라우저 기본 경고를 표시한다. 강제 종료 시 서버 롤백이나 업로드 지속을 보장하지 않는다. 재접속 후 저장 재시도로 이전 결과를 확인한다. 성공/실패 시 보호를 해제하고 기존 상세 실패 진단을 유지한다.
+3. 현재 native 전송 대기 기준은 17절을 따른다. 요청 응답 유실 시 성공 manifest와 pendingSave를 재사용하고, draft 응답 유실은 revision 및 서버용 layout/manifest 비교 후 재시도한다. 기존 진행 중 저장 형식도 유지한다.
+4. 서버 저장·게시 동안 모달로 중복 실행과 화면 이동을 막고, 새로고침/창 닫기에는 브라우저 기본 경고를 표시한다. 강제 종료 시 서버 롤백이나 업로드 지속을 보장하지 않는다. 탭을 닫았다면 서버 조회와 로그로 이전 결과를 확인한다. 성공/실패 시 보호를 해제하고 기존 상세 실패 진단을 유지한다.
 5. 인수: 1MiB를 넘는 대표 사진 포함 layout으로 자산 저장→draft→게시→빈 캐시의 새 브라우저에서 편집/뷰어 복원을 확인한다. 대표 이미지·모델·텍스처 원본 해시가 일치하고 JSON은 1MiB 이하이며, 저장 중 뒤로 이동/새로고침 경고 및 응답 유실 재시도가 중복 생성·revision 증가 없이 처리되어야 한다. FE 모의 API/브라우저 검증은 완료했지만 실제 BE 왕복 완료를 의미하지 않는다.
+
+## 17. 2026-12-15 원본 자산 ZIP 전송 및 응답 유실 대응
+
+- `POST /project-assets`의 `NATIVE_BUNDLE` 파일과 `GET /project-assets/{asset_id}/file`의 원본 ZIP은 최대 2,147,483,648바이트다. multipart 요청 전체는 2,148,532,224바이트까지다. 표시 자산 512MiB와 draft JSON 전체 1MiB 제한은 유지한다.
+- 서버는 업로드 무수신 120초, 검증 대기·다운로드 스트림 읽기 1,800초를 적용한다. FE는 전송이 멈춘 뒤 150초, 검증 응답 또는 다음 다운로드 데이터까지 1,860초를 기다린다. 전송이 진행되면 해당 유휴 시간을 갱신한다.
+- 응답 유실 후 같은 탭에서 재시도하면 최초 ZIP 바이트와 `metadata.archive_sha256`, `metadata.clientRequestId`를 재사용한다. FE는 응답의 `asset_id`와 두 해시를 확인한다. `manifest_sha256`은 ZIP 내부 `project.json`의 SHA-256이며 새 요청 필드를 추가하지 않는다.
+- 운영 인수 시 동일 요청 재전송으로 자산이 중복 생성되는지 확인한다. 크기 초과 시 HTTP 413 응답에 제한값·사유·요청 ID가 브라우저까지 전달되는지 확인한다. 세부 절차는 [ZIP 적용 결과](zip-import-persistence-integration.md)를 따른다.

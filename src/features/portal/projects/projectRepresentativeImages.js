@@ -1,3 +1,5 @@
+import { sha256 } from "./assetTransfer.js";
+
 const REFERENCE_PREFIX = "asset-image://";
 const ASSET_PREFIX = "representative-image-";
 
@@ -9,9 +11,7 @@ export function representativeImageAssetId(value) {
 }
 
 async function imageId(header, blob) {
-  const bytes = await new Blob([header, "\0", blob]).arrayBuffer();
-  const hash = await crypto.subtle.digest("SHA-256", bytes);
-  return ASSET_PREFIX + Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return ASSET_PREFIX + await sha256(new Blob([header, "\0", blob]));
 }
 
 async function mapImages(value, transform) {

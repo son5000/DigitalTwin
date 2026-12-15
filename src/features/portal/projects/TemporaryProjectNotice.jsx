@@ -11,6 +11,6 @@ export default function TemporaryProjectNotice({ projectId }) {
     () => isTemporaryProject(projectId ? getSessionProject(projectId) : activeSessionProject()), () => false);
   return temporary ? <aside className={styles.notice} role="status">
     <strong>임시 프로젝트 · 서버 미저장</strong>
-    <span>새로고침하거나 탭을 닫으면 사라집니다. 에디터에서 저장해 주세요.</span>
+    <span>변경사항을 보관하려면 구성을 내보내거나 서버에 저장하세요.</span>
   </aside> : null;
 }

@@ -4,6 +4,7 @@ import { uploadProjectAssets } from "./projectAssetApi.js";
 import { listProjectConfigurations } from "./projectListApi.js";
 import { prepareRepresentativeImages } from "./projectRepresentativeImages.js";
 import { beginProtectedSave } from "../../../navigationGuard.js";
+import { getPendingUpload, setPendingUpload } from "./projectSession.js";
 
 export const projectPersistenceDeps = { ...repository, ...configuration, uploadProjectAssets, listProjectConfigurations };
 
@@ -22,13 +23,19 @@ export async function persistImportedProject(localId, deps = projectPersistenceD
   const project = deps.readProjects(storage).projects.find((item) => item.id === localId);
   if (!project) throw new Error("로컬 프로젝트를 찾을 수 없습니다.");
   let checkpoint = options.checkpoint ?? project.pendingSave;
+  if (checkpoint && checkpoint.localId !== localId) throw new Error("다른 프로젝트의 저장 작업입니다.");
+  // A rejected or not-yet-sent archive must not block a smaller edited project.
+  if (checkpoint?.assetManifest === null && (!checkpoint.nativeUpload || checkpoint.uploadRejected)
+    && !sameProjectValue({ ...checkpoint.layout, savedAt: null }, { ...project.layout, savedAt: null })) {
+    setPendingUpload(localId, null, storage);
+    checkpoint = null;
+  }
   if (!checkpoint) {
     const serverProjectId = project.serverProjectId ?? (project.storageMode === "SERVER" ? project.id : null);
     const expectedRevision = project.savedRevision ?? (serverProjectId ? null : 0);
     if (!Number.isInteger(expectedRevision) || expectedRevision < 0) throw new Error("서버 편집본의 기준 버전을 먼저 확인하세요.");
     checkpoint = { localId, layout: structuredClone(project.layout), serverProjectId, expectedRevision, assetManifest: null, imageAssetsVersion: 1 };
   }
-  if (checkpoint.localId !== localId) throw new Error("다른 프로젝트의 저장 작업입니다.");
   if (options.layout && !sameProjectValue({ ...checkpoint.layout, savedAt: null }, { ...options.layout, savedAt: null })) {
     if (!project.pendingSave && !options.checkpoint) throw new Error("편집 내용을 임시 보관한 뒤 다시 저장하세요.");
     // Resolve an uncertain previous write before sending the user's newer edits.
@@ -41,16 +48,32 @@ export async function persistImportedProject(localId, deps = projectPersistenceD
   try {
     signal?.throwIfAborted();
     // Old in-flight saves retain their original wire format and reconciliation rules.
-    const wireLayout = checkpoint.imageAssetsVersion === 1
-      ? (await prepareRepresentativeImages(checkpoint.layout, signal)).layout : checkpoint.layout;
+    const images = checkpoint.imageAssetsVersion === 1 ? await prepareRepresentativeImages(checkpoint.layout, signal) : null;
+    const wireLayout = images?.layout ?? checkpoint.layout;
     // Enforce the same 1 MiB limit after extracting images, before any HTTP mutation.
     if (deps.createProjectConfigurationPayload) deps.createProjectConfigurationPayload(wireLayout, checkpoint.expectedRevision, checkpoint.assetManifest ?? []);
     // Persist intent before each HTTP mutation, including uncertain outcomes.
     remember();
     if (checkpoint.assetManifest === null) {
       onProgress("대표 이미지·모델·텍스처를 서버에 저장하는 중입니다.");
-      checkpoint.assetManifest = await deps.uploadProjectAssets(checkpoint.serverProjectId ?? localId, checkpoint.layout, signal);
+      const retry = checkpoint.nativeUpload && getPendingUpload(localId, storage);
+      if (checkpoint.nativeUpload && !sameProjectValue(retry?.metadata, checkpoint.nativeUpload)) {
+        throw new Error("최초 전송 파일을 찾을 수 없습니다. 저장을 시작한 탭에서 다시 시도해 주세요.");
+      }
+      if (checkpoint.uploadRejected) {
+        delete checkpoint.uploadRejected;
+        remember();
+      }
+      checkpoint.assetManifest = await deps.uploadProjectAssets(checkpoint.serverProjectId ?? localId, checkpoint.layout, signal, {
+        images, retry,
+        onPrepared(upload) {
+          checkpoint.nativeUpload = upload.metadata;
+          setPendingUpload(localId, upload, storage);
+          remember();
+        },
+      });
       remember();
+      setPendingUpload(localId, null, storage);
     }
     signal?.throwIfAborted();
     if (!checkpoint.serverProjectId && checkpoint.createAttempted) {
@@ -108,6 +131,10 @@ export async function persistImportedProject(localId, deps = projectPersistenceD
     deps.setProjectPendingSave(localId, null, storage);
     return { localImported: true, serverSaved: true, projectId: checkpoint.serverProjectId, revision: checkpoint.saved.revision };
   } catch (error) {
+    if (error.status === 413 && checkpoint.assetManifest === null) {
+      checkpoint.uploadRejected = true;
+      remember();
+    }
     error.importCheckpoint = checkpoint;
     error.saveStage = stage;
     error.saveTimeline = timeline;

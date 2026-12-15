@@ -83,12 +83,13 @@ function harness(t, { failAt, pauseAt, temporary = false } = {}) {
 }
 
 for (const failAt of [undefined, "persist"]) {
-  test(`unfinished setup saves a local draft and exits: ${failAt ?? "server success"}`, async (t) => {
+  test(`unfinished setup exits only after confirmed server save: ${failAt ?? "server success"}`, async (t) => {
     const h = harness(t, { failAt });
     await h.save();
     assert.equal(h.layout().projectStatus, "DRAFT");
     assert.equal(h.calls.includes("prompt"), false);
-    assert.deepEqual(h.calls.slice(-3), ["clean", "clearPrompt", "/projects"]);
+    if (failAt) assert.equal(h.calls.includes("/projects"), false);
+    else assert.deepEqual(h.calls.slice(-3), ["clean", "clearPrompt", "/projects"]);
   });
 }
 

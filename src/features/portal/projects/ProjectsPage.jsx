@@ -4,16 +4,19 @@ import { GridViewIcon, ListViewIcon, MoreIcon } from "@/components/icons";
 import Brand from "../components/Brand";
 import { SearchIcon } from "@/components/icons/actionIcons";
 import { navigateTo } from "@/features/customAssets/core/customAssetNavigation";
-import { canOpenProjectViewer, createProject, getProjectDetails, openProject, openRemoteProject, readProjects, removeProject } from "./projectRepository";
+import { canOpenProjectViewer, createProject, getProjectDetails, openProject, readProjects, removeProject } from "./projectRepository";
 import styles from "./ProjectsPage.module.css";
 import { downloadProjectBundle, exportProjectBundle, importProjectBundle } from "./projectBundle";
 import { projectApiBase } from "./projectConfigurationApi";
 import { listProjectConfigurations } from "./projectListApi";
 import { selectProjectList } from "./projectListView";
-import { loadEditableProject } from "./projectEditApi";
 import { deleteProjectConfiguration } from "./projectDeleteApi";
 import ProjectThumbnail from "./ProjectThumbnail";
 import ProjectDeleteDialog from "./ProjectDeleteDialog";
+import ProjectImportDialog from "./ProjectImportDialog";
+import { persistImportedProject } from "./projectPersistence";
+import { reportSaveFailure } from "./projectSaveDiagnostics";
+import { beginProtectedSave, getNavigationGuard, showProtectedProgress } from "@/navigationGuard.js";
 import ProjectViewerLinksDialog from "./ProjectViewerLinksDialog";
 import { isTemporaryProject, serveViewerSession } from "./projectSession.js";
 import { canUseDeveloperViewer } from "../portalSession.js";
@@ -45,9 +48,8 @@ export default function ProjectsPage() {
   const [linkTarget, setLinkTarget] = useState(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState("");
-  const editControllerRef = useRef(null);
+  const fileInputRef = useRef(null);
   const importBusyRef = useRef(false);
-  useEffect(() => () => editControllerRef.current?.abort(), []);
   useEffect(() => {
     const refresh = () => {
       try { setResult({ projects: readProjects().projects, loading: false, error: "" }); }
@@ -83,17 +85,14 @@ export default function ProjectsPage() {
     setEditingId(id ?? "new");
     try {
       if (!project) createProject();
-      else if (!project.sessionOnly && (project.projectId || project.storageMode === "SERVER"
-        && project.layout.savedAt === project.serverSavedAt && projectApiBase)) {
-        const controller = new AbortController();
-        editControllerRef.current = controller;
+      else if (project.projectId || project.storageMode === "SERVER" && !isTemporaryProject(project) && projectApiBase) {
         const serverId = project.projectId ?? project.serverProjectId ?? id;
-        const loaded = await loadEditableProject(serverId, controller.signal);
-        openRemoteProject(id, loaded.layout, loaded.revision, window.localStorage, serverId);
+        navigateTo(`/editor?project=${encodeURIComponent(serverId)}`);
+        return;
       } else openProject(id);
       navigateTo("/editor");
     } catch (error) { setResult((value) => ({ ...value, error: `열지 못했습니다. ${error.message}` })); }
-    finally { editControllerRef.current = null; setEditingId(null); }
+    finally { setEditingId(null); }
   }
 
   function requestDelete(id, name, serverId = null) {
@@ -150,6 +149,24 @@ export default function ProjectsPage() {
     finally { importBusyRef.current = false; }
   }
 
+  function finishImport(message = "") {
+    setBundleState({ busy: false, message, error: false });
+    requestAnimationFrame(() => fileInputRef.current?.focus());
+  }
+
+  async function saveImportedProject(project) {
+    if (getNavigationGuard()) return;
+    const guard = beginProtectedSave("가져온 구성을 확인하고 있습니다.");
+    try {
+      await showProtectedProgress();
+      if (!projectApiBase) throw new Error("서버 저장에 연결할 수 없습니다. 프로젝트 API 주소 설정을 확인해 주세요.");
+      await persistImportedProject(project.id, undefined, { navigationGuard: guard });
+      finishImport("서버에 저장했습니다.");
+    } catch (error) {
+      reportSaveFailure(error, { localId: project.id, localSaved: false, temporary: true, stage: "서버 저장 준비" });
+    } finally { guard.release(); }
+  }
+
   function changeViewMode(mode) {
     setViewMode(mode);
     try { window.localStorage.setItem(PROJECT_VIEW_STORAGE_KEY, mode); }
@@ -157,6 +174,7 @@ export default function ProjectsPage() {
   }
 
   const projectList = selectProjectList(result.projects, serverResult.items, { query: searchQuery, sort: sortOrder });
+  const importTarget = bundleState.localId && result.projects.find((project) => project.id === bundleState.localId);
   const scopeNames = { SITE: "공간·부지", BUILDING: "건물", SINGLE_EQUIPMENT: "단일 설비", MULTI_EQUIPMENT: "다중 설비", CUSTOM: "사용자 정의" };
 
   return <div className={styles.page}>
@@ -171,14 +189,14 @@ export default function ProjectsPage() {
             <h2 id="bundle-import-title">구성 가져오기</h2>
             <p id="bundle-import-guide">저장해 둔 파일을 선택하면 목록에 추가됩니다.</p>
             <ul className={styles.fileLimits} id="bundle-import-format" aria-label="지원 형식 및 용량 제한">
-              <li>압축파일 (.zip) <span>최대 2GB</span></li>
+              <li>압축파일 (.zip) <span>최대 2GiB</span></li>
               <li>JSON (.json) <span>최대 150MB</span></li>
             </ul>
           </div>
           <label className={styles.filePicker} data-disabled={bundleState.busy || Boolean(editingId)}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5" /></svg>
             <span>{bundleState.busy ? "처리 중…" : "파일 선택"}</span>
-            <input className={styles.fileInput} type="file" accept=".zip,.json,application/zip,application/json" aria-label="가져올 파일 선택" aria-describedby="bundle-import-guide bundle-import-format" disabled={bundleState.busy || Boolean(editingId)} onChange={importBundle} />
+            <input ref={fileInputRef} className={styles.fileInput} type="file" accept=".zip,.json,application/zip,application/json" aria-label="가져올 파일 선택" aria-describedby="bundle-import-guide bundle-import-format" disabled={bundleState.busy || Boolean(editingId)} onChange={importBundle} />
           </label>
         </div>
         {bundleState.message && <p className={styles.bundleMessage} data-error={bundleState.error} role={bundleState.error ? "alert" : "status"}>{bundleState.message}</p>}
@@ -221,14 +239,17 @@ export default function ProjectsPage() {
               isDraft: project.status === "DRAFT",
               modified: Number.isNaN(modified.getTime()) ? "수정일 정보 없음" : modified.toLocaleString("ko-KR", { dateStyle: "medium", timeStyle: "short" }),
             };
-            const localOnly = isLocal && (project.sessionOnly || !projectApiBase || project.storageMode !== "SERVER");
             const temporary = isTemporaryProject(project);
             const savedOnServer = !isLocal || (project.storageMode === "SERVER" && !project.pendingSave
               && Boolean(project.serverSavedAt) && project.serverSavedAt === project.layout.savedAt);
-            const saveLabel = temporary ? "임시 탭" : savedOnServer ? "서버" : "브라우저";
-            const viewerProjectId = isLocal ? localOnly ? project.id : project.serverProjectId ?? project.id : project.projectId;
+            const saveLabel = savedOnServer && !temporary ? "서버" : "임시";
+            const localOnly = isLocal && (!projectApiBase || !savedOnServer);
+            const viewerProjectId = isLocal ? savedOnServer ? project.serverProjectId ?? project.id : project.id : project.projectId;
             const viewerParams = new URLSearchParams({ project: viewerProjectId });
-            if (project.sessionOnly) viewerParams.set("session", viewerSession);
+            if (project.sessionOnly && (!savedOnServer || !project.publishedRevision)) {
+              viewerParams.set("project", project.id);
+              viewerParams.set("session", viewerSession);
+            }
             const viewerHref = `/viewer?${viewerParams}`;
             const canOpenViewer = isLocal ? canOpenProjectViewer(project) : Boolean(project.publishedRevision);
             const serverProject = isLocal ? serverResult.items.find((item) => item.projectId === (project.serverProjectId ?? project.id) || item.externalProjectId === project.id) : project;
@@ -242,7 +263,7 @@ export default function ProjectsPage() {
                   <div className={styles.cardHeading}><h2 title={details.name}>{canOpenViewer && !editingId
                     ? <a className={styles.worldLink} href={viewerHref} target="_blank" rel="noopener" aria-label={`${details.name} 월드 열기 (새 탭)`}>{details.name}</a>
                     : details.name}</h2><span className={styles.status} data-needs-save={temporary}>{saveLabel}</span></div>
-                  {temporary && <p className={styles.temporaryNote}>이 탭을 닫거나 새로고침하기 전에 편집 화면에서 저장해 주세요.</p>}
+                  {temporary && <p className={styles.temporaryNote}>탭을 닫거나 새로고침하기 전에 내보내거나 서버에 저장하세요.</p>}
                   <div className={styles.cardMeta}><span>{scope}</span><span>{Number.isNaN(modified.getTime()) ? details.modified : <>
                     {viewMode === "grid" && "수정 "}
                     <time dateTime={modified.toISOString()}>{viewMode === "list" ? listDateFormat.format(modified) : details.modified}</time>
@@ -254,10 +275,10 @@ export default function ProjectsPage() {
                     <button type="button" className={styles.moreButton} title="더보기" aria-label={`${details.name} 더보기`} aria-expanded={expanded} aria-controls={toolsId} onClick={() => setExpandedProjectKey(expanded ? null : key)}><MoreIcon size={20} /></button>
                   </div>
                   <div id={toolsId} className={styles.secondaryActions} hidden={!expanded} onKeyDown={(event) => { if (event.key === "Escape") { setExpandedProjectKey(null); event.currentTarget.previousElementSibling?.querySelector('[aria-expanded]')?.focus(); } }}>
-                    {canOpenViewer && !project.sessionOnly && <button type="button" disabled={Boolean(editingId)} onClick={() => setLinkTarget({ id: viewerProjectId, name: details.name, layout: localOnly ? project.layout : null, localOnly, draft: details.isDraft })}>관제 화면 링크 공유</button>}
+                    {canOpenViewer && (!project.sessionOnly || savedOnServer && project.publishedRevision) && <button type="button" disabled={Boolean(editingId)} onClick={() => setLinkTarget({ id: viewerProjectId, name: details.name, layout: localOnly ? project.layout : null, localOnly, draft: details.isDraft })}>관제 화면 링크 공유</button>}
                     {canOpenViewer && canUseDeveloperViewer() && <button type="button" disabled={Boolean(editingId)} onClick={() => window.open(`${viewerHref}&developer=1`, "_blank", "noopener")}>관제 시뮬레이션 열기</button>}
                     {isLocal && <button type="button" disabled={bundleState.busy || Boolean(editingId)} onClick={() => exportBundle(project)}>내보내기</button>}
-                    {isLocal && project.pendingSave && projectApiBase && <button type="button" disabled={bundleState.busy || Boolean(editingId)} onClick={() => enterProject(project)}>에디터에서 저장 재시도</button>}
+                    {temporary && <button type="button" disabled={bundleState.busy || Boolean(editingId)} onClick={() => saveImportedProject(project)}>{project.pendingSave ? "서버 저장 재시도" : "서버에 저장"}</button>}
                     {isLocal && project.pendingSave && project.serverProjectId && <button type="button" disabled={bundleState.busy || Boolean(editingId)} onClick={() => enterProject({ projectId: project.serverProjectId })}>서버본 확인</button>}
                     <button type="button" className={styles.danger} aria-label={`${details.name} ${deleteServerId ? "" : "로컬 저장본 "}삭제`} disabled={Boolean(editingId)} onClick={() => requestDelete(isLocal ? project.id : project.projectId, details.name, deleteServerId)}>{deleteServerId ? "삭제" : "로컬 삭제"}</button>
                   </div>
@@ -270,6 +291,8 @@ export default function ProjectsPage() {
         </section>
       </>}
     </main>
+    {importTarget && <ProjectImportDialog project={importTarget} onSkip={() => finishImport()}
+      onEdit={() => { finishImport(); enterProject(importTarget); }} onSave={() => saveImportedProject(importTarget)} />}
     {deleteTarget && <ProjectDeleteDialog name={deleteTarget.name} serverDelete={Boolean(deleteTarget.serverId)} serverCopy={Boolean(result.projects.find((item) => item.id === deleteTarget.id)?.serverProjectId)} busy={deleteBusy} error={deleteError}
       onCancel={() => { if (!deleteBusy) setDeleteTarget(null); }} onConfirm={confirmDelete} />}
     {linkTarget && <ProjectViewerLinksDialog key={linkTarget.id} projectId={linkTarget.id} name={linkTarget.name}

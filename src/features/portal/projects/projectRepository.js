@@ -1,7 +1,6 @@
 import { LAYOUT_STORAGE_KEY, readLocalLayout } from "../../digitalTwin/editor/model/layoutInitialization.js";
 import { getProjectName } from "../../digitalTwin/editor/model/projectMetadata.js";
-import { retainedRois } from "./projectRawRois.js";
-import { activeSessionProject, activateSessionProject, getSessionProject, listSessionProjects, projectStorageBase, removeSessionProject, updateSessionProject } from "./projectSession.js";
+import { activeSessionProject, activateSessionProject, getSessionProject, getSessionStorage, registerSessionProject, listSessionProjects, projectStorageBase, removeSessionProject, updateSessionProject } from "./projectSession.js";
 
 export const PROJECT_STORAGE_KEY = "digital-twin-projects-v1";
 export const roiStorageKey = (projectId) => `digital-twin-rois-v1:${projectId}`;
@@ -12,8 +11,7 @@ function isLayout(layout) {
     && (Array.isArray(layout.hierarchy?.nodes) || Array.isArray(layout.equipment));
 }
 
-// The editor keeps its existing single working document. This adapter archives
-// that document per project when switching, without changing its schema or assets.
+// Keep projects created by older versions available for export or server save.
 function readStoredProjects(storage) {
   storage = projectStorageBase(storage);
   const raw = storage.getItem(PROJECT_STORAGE_KEY);
@@ -37,68 +35,41 @@ function readStoredProjects(storage) {
 
 export function readProjects(storage = window.localStorage) {
   const registry = readStoredProjects(storage);
+  const sessions = listSessionProjects(storage);
+  const ids = new Set(sessions.map((project) => project.id));
   return { ...registry, activeId: activeSessionProject(storage)?.id ?? registry.activeId,
-    projects: [...registry.projects, ...listSessionProjects(storage)] };
+    projects: [...registry.projects.filter((project) => !ids.has(project.id)), ...sessions.filter((project) => project.layout)] };
 }
 
 export function cacheRemoteProject(project, storage = window.localStorage) {
-  if (updateSessionProject(project.id, project, storage)) return;
-  storage = projectStorageBase(storage);
-  const registry = readStoredProjects(storage);
-  storage.setItem(PROJECT_STORAGE_KEY, JSON.stringify({ ...registry,
-    projects: [...registry.projects.filter((item) => item.id !== project.id), project] }));
-}
-
-function activateProject(id, layout, storage, projectEntry = null) {
-  if (getSessionProject(id, storage)) {
-    updateSessionProject(id, projectEntry ?? { layout }, storage);
-    activateSessionProject(id, storage);
-    return;
-  }
-  storage = projectStorageBase(storage);
-  const registry = readStoredProjects(storage);
-  const previousRegistry = storage.getItem(PROJECT_STORAGE_KEY);
-  const previousLayout = storage.getItem(LAYOUT_STORAGE_KEY);
-  const previousRois = storage.getItem(roiStorageKey(id));
-  const remoteRois = projectEntry ? retainedRois(layout.importedRois ?? [], layout) : null;
-  // Archive first: a failed write must never discard the current world.
-  const projects = projectEntry
-    ? [...registry.projects.filter((project) => project.id !== id), projectEntry]
-    : registry.projects;
-  storage.setItem(PROJECT_STORAGE_KEY, JSON.stringify({ ...registry, projects }));
-  try {
-    if (remoteRois) storage.setItem(roiStorageKey(id), JSON.stringify(remoteRois));
-    if (layout) storage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(layout));
-    else storage.removeItem(LAYOUT_STORAGE_KEY);
-    storage.setItem(PROJECT_STORAGE_KEY, JSON.stringify({ ...registry, activeId: id, projects }));
-    activateSessionProject(null, storage);
-  } catch (error) {
-    if (previousRois === null) storage.removeItem(roiStorageKey(id));
-    else storage.setItem(roiStorageKey(id), previousRois);
-    if (previousLayout === null) storage.removeItem(LAYOUT_STORAGE_KEY);
-    else storage.setItem(LAYOUT_STORAGE_KEY, previousLayout);
-    if (previousRegistry === null) storage.removeItem(PROJECT_STORAGE_KEY);
-    else storage.setItem(PROJECT_STORAGE_KEY, previousRegistry);
-    throw error;
-  }
+  registerSessionProject(project, {}, storage);
 }
 
 export function createProject(storage = window.localStorage) {
-  activateProject(crypto.randomUUID(), null, storage);
+  const id = crypto.randomUUID();
+  registerSessionProject({ id, layout: null }, {}, storage);
+  activateSessionProject(id, storage);
 }
 
 export function openProject(id, storage = window.localStorage) {
-  const project = readProjects(storage).projects.find((item) => item.id === id);
-  if (!project) throw new Error("프로젝트를 찾을 수 없습니다.");
-  activateProject(id, project.layout, storage);
+  if (!getSessionProject(id, storage)) {
+    const previous = readStoredProjects(storage).projects.find((item) => item.id === id);
+    if (!previous) throw new Error("프로젝트를 찾을 수 없습니다.");
+    registerSessionProject(previous, {}, storage);
+    const adapter = getSessionStorage(storage);
+    for (const key of [roiStorageKey(id), roiStorageKey(id) + ":local"]) {
+      const value = storage.getItem(key);
+      if (value !== null) adapter.setItem(key, value);
+    }
+  }
+  activateSessionProject(id, storage);
 }
 
 export function openRemoteProject(id, layout, revision, storage = window.localStorage, serverProjectId = id) {
-  if (!isLayout(layout) || !Number.isInteger(revision) || revision < 1) {
-    throw new Error("서버의 편집 저장본을 확인할 수 없습니다.");
-  }
-  const previous = readProjects(storage).projects.find((item) => item.id === id);
-  activateProject(id, layout, storage, { ...previous, id, layout, pendingSave: null, serverProjectId, storageMode: "SERVER", savedRevision: revision, serverSavedAt: layout.savedAt });
+  if (!isLayout(layout) || !Number.isInteger(revision) || revision < 1) throw new Error("서버의 편집 저장본을 확인할 수 없습니다.");
+  registerSessionProject({ id, layout, serverProjectId, storageMode: "SERVER", savedRevision: revision,
+    serverSavedAt: layout.savedAt, pendingSave: null }, {}, storage);
+  activateSessionProject(id, storage);
 }
 
 export function linkProjectServerId(id, serverProjectId, storage = window.localStorage) {
@@ -143,10 +114,12 @@ export function markProjectPublishedRevision(id, revision, storage = window.loca
 }
 
 export function removeProject(id, storage = window.localStorage) {
-  if (removeSessionProject(id, storage)) return;
   storage = projectStorageBase(storage);
   const registry = readStoredProjects(storage);
-  if (!registry.projects.some((project) => project.id === id)) throw new Error("프로젝트를 찾을 수 없습니다.");
+  if (!registry.projects.some((project) => project.id === id)) {
+    if (removeSessionProject(id, storage)) return;
+    throw new Error("프로젝트를 찾을 수 없습니다.");
+  }
   const previousRegistry = storage.getItem(PROJECT_STORAGE_KEY);
   const previousLayout = storage.getItem(LAYOUT_STORAGE_KEY);
   const roiKey = roiStorageKey(id);
@@ -159,6 +132,7 @@ export function removeProject(id, storage = window.localStorage) {
       activeId: registry.activeId === id ? crypto.randomUUID() : registry.activeId,
       projects: registry.projects.filter((project) => project.id !== id),
     }));
+    removeSessionProject(id, storage);
   } catch (error) {
     if (previousLayout === null) storage.removeItem(LAYOUT_STORAGE_KEY);
     else storage.setItem(LAYOUT_STORAGE_KEY, previousLayout);

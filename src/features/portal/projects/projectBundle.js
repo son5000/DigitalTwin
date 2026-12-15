@@ -87,9 +87,9 @@ export function collectProjectAssetIds(layout) {
 
 // Use the same archive format for server-side asset storage without copying
 // the project's configuration or requiring the ROI service during Save.
-export async function createProjectAssetArchive(projectId, layout) {
+export async function createProjectAssetArchive(projectId, layout, preparedImages) {
   const { prepareRepresentativeImages } = await import("./projectRepresentativeImages.js");
-  const images = await prepareRepresentativeImages(layout);
+  const images = preparedImages ?? await prepareRepresentativeImages(layout);
   const { equipmentIds, textureIds, customIds } = collectProjectAssetIds(layout);
   visit(layout, (node) => {
     if (node.objectUrl && !node.assetId) throw new Error("임시 업로드 파일이 있습니다. 파일을 등록한 뒤 다시 저장하세요.");

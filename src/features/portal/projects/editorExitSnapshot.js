@@ -1,11 +1,13 @@
 import { LAYOUT_STORAGE_KEY } from "../../digitalTwin/editor/model/layoutInitialization.js";
 import { PROJECT_STORAGE_KEY, readProjects, roiStorageKey } from "./projectRepository.js";
-import { getSessionStorage } from "./projectSession.js";
+import { activeSessionProject, captureSessionFiles, getSessionStorage, restoreSessionFiles } from "./projectSession.js";
 
 export function captureEditorSnapshot(base = window.localStorage) {
   const storage = getSessionStorage(base), id = readProjects(base).activeId;
   const keys = [LAYOUT_STORAGE_KEY, roiStorageKey(id), `${roiStorageKey(id)}:local`];
-  return { id, values: keys.map((key) => [key, storage.getItem(key)]) };
+  const project = activeSessionProject(base);
+  return { id, revision: project?.savedRevision, files: project && captureSessionFiles(id),
+    values: keys.map((key) => [key, storage.getItem(key)]) };
 }
 
 export function restoreEditorSnapshot(snapshot, base = window.localStorage) {
@@ -14,6 +16,10 @@ export function restoreEditorSnapshot(snapshot, base = window.localStorage) {
   for (const [key, value] of snapshot.values) {
     if (value === null) storage.removeItem(key);
     else storage.setItem(key, value);
+  }
+  if (snapshot.files) {
+    restoreSessionFiles(snapshot.id, snapshot.files);
+    return;
   }
   const raw = base.getItem(PROJECT_STORAGE_KEY);
   if (raw) {

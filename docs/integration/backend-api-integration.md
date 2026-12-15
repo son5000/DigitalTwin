@@ -52,7 +52,7 @@
 
 ## 현재 연동 제한
 
-- 표시 자산 조회·해시 검사·glTF/GLB 복원과 native 원본 ZIP의 `/project-assets` 업로드·다운로드를 구현했다. 전달 문서 H73은 개발 환경의 복수 MTL/PLY 저장·새 브라우저 복원을 보고한다. 이 경로를 일괄 미구현으로 분류하지 않는다. FE native 한도 512MiB와 BE native 1GiB·멤버별 제한은 별개이며 자동 상향하지 않았다. 운영 형식·한도 인수는 별도다.
+- 표시 자산 조회·해시 검사·glTF/GLB 복원과 native 원본 ZIP의 `/project-assets` 업로드·다운로드를 구현했다. 전달 문서 H73은 개발 환경의 복수 MTL/PLY 저장·새 브라우저 복원을 보고한다. 이 경로를 일괄 미구현으로 분류하지 않는다. 2026-12-15 현재 BE 운영 반영 안내에 맞춰 FE 원본 ZIP 한도를 2GiB로 조정했다. 표시 자산은 512MiB를 유지한다. [전송 한도·재시도](zip-import-persistence-integration.md)의 운영 왕복은 별도 인수 대상이다.
 - 현재 SYNTHETIC 목업은 `layout.hierarchy.nodes` 및 설비/모델 연결 정보가 없다. 실제 에디터 전체 저장본으로 다시 게시해야 하며 프론트는 누락된 구성을 임의 생성하지 않는다.
 - 기존 백엔드 문서에 프로젝트 삭제 API가 없었다. 현재 목록은 신규 DELETE를 호출하고 서버 성공 후 로컬 사본을 정리한다. 서버의 논리 삭제·게시본 접근 차단·자산 정책은 통합 계약에 따라 구현해야 한다.
 - 서버 프로젝트의 legacy ROI·설비 telemetry는 중지 상태를 유지한다. 전달 문서는 H57 정합 v1/v2/v3, H58/H72 온도 preview/readings, H66 ACK, H71 gauge-analysis의 개발 환경 구현을 보고한다. API 부재와 FE 미연결을 구분하며 표시용 draft 보존을 분석 원장 활성화로 취급하지 않는다. 선행 조건은 [대응표](backend-api-coverage.md)의 잔여 항목을 따른다.

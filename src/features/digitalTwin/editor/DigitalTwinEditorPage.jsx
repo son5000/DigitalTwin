@@ -12,7 +12,7 @@ import { CUSTOM_BUILDING_CREATE_ID, CUSTOM_EQUIPMENT_CREATE_ID } from "@/feature
 import { loadLayout, saveLayout, serializeLayout } from "@/features/digitalTwin/editor/api/layoutRepository";
 import { monitoringApiBase } from "@/features/digitalTwin/editor/api/monitoringClient";
 import { markProjectPublishedRevision, readProjects } from "@/features/portal/projects/projectRepository";
-import { activeSessionProject, getSessionStorage, setSessionAssetOwner } from "@/features/portal/projects/projectSession.js";
+import { activeSessionProject, getSessionStorage, removeSessionProject, serveViewerSession, setSessionAssetOwner } from "@/features/portal/projects/projectSession.js";
 import TemporaryProjectNotice from "@/features/portal/projects/TemporaryProjectNotice.jsx";
 import { projectApiBase, publishProjectConfiguration } from "@/features/portal/projects/projectConfigurationApi";
 import { persistImportedProject } from "@/features/portal/projects/projectPersistence.js";
@@ -175,10 +175,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
   const projectSaveControllerRef = useRef(null);
   const [isExporting, setIsExporting] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
-  useEffect(() => {
-    setSessionAssetOwner(activeSessionProject()?.id ?? null);
-    return () => setSessionAssetOwner(null);
-  }, []);
+  const [previewChannel] = useState(() => `viewer-session:${crypto.randomUUID()}`);
   const [showOnlySelectedBuilding, setShowOnlySelectedBuilding] = useState(false);
   const [showFloorReference, setShowFloorReference] = useState(false);
   const [referenceFloorId, setReferenceFloorId] = useState(null);
@@ -206,6 +203,20 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
   const leavingRef = useRef(false);
   const [showExitDialog, setShowExitDialog] = useState(false);
   const hydrateLayoutRef = useRef(null);
+  useEffect(() => {
+    setSessionAssetOwner(activeSessionProject()?.id ?? null);
+    const closePreview = serveViewerSession(previewChannel);
+    return () => {
+      closePreview();
+      const snapshot = exitSnapshotRef.current;
+      const project = activeSessionProject();
+      if (snapshot && project?.id === snapshot.id) {
+        if (!leavingRef.current && project.savedRevision === snapshot.revision) restoreEditorSnapshot(snapshot);
+        if (!activeSessionProject()?.layout && !project.pendingSave) removeSessionProject(project.id);
+      }
+      setSessionAssetOwner(null);
+    };
+  }, [previewChannel]);
 
   useEffect(() => {
     if (!import.meta.env.DEV) return;
@@ -411,7 +422,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
           const workflow = normalizeObservationWorkflow(result.layout.observationWorkflow, { legacyLayout: !result.layout.observationWorkflow });
           setWizardStepId(workflow.activeStepIds[0] ?? WORLD_WIZARD_STEP_IDS.COMPOSITION);
           layoutReadyRef.current = true;
-          setLayoutInitialization({ status: LAYOUT_INITIALIZATION_STATUS.SUCCESS, message: "로컬 관측 구성을 복원했습니다." });
+          setLayoutInitialization({ status: LAYOUT_INITIALIZATION_STATUS.SUCCESS, message: "관측 구성을 불러왔습니다." });
           return;
         } catch {
           setLayoutInitialization({ status: LAYOUT_INITIALIZATION_STATUS.ERROR, message: "저장된 관측 구성의 일부가 손상되었습니다. 기존 데이터는 삭제되지 않았습니다." });
@@ -523,7 +534,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
         const payload = saveLayout(editor.layoutDocument);
         if (requestId === buildingSaveRequestRef.current) {
           setHasUnsavedChanges(false);
-          setSaveStatus(`건축물 자동 저장 · ${new Date(payload.savedAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}`);
+          setSaveStatus(`구성에 반영됨 · ${new Date(payload.savedAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}`);
         }
       } catch {
         if (requestId === buildingSaveRequestRef.current) setSaveStatus("건축물 설정을 자동 저장하지 못했습니다");
@@ -909,7 +920,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
     equipment, editor.equipmentAssetBindings,
     { sensors: editor.sensorBindings, points: editor.observationPoints, viewerPreset: editor.viewerPreset },
   ), [editor.allMonitoringEquipment, editor.equipmentAssetBindings, editor.sensorBindings, editor.observationPoints, editor.viewerPreset]);
-  const saveAndReturnToProjects = useCallback(async (projectStatus = "DRAFT", { stayOnFailure = false } = {}) => {
+  const saveAndReturnToProjects = useCallback(async (projectStatus = "DRAFT") => {
     if (isSaving || projectSaveControllerRef.current || getNavigationGuard()) return;
     if (pendingAssetUploads > 0) {
       setSaveStatus("3D 파일 저장이 끝난 후 다시 저장해 주세요.");
@@ -924,21 +935,18 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
     const finalStatus = projectStatus === "READY" && (summary.equipmentCount || needsEquipment && !editor.allMonitoringEquipment.length) ? "DRAFT" : projectStatus;
     let payload = null;
     try {
-      if (activeSessionProject() || editor.observationWorkflow.configured || editor.projectName.trim()) {
-        payload = saveLayout({ ...editor.layoutDocument, projectStatus: finalStatus });
-      }
+      payload = saveLayout({ ...editor.layoutDocument, projectStatus: finalStatus });
     } catch {
       setSaveStatus("저장하지 못했습니다");
       setStepTransitionPrompt({
         caption: "저장 안내", title: "저장하지 못했습니다",
         projectStatus,
-        message: "브라우저 저장 공간이나 저장소 권한을 확인해 주세요. 현재 편집 화면을 유지합니다.",
+        message: "현재 구성을 준비하지 못했습니다. 편집 화면에서 다시 시도해 주세요.",
         actions: [{ id: STEP_TRANSITION_ACTION_IDS.CANCEL, label: "계속 편집" }, { id: STEP_TRANSITION_ACTION_IDS.SAVE_AND_EXIT, label: "다시 저장" }],
       });
       return;
     }
-    const temporary = Boolean(activeSessionProject());
-    if (payload && (projectApiBase || temporary)) {
+    if (payload) {
       const controller = new AbortController();
       projectSaveControllerRef.current = controller;
       const { signal } = controller;
@@ -957,7 +965,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
           stage = "초안 저장 완료 후 게시 검증·공개";
           setSaveStatus("서버 게시 검증과 공개를 진행하는 중입니다…");
           guard.update("저장한 프로젝트를 확인하고 게시하고 있습니다…");
-          await publishProjectConfiguration(serverProjectId, result.revision, signal);
+          await publishProjectConfiguration(serverProjectId, result.revision, signal, guard);
           signal.throwIfAborted();
           stage = "서버 게시 완료 후 브라우저 상태 갱신";
           markProjectPublishedRevision(projectId, result.revision);
@@ -965,10 +973,10 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
         setSaveStatus(`서버 ${finalStatus === "READY" ? "게시" : "초안 저장"} 완료 · 버전 ${result.revision}`);
       } catch (error) {
         if (signal.aborted) return;
-        // The layout was saved locally before attempting the server request.
-        setSaveStatus(`${temporary ? "임시 보관 중" : "로컬 저장 완료"} · 서버 저장 실패: ${error.message}`);
-        reportSaveFailure(error, { localSaved: !temporary, temporary, stage, confirmedDraftRevision: savedResult?.revision, serverProjectId: savedResult?.projectId });
-        if (temporary || stayOnFailure) { setStepTransitionPrompt(null); return; }
+        setSaveStatus(`서버 저장 실패 · ${error.message}`);
+        reportSaveFailure(error, { localSaved: false, temporary: true, stage, confirmedDraftRevision: savedResult?.revision, serverProjectId: savedResult?.projectId });
+        setStepTransitionPrompt(null);
+        return;
       } finally {
         projectSaveControllerRef.current = null;
         if (!signal.aborted) setIsSaving(false);
@@ -979,7 +987,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
     guard.release();
     navigateToAppRoute("/projects");
     } finally { guard.release(); setIsSaving(false); }
-  }, [editor.allMonitoringEquipment.length, editor.layoutDocument, editor.observationWorkflow.configured, editor.observationWorkflow.scopeType, editor.projectName, getCurrentSetupSummary, isSaving, pendingAssetUploads]);
+  }, [editor.allMonitoringEquipment.length, editor.layoutDocument, editor.observationWorkflow.scopeType, getCurrentSetupSummary, isSaving, pendingAssetUploads]);
   const requestReturnToProjects = useCallback(() => {
     if (getNavigationGuard()) return;
     const untouchedNewProject = exitSnapshotRef.current?.values[0][1] === null
@@ -1117,6 +1125,16 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
       guard.release();
       setIsExporting(false);
     }
+  };
+  const previewProject = () => {
+    if (getNavigationGuard() || pendingAssetUploads > 0) return;
+    const project = activeSessionProject();
+    if (!project) return;
+    try {
+      saveLayout(editor.layoutDocument);
+      const params = new URLSearchParams({ project: project.id, session: previewChannel });
+      window.open(`/viewer?${params}`, "_blank", "noopener");
+    } catch (error) { setSaveStatus(`미리보기를 열지 못했습니다. ${error.message}`); }
   };
   const handleSendBundle = async () => {
     if (pendingAssetUploads > 0 || isExporting || getNavigationGuard() || !monitoringApiBase || projectApiBase) return;
@@ -1294,7 +1312,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
     onCancel={() => setShowExitDialog(false)}
     onSave={async () => {
       if (!projectApiBase) throw new Error("서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.");
-      await saveAndReturnToProjects("DRAFT", { stayOnFailure: true });
+      await saveAndReturnToProjects("DRAFT");
       setShowExitDialog(false);
     }}
     onExport={async () => { if (await handleExportBundle()) leaveWithoutSaving(); }}
@@ -1409,6 +1427,8 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
             ) : null}
             {isMonitoringStep ? <button type="button" onClick={() => setMonitoringEquipmentPickerOpen(true)}>설비 추가</button> : null}
             <button type="button" className={styles.expandScopeButton} onClick={() => setShowObservationScopeSelector(true)}>관측 범위 변경</button>
+            <button type="button" disabled={pendingAssetUploads > 0 || isSaving || isExporting} onClick={previewProject}>뷰어 미리보기</button>
+            {hasNextWizardStep && <button type="button" disabled={pendingAssetUploads > 0 || isSaving || isExporting} onClick={() => saveAndReturnToProjects("DRAFT")}>서버에 저장</button>}
             <button type="button" disabled={pendingAssetUploads > 0 || isSaving || isExporting} onClick={() => { void handleExportBundle().catch(() => {}); }} title="현재 설정과 대표 이미지·스캔·텍스처를 함께 내보내기">{isExporting ? "압축파일 생성 중…" : "프로젝트 내보내기"}</button>
             {monitoringApiBase && !projectApiBase && <button type="button" disabled={pendingAssetUploads > 0 || isSaving || isExporting} onClick={handleSendBundle} title="설정과 등록된 파일을 프로젝트 서버로 전송">서버로 전송</button>}
             <button type="button" className={styles.projectBackButton} disabled={pendingAssetUploads > 0 || isSaving} onClick={requestReturnToProjects}>프로젝트 목록으로 돌아가기</button>

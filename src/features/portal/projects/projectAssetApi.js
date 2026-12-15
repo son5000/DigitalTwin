@@ -1,7 +1,7 @@
 import { assertProjectId } from "./projectConfigurationApi.js";
 import { createProjectAssetArchive } from "./projectBundle.js";
 import { decodeProjectFile } from "./projectBundleFiles.js";
-import { downloadNativeAssetBundle, NATIVE_ASSET_KIND, uploadNativeAssetBundle, validateAssetManifest } from "./projectAssetTransport.js";
+import { downloadNativeAssetBundle, NATIVE_ASSET_KIND, prepareNativeUpload, uploadNativeAssetBundle, validateAssetManifest } from "./projectAssetTransport.js";
 import { loadDisplayAsset } from "./displayAssetApi.js";
 import { assertAssetsComplete, restoreAssetRecords, validateNativeAssets } from "./projectAssetRestore.js";
 import { equipmentAssetRepository } from "../../digitalTwin/editor/api/equipmentAssetRepository.js";
@@ -10,12 +10,18 @@ import { customAssetRepository } from "../../customAssets/storage/customAssetRep
 import { setRuntimeCustomAssets } from "../../customAssets/core/customAssetRegistry.js";
 import { restoreRepresentativeImages } from "./projectRepresentativeImages.js";
 
-export async function uploadProjectAssets(projectId, layout, signal) {
+export async function uploadProjectAssets(projectId, layout, signal, { retry, onPrepared, images } = {}) {
   assertProjectId(projectId);
   signal?.throwIfAborted();
-  const archive = await createProjectAssetArchive(projectId, layout);
-  signal?.throwIfAborted();
-  return archive ? [await uploadNativeAssetBundle(projectId, archive, signal)] : [];
+  let upload = retry;
+  if (!upload) {
+    const archive = await createProjectAssetArchive(projectId, layout, images);
+    if (!archive) return [];
+    const metadata = await prepareNativeUpload(projectId, archive, signal);
+    upload = { archive, metadata };
+    onPrepared?.(upload);
+  }
+  return [await uploadNativeAssetBundle(projectId, upload.archive, signal, undefined, upload.metadata)];
 }
 
 export async function loadProjectAssets(projectId, revision, layout, signal, assetManifest = []) {

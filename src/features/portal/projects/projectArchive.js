@@ -27,14 +27,19 @@ function invalid() { throw new Error("압축파일이 손상되었거나 지원�
 // Feed bounded chunks so a 300MB OBJ never needs one giant ArrayBuffer.
 export async function writeProjectArchive(entries, onProgress = () => {}) {
   const total = entries.reduce((sum, entry) => sum + entry.blob.size, 0);
-  if (entries.length > MAX_ENTRIES || total > MAX_ARCHIVE_BYTES) throw new Error("설정과 첨부 파일 합계는 2GB 이하여야 합니다.");
+  if (entries.length > MAX_ENTRIES) throw new Error("압축파일에는 최대 10,000개 항목을 담을 수 있습니다.");
+  // STORE uses a local header, a data descriptor and a central record per file.
+  const overhead = entries.reduce((sum, { path }) => sum + 30 + 16 + 46 + 2 * encoder.encode(path).length, 22);
+  if (total + overhead > MAX_ARCHIVE_BYTES) throw new Error("압축파일은 2GiB 이하여야 합니다.");
   const parts = [], names = new Set();
   let error, size = 0, processed = 0, lastPercent = -1;
+  let inputBytes, inputSlice;
   const zip = new Zip((failure, data) => {
     if (failure) { error = failure; return; }
     size += data.length;
-    // Do not retain every typed output buffer alongside the final ZIP Blob.
-    parts.push(new Blob([data]));
+    // ZipPassThrough emits the input unchanged. Reuse its immutable Blob range
+    // and keep only ZIP headers/descriptors as newly allocated bytes.
+    if (data.length) parts.push(data === inputBytes ? inputSlice : new Blob([data]));
   });
   for (const { path, blob } of entries) {
     if (!validPath(path) || names.has(path) || encoder.encode(path).length > 65535) invalid();
@@ -42,9 +47,10 @@ export async function writeProjectArchive(entries, onProgress = () => {}) {
     const entry = new ZipPassThrough(path);
     zip.add(entry);
     for (let offset = 0; offset < blob.size; offset += CHUNK_BYTES) {
-      const chunk = new Uint8Array(await blob.slice(offset, offset + CHUNK_BYTES).arrayBuffer());
-      entry.push(chunk, false);
-      processed += chunk.length;
+      inputSlice = blob.slice(offset, offset + CHUNK_BYTES);
+      inputBytes = new Uint8Array(await inputSlice.arrayBuffer());
+      entry.push(inputBytes, false);
+      processed += inputBytes.length;
       if (error) throw error;
       const percent = Math.round(processed / Math.max(1, total) * 100);
       if (percent !== lastPercent) onProgress(`압축파일 생성 중 · ${percent}%`);
@@ -54,14 +60,15 @@ export async function writeProjectArchive(entries, onProgress = () => {}) {
   }
   zip.end();
   if (error) throw error;
-  if (size > MAX_ARCHIVE_BYTES) throw new Error("압축파일은 2GB 이하여야 합니다.");
+  if (size > MAX_ARCHIVE_BYTES) throw new Error("압축파일은 2GiB 이하여야 합니다.");
   return new Blob(parts, { type: "application/zip" });
 }
 
 // Read the central directory before inflating anything. Check declared sizes,
 // paths, duplicate entries and CRC, including JSON, before publishing a project.
 export async function readProjectArchive(blob) {
-  if (blob.size > MAX_ARCHIVE_BYTES || blob.size < 22) invalid();
+  if (blob.size > MAX_ARCHIVE_BYTES) throw new Error("압축파일은 2GiB 이하여야 합니다.");
+  if (blob.size < 22) invalid();
   const tailStart = Math.max(0, blob.size - 65557);
   const tail = new DataView(await blob.slice(tailStart).arrayBuffer());
   let end = tail.byteLength - 22;

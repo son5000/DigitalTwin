@@ -1,4 +1,5 @@
 import { viewerFetch } from "../viewer/viewerCommunication.js";
+import { sendAssetForm } from "./assetTransfer.js";
 export const SAVE_LOG_KEY = "digital-twin-save-failures-v1";
 // Kept independent of DEV/PROD so production diagnostics can be removed later here.
 export const SHOW_SAVE_FAILURE_DETAILS = true;
@@ -44,22 +45,39 @@ function requestSummary(body) {
   }
   return {};
 }
+function uploadLimits(body, defaults) {
+  const details = body?.error?.details ?? body?.details ?? body?.error ?? body;
+  const valid = (value) => Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : undefined;
+  return {
+    maxFileBytes: valid(details?.max_file_bytes ?? details?.maxFileBytes ?? details?.max_file_size_bytes ?? details?.max_zip_bytes) ?? defaults?.maxFileBytes,
+    maxRequestBytes: valid(details?.max_request_bytes ?? details?.maxRequestBytes ?? details?.max_multipart_bytes) ?? defaults?.maxRequestBytes,
+    allowedBytes: valid(details?.max_bytes ?? details?.limit_bytes ?? details?.allowed_bytes ?? details?.maxBytes ?? details?.limitBytes ?? details?.allowedBytes ?? details?.limit),
+  };
+}
+
 export async function diagnosticRequest(url, options = {}, timeout = 30000) {
   const started = performance.now();
-  const timer = AbortSignal.timeout(timeout);
-  const signal = options.signal ? AbortSignal.any([options.signal, timer]) : timer;
+  const { nativeUpload, ...requestOptions } = options;
+  const timer = timeout == null ? null : AbortSignal.timeout(timeout);
+  const signal = timer && options.signal ? AbortSignal.any([options.signal, timer]) : options.signal ?? timer;
   const info = { url: safeUrl(url), method: options.method ?? "GET", timeoutMs: timeout, ...requestSummary(options.body) };
   try {
-    const response = await viewerFetch(url, { ...options, signal });
+    const response = nativeUpload && typeof XMLHttpRequest === "function"
+      ? await sendAssetForm(url, requestOptions, info)
+      : await viewerFetch(url, { ...requestOptions, signal });
     Object.assign(info, { status: response.status, statusText: response.statusText, responseUrl: safeUrl(response.url || url),
       contentType: response.headers.get("content-type"), requestId: response.headers.get("x-request-id") ?? response.headers.get("x-correlation-id") });
     const text = response.status === 204 ? "" : await response.text();
     let body = null;
     try { body = text ? JSON.parse(text) : null; } catch { /* Preserve non-JSON proxy errors. */ }
-    Object.assign(info, { durationMs: Math.round(performance.now() - started), requestId: body?.request_id ?? info.requestId,
+    Object.assign(info, { durationMs: Math.round(performance.now() - started), requestId: body?.request_id || body?.requestId || body?.error?.request_id || info.requestId,
       responseBody: sanitizeDiagnostic(body ?? text), responseTruncated: text.length > LIMIT });
     if (!response.ok) {
-      const error = new Error(body?.error?.message || `프로젝트 서버 요청에 실패했습니다 (${response.status} ${response.statusText}).`);
+      const tooLarge = response.status === 413;
+      if (tooLarge) info.limits = uploadLimits(body, nativeUpload);
+      const plainMessage = tooLarge && !body ? text.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 500) : "";
+      const error = new Error(body?.error?.message || body?.message || plainMessage || (tooLarge
+        ? "전송한 파일이 서버의 허용 크기를 초과했습니다." : `프로젝트 서버 요청에 실패했습니다 (${response.status} ${response.statusText}).`));
       Object.assign(error, { status: response.status, code: body?.error?.code, fields: body?.error?.fields, requestId: info.requestId });
       throw error;
     }
@@ -70,7 +88,7 @@ export async function diagnosticRequest(url, options = {}, timeout = 30000) {
     return { body, response, info };
   } catch (error) {
     error.requestInfo = { ...info, durationMs: Math.round(performance.now() - started),
-      failureType: options.signal?.aborted ? "ABORTED" : timer.aborted ? "TIMEOUT" : info.status ? "HTTP_OR_RESPONSE" : "NETWORK",
+      failureType: options.signal?.aborted ? "ABORTED" : timer?.aborted || error.name === "TimeoutError" ? "TIMEOUT" : info.status ? "HTTP_OR_RESPONSE" : "NETWORK",
       responseReadable: Object.hasOwn(info, "responseBody") };
     throw error;
   }
@@ -96,15 +114,17 @@ export function createSaveFailureReport(error, context = {}) {
     : request?.failureType === "NETWORK" ? "브라우저가 응답을 읽지 못했습니다. 네트워크·DNS·TLS·CORS·프록시 차단 등이 가능하며 브라우저 정보만으로 확정할 수 없습니다. Network 탭과 서버 로그를 함께 확인하세요."
       : [401, 403].includes(status) ? "로그인 상태·프로젝트 권한과 인증 전달 설정을 확인하세요."
         : [409, 412].includes(status) ? "서버 버전 또는 상태 충돌입니다. 서버본을 확인한 후 저장하세요."
-          : status === 413 ? "서버 또는 프록시의 요청 크기 제한을 확인하세요."
+          : status === 413 ? "서버의 크기 제한을 초과했습니다. 첨부 파일 크기를 줄인 뒤 다시 저장해 주세요."
             : "아래 실패 단계·서버 응답·필드 오류와 요청 ID를 확인하세요. 응답 유실 시 서버 저장 여부는 별도 확인이 필요합니다.";
   return sanitizeDiagnostic({ id: crypto.randomUUID(), occurredAt: new Date().toISOString(),
     page: safeUrl(globalThis.location?.href ?? ""), online: globalThis.navigator?.onLine ?? null,
     ...context, stage: error.saveStage ?? context.stage ?? "서버 저장", timeline: error.saveTimeline ?? [],
+    status, requestId: request?.requestId ?? error.requestId, clientRequestId: request?.clientRequestId,
+    limits: request?.limits, fileBytes: request?.files?.[0]?.bytes,
     checkpoint: checkpoint ? { localId: checkpoint.localId, serverProjectId: checkpoint.serverProjectId,
       expectedRevision: checkpoint.expectedRevision, createAttempted: Boolean(checkpoint.createAttempted),
       draftAttempted: Boolean(checkpoint.draftAttempted), confirmedRevision: checkpoint.saved?.revision,
-      uploadedAssetCount: checkpoint.assetManifest?.length ?? 0 } : null,
+      nativeUpload: checkpoint.nativeUpload, uploadedAssetCount: checkpoint.assetManifest?.length ?? 0 } : null,
     message: error.message, hint, causes });
 }
 export function reportSaveFailure(error, context = {}) {

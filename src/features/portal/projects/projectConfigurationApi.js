@@ -76,10 +76,10 @@ export async function saveProjectConfiguration(projectId, layout, signal, baseRe
   return result;
 }
 
-export async function publishProjectConfiguration(projectId, revision, signal) {
+export async function publishProjectConfiguration(projectId, revision, signal, navigationGuard) {
   assertProjectId(projectId);
   if (!Number.isInteger(revision) || revision < 1) throw new Error("게시할 프로젝트 버전을 확인해 주세요.");
-  const guard = beginProtectedSave("뷰어에 게시할 구성을 확인하는 중입니다.");
+  const guard = navigationGuard ?? beginProtectedSave("뷰어에 게시할 구성을 확인하는 중입니다.");
   try {
     const path = `/projects/${encodeURIComponent(projectId)}`;
     const validation = await projectRequest(`${path}/validate`, { method: "POST", signal, body: JSON.stringify({ revision }) });
@@ -96,6 +96,6 @@ export async function publishProjectConfiguration(projectId, revision, signal) {
     if (result?.projectId !== projectId || result.publishedRevision !== revision) throw responseError("서버의 게시 결과를 확인할 수 없습니다.", result);
     return result;
   } finally {
-    guard.release();
+    if (!navigationGuard) guard.release();
   }
 }

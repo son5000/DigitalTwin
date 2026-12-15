@@ -2,8 +2,11 @@ import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
+import { createHash } from "node:crypto";
+import { readProjectArchive } from "../src/features/portal/projects/projectArchive.js";
+import { createSaveFailureReport } from "../src/features/portal/projects/projectSaveDiagnostics.js";
 
-let vite, session, projects, bundle, files, loader, initialization, persistence, equipment, textures;
+let vite, session, projects, bundle, files, loader, initialization, persistence, equipment, textures, exitSnapshot;
 const original = Object.fromEntries(["window", "fetch", "BroadcastChannel"].map((key) => [key, globalThis[key]]));
 before(async () => {
   globalThis.BroadcastChannel = undefined;
@@ -13,6 +16,7 @@ before(async () => {
     resolve: { alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) } } });
   const load = (path) => vite.ssrLoadModule(`/src/features/${path}`);
   session = await load("portal/projects/projectSession.js");
+  exitSnapshot = await load("portal/projects/editorExitSnapshot.js");
   projects = await load("portal/projects/projectRepository.js");
   bundle = await load("portal/projects/projectBundle.js");
   files = await load("portal/projects/projectBundleFiles.js");
@@ -79,6 +83,35 @@ test("ZIP opens viewer/editor without backend, IndexedDB or writable localStorag
   } finally { projects.removeProject(f.id, f.storage); }
 });
 
+test("offline preview and export use edits while discard restores the original ZIP layout and files", async () => {
+  const f = await fixture();
+  let copyId;
+  try {
+    projects.openProject(f.id, f.storage);
+    const original = session.activeSessionProject(f.storage).layout;
+    const snapshot = exitSnapshot.captureEditorSnapshot(f.storage);
+    const photoId = original.texture.textureAssetId;
+    const photo = await textures.get(photoId);
+    await textures.put({ ...photo, blob: new Blob(["updated"], { type: "image/png" }) });
+    session.getSessionStorage(f.storage).setItem(initialization.LAYOUT_STORAGE_KEY, JSON.stringify({ ...original, name: "수정된 설비" }));
+    const preview = await loader.loadProjectForViewer(f.id, undefined, f.storage);
+    assert.equal(preview.layout.name, "수정된 설비");
+    const zip = await bundle.exportProjectBundle(preview, { storage: f.storage });
+    exitSnapshot.restoreEditorSnapshot(snapshot, f.storage);
+    assert.deepEqual(session.activeSessionProject(f.storage).layout, original);
+    assert.equal(await (await textures.get(photoId)).blob.text(), "texture-original");
+    copyId = await bundle.importProjectBundle(zip, f.storage);
+    projects.openProject(copyId, f.storage);
+    const restored = session.activeSessionProject(f.storage).layout;
+    assert.equal(restored.name, preview.layout.name);
+    assert.equal(await (await textures.get(restored.texture.textureAssetId)).blob.text(), "updated");
+    assert.equal(f.requests(), 0);
+  } finally {
+    projects.removeProject(f.id, f.storage);
+    if (copyId) projects.removeProject(copyId, f.storage);
+  }
+});
+
 test("edits and new files remain in the session; switching and deleting do not leak into persistent projects", async () => {
   const f = await fixture();
   const another = await bundle.importProjectBundle(f.zip, f.storage);
@@ -127,6 +160,73 @@ test("explicit save sends unchanged or edited data; failed save stays temporary 
     assert.equal(current().pendingSave, null);
     assert.equal((await loader.loadProjectForViewer(f.id, undefined, f.storage)).storageMode, "SERVER");
     assert.equal(f.requests(), 0);
+  } finally { projects.removeProject(f.id, f.storage); }
+});
+
+test("lost upload response reuses the original ZIP, both hashes and request UUID in the same tab", async () => {
+  const f = await fixture();
+  const attempts = [];
+  const hash = async (blob) => createHash("sha256").update(new Uint8Array(await blob.arrayBuffer())).digest("hex");
+  globalThis.fetch = async (url, { body }) => {
+    assert.ok(url.endsWith("/project-assets"));
+    const zip = body.get("file");
+    const metadata = JSON.parse(body.get("metadata"));
+    const manifest = await (await readProjectArchive(zip)).read("project.json");
+    const archiveHash = await hash(zip), manifestHash = await hash(manifest);
+    assert.equal(metadata.archive_sha256, archiveHash);
+    attempts.push({ metadata, archiveHash, manifestHash });
+    if (attempts.length === 1) throw new TypeError("lost upload response");
+    return Response.json({ data: { asset: { kind: "NATIVE_BUNDLE", asset_id: "asset", archive_sha256: archiveHash, manifest_sha256: manifestHash } } });
+  };
+  const deps = { ...persistence.projectPersistenceDeps,
+    createBackendProject: async () => ({ id: "server", externalProjectId: f.id, revision: 0 }),
+    saveProjectConfiguration: async () => ({ projectId: "server", revision: 1 }),
+  };
+  try {
+    await assert.rejects(persistence.persistImportedProject(f.id, deps, f), /lost upload response/);
+    const pending = session.getPendingUpload(f.id, f.storage);
+    assert.equal(pending.metadata.clientRequestId, attempts[0].metadata.clientRequestId);
+    assert.equal(pending.metadata.manifestHash, attempts[0].manifestHash);
+    // Rebuilding the ZIP would now fail because its model is unavailable.
+    const id = session.getSessionProject(f.id, f.storage).layout.equipmentAssetBindings[0].assetId;
+    session.removeSessionAsset("equipment", id);
+    await persistence.persistImportedProject(f.id, deps, f);
+    assert.deepEqual(attempts[1], attempts[0]);
+    assert.equal(session.getPendingUpload(f.id, f.storage), undefined);
+  } finally { projects.removeProject(f.id, f.storage); }
+});
+
+test("HTTP 413 preserves the imported files, reports limits and allows a corrected upload", async () => {
+  const f = await fixture();
+  const options = { storage: f.storage };
+  globalThis.fetch = async () => Response.json({ request_id: "trace-413", error: {
+    message: "원본 파일 용량 초과", details: { max_bytes: 2147483648 },
+  } }, { status: 413 });
+  try {
+    await assert.rejects(persistence.persistImportedProject(f.id, undefined, options), (error) => {
+      const report = createSaveFailureReport(error);
+      assert.equal(report.status, 413);
+      assert.equal(report.message, "원본 파일 용량 초과");
+      assert.equal(report.requestId, "trace-413");
+      assert.equal(report.limits.allowedBytes, 2147483648);
+      assert.equal(report.limits.maxRequestBytes, 2148532224);
+      assert.equal(report.clientRequestId, report.checkpoint.nativeUpload.clientRequestId);
+      return true;
+    });
+    const project = session.getSessionProject(f.id, f.storage);
+    assert.equal(session.isTemporaryProject(project), true);
+    assert.equal(await (await textures.get(project.layout.texture.textureAssetId)).blob.text(), "texture-original");
+    const { texture, ...layout } = project.layout;
+    assert.ok(texture);
+    session.updateSessionProject(f.id, { layout }, f.storage);
+    const deps = { ...persistence.projectPersistenceDeps, uploadProjectAssets: async (id, next, signal, { retry }) => {
+      assert.equal(retry, undefined);
+      assert.deepEqual(next, layout);
+      return [];
+    }, createBackendProject: async () => ({ id: "server", externalProjectId: f.id, revision: 0 }),
+    saveProjectConfiguration: async () => ({ projectId: "server", revision: 1 }) };
+    await persistence.persistImportedProject(f.id, deps, options);
+    assert.equal(session.getPendingUpload(f.id, f.storage), undefined);
   } finally { projects.removeProject(f.id, f.storage); }
 });
 
