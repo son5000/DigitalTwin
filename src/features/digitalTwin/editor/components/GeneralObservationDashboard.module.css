@@ -3,6 +3,10 @@
 .dashboard[data-compact="true"] .section { gap: 6px; }
 .dashboard[data-compact="true"] .section + .section { justify-self: end; width: 145px; padding: 0; border: 0; }
 .dashboard[data-compact="true"] .section + .section .heading { justify-content: flex-end; }
+.dashboard[data-compact="true"] .heading strong,
+.dashboard[data-compact="true"] .signalValue dt { font-size: 14px; font-weight: 600; line-height: 1.4; }
+.dashboard[data-compact="true"] .chartHeading strong { font-size: 13px; font-weight: 600; }
+.dashboard[data-compact="true"] .lastUpdated { font-size: 11px; }
 .dashboard[data-compact="true"] .thermalReadout { grid-template-columns: minmax(0, 1fr) 16px; gap: 5px; height: clamp(220px, 43dvh, 370px); padding: 18px 0; }
 .dashboard[data-compact="true"] .thermalReadout[data-has-thresholds="true"] { height: clamp(180px, 35dvh, 310px); }
 .dashboard[data-compact="true"] .palette { grid-column: 2; grid-row: 1; }
@@ -14,6 +18,12 @@
 .dashboard[data-compact="true"] .thermalReadout[data-average-near-end="true"] .temperatureAverage::after { right: -41px; border-left-width: 42px; }
 .dashboard[data-compact="true"] .thermalReadout[data-average-near-end="true"] .temperatureAverage { right: 28px; left: auto; width: calc(100% - 28px); }
 @media (max-width: 560px) { .dashboard[data-compact="true"] { grid-template-columns: 1fr; } .dashboard[data-compact="true"] .thermalReadout { height: 220px; } }
+@container camera-roi (max-width: 420px) {
+  .dashboard[data-compact="true"] { grid-template-columns: minmax(0, 1fr); row-gap: 14px; }
+  .dashboard[data-compact="true"] .section + .section { width: 100%; padding-top: 12px; border-top: 1px solid var(--roi-border); }
+  .dashboard[data-compact="true"] .section + .section .heading { justify-content: flex-start; }
+  .dashboard[data-compact="true"] .thermalReadout { width: 145px; justify-self: end; }
+}
 .section { display: grid; gap: 10px; min-width: 0; }
 .section + .section { padding-top: 15px; border-top: 1px solid var(--portal-border, #41505e); }
 .heading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; min-width: 0; }

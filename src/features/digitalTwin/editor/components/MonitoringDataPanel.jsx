@@ -42,7 +42,7 @@ function ThermalHistoryChart({ history = [] }) {
   </div>;
 }
 
-export default function MonitoringDataPanel({ section = "AUDIO", equipment, projectId, equipmentId, telemetry, opacity, setOpacity, point, picking, setPicking, layerError, model, sensorView, availability, thermalReadouts = [], thermalHistory = {}, hiddenThermalCameraIds = [], onThermalCameraVisibilityChange, rois, readings = [], sensors = [], onSimulationTargetChange, onRoiSelect, onClose }) {
+export default function MonitoringDataPanel({ section = "AUDIO", equipment, projectId, equipmentId, telemetry, opacity, setOpacity, point, picking, setPicking, layerError, model, sensorView, availability, thermalReadouts = [], thermalHistory = {}, hiddenThermalCameraIds = [], onThermalCameraVisibilityChange, rois, readings = [], sensors = [], onSimulationTargetChange, onRoiSelect, onAlarmConfirmed, onClose }) {
   const [source, setSource] = useState("ROI");
   const [roiId, setRoiId] = useState("");
   const [audio, setAudio] = useState(null);
@@ -50,6 +50,8 @@ export default function MonitoringDataPanel({ section = "AUDIO", equipment, proj
   const [volume, setVolume] = useState(.8);
   const [muted, setMuted] = useState(false);
   const [error, setError] = useState("");
+  const [confirmingId, setConfirmingId] = useState(null);
+  const alarmListRef = useRef(null);
   const [detailCameraId, setDetailCameraId] = useState(null);
   const detailRef = useRef(null);
   const audioRef = useRef(null), queuedAudio = useRef(null), requestSequence = useRef(0);
@@ -110,6 +112,21 @@ export default function MonitoringDataPanel({ section = "AUDIO", equipment, proj
   }, [section, pointKey, selection, listening, telemetry.simulated, audioReading?.value, source]);
   const currentAudio = listening && (!telemetry.simulated || (source === "SURFACE" || audioReading?.value != null)) && audio?.key === pointKey ? audio : null;
   useEffect(() => { if (audioRef.current) { audioRef.current.volume = volume; audioRef.current.muted = muted; } }, [volume, muted, currentAudio]);
+  async function confirmAlarm(alarm) {
+    setConfirmingId(alarm.id);
+    setError("");
+    try {
+      await telemetry.acknowledge(alarm);
+      // Don't reopen a camera if the operator left the alarm panel while waiting.
+      if (alarmListRef.current && alarm.roiId && (!alarm.equipmentId || alarm.equipmentId === equipmentId)) {
+        onAlarmConfirmed?.(alarm.roiId);
+      }
+    } catch (issue) {
+      setError(issue.message);
+    } finally {
+      setConfirmingId(null);
+    }
+  }
   const title = { AUDIO: "소리 듣기", THERMAL: "열화상", ALARMS: "경고 이벤트" }[section];
   return <>
     <header className={styles.panelHeader}><strong>{title}</strong><button type="button" data-viewer-action aria-label={`${title} 닫기`} onClick={onClose}>닫기</button></header>
@@ -160,7 +177,18 @@ export default function MonitoringDataPanel({ section = "AUDIO", equipment, proj
     {section === "ALARMS" && <>
     <strong>미확인 경고 {telemetry.alarms.filter((alarm) => !alarm.acknowledgedAt).length}건</strong>
     {!telemetry.alarms.length && <p className={styles.hint}>수신한 경고 이벤트가 없습니다.</p>}
-    <div className={styles.list}>{telemetry.alarms.map((alarm) => <article key={alarm.id} data-status={alarm.severity}><strong>{alarm.severity === "DANGER" ? "위험" : "주의"} · {alarm.name ?? alarm.roiId ?? "설비"}</strong><p>{alarm.message}</p><small>{new Date(alarm.occurredAt).toLocaleTimeString("ko-KR")}</small><button type="button" disabled={Boolean(alarm.acknowledgedAt)} onClick={async () => { try { await telemetry.acknowledge(alarm); } catch (issue) { setError(issue.message); } }}>{alarm.acknowledgedAt ? "확인됨" : "경고 확인"}</button></article>)}</div>
+    <div className={styles.list} ref={alarmListRef}>{telemetry.alarms.map((alarm) => (
+      <article key={alarm.id} data-status={alarm.severity}>
+        <div className={styles.alarmHeading}>
+          <strong>{alarm.severity === "DANGER" ? "위험" : "주의"} · {alarm.name ?? alarm.roiId ?? "설비"}</strong>
+          <time dateTime={alarm.occurredAt}>{new Date(alarm.occurredAt).toLocaleTimeString("ko-KR")}</time>
+        </div>
+        <p>{alarm.message}</p>
+        <button type="button" disabled={Boolean(alarm.acknowledgedAt) || confirmingId !== null} onClick={() => confirmAlarm(alarm)}>
+          {alarm.acknowledgedAt ? "확인됨" : confirmingId === alarm.id ? "확인 중…" : "경고 확인"}
+        </button>
+      </article>
+    ))}</div>
     </>}
     {section === "THERMAL" && <label className={styles.thermalOpacity}>열화상 불투명도 · {Math.round(opacity * 100)}%<input aria-label="열화상 불투명도" type="range" min="0" max="1" step="0.05" value={opacity} onChange={(event) => setOpacity(Number(event.target.value))} /></label>}
   </>;

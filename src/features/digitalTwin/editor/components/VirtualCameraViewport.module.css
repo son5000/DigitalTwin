@@ -7,9 +7,17 @@
 .launch button:hover, .launch button[aria-current="true"] { border-color: var(--portal-border, #456071); background: var(--portal-surface, #25343d); }
 .launch button:focus-visible { outline: 2px solid var(--portal-text, #e5edf3); outline-offset: 2px; }
 .launch .moreButton { border-top: 1px solid var(--portal-border, #456071); border-radius: 0; color: var(--portal-muted, #a9b8c4); }
-.backdrop { position: absolute; inset: 0; z-index: 45; display: grid; place-items: center; background: rgb(10 20 30 / 38%); }
-.dialog { width: min(calc(100% - 24px), 1392px); min-height: min(87vh, 815px); max-height: 96%; display: grid; gap: 0; overflow: auto; border: 1px solid var(--portal-border, #456071); border-radius: 10px; background: var(--portal-panel, #17242b); color: var(--portal-text, #e5edf3); box-shadow: 0 16px 45px rgb(0 0 0 / 25%); }
-.dialog[data-editor="false"] { display: flex; flex-direction: column; height: min(94dvh, 740px); min-height: 0; overflow: hidden; }
+.backdrop { position: absolute; inset: 0; z-index: 45; display: grid; place-items: center; container-type: size; background: rgb(10 20 30 / 38%); }
+.dialog { min-height: min(87vh, 815px); max-height: 96%; display: grid; gap: 0; overflow: auto; border: 1px solid var(--portal-border, #456071); border-radius: 10px; background: var(--portal-panel, #17242b); color: var(--portal-text, #e5edf3); box-shadow: 0 16px 45px rgb(0 0 0 / 25%); }
+.dialog[data-editor="false"] {
+  --dialog-ratio: calc(1392 / 740);
+  display: flex;
+  flex-direction: column;
+  width: min(calc(100% - 24px), calc(1392px * 1.2), calc(96cqh * var(--dialog-ratio)));
+  aspect-ratio: var(--dialog-ratio);
+  min-height: 0;
+  overflow: hidden;
+}
 .dialog[data-editor="true"] { width: min(86.4%, 1104px); }
 .dialog .dialogHeader { display: flex; flex-wrap: nowrap; align-items: center; gap: 12px; min-height: 44px; box-sizing: border-box; overflow-x: auto; overflow-y: hidden; padding: 5px 10px; border-bottom: 1px solid var(--portal-border, #456071); scrollbar-width: thin; }
 .headerContext { display: flex; flex: 1 1 auto; align-items: center; gap: 8px; min-width: 0; }
@@ -24,25 +32,45 @@
 .cameraNavigation select:focus-visible { outline: 2px solid var(--portal-text, #e5edf3); outline-offset: 2px; }
 .dialog button { min-height: 32px; padding: 4px 10px; border: 1px solid var(--portal-border, #456071); border-radius: 5px; background: transparent; color: inherit; cursor: pointer; }
 .dialog button:focus-visible { outline: 2px solid var(--portal-text, #e5edf3); outline-offset: 2px; }
-.dialogHeader .headerButton, .dialogHeader .addButton, .dialogHeader .addRegionButton { display: inline-flex; flex: none; align-items: center; justify-content: center; min-height: 32px; box-sizing: border-box; border-radius: 5px; font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap; }
+.dialogHeader .headerButton, .dialogHeader .addButton, .previewActions .addRegionButton { display: inline-flex; flex: none; align-items: center; justify-content: center; min-height: 32px; box-sizing: border-box; border-radius: 5px; font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap; }
 .dialogHeader .headerButton:hover { background: var(--portal-surface, #25343d); }
-.dialogHeader .backButton { color: var(--portal-text, #e5edf3); }
-.dialogHeader .settingsButton { background: var(--portal-surface, #25343d); }
 .dialogHeader .closeButton { color: var(--portal-muted, #a9b8c4); }
-.dialogHeader .addButton, .dialogHeader .addRegionButton { border-color: var(--portal-blue, #469beb); background: color-mix(in srgb, var(--portal-blue, #469beb) 16%, var(--portal-panel, #17242b)); color: var(--portal-text, #e5edf3); }
-.dialogHeader .addButton:hover, .dialogHeader .addRegionButton:hover { background: color-mix(in srgb, var(--portal-blue, #469beb) 26%, var(--portal-panel, #17242b)); }
+.dialogHeader .addButton { border-color: var(--portal-blue, #469beb); background: color-mix(in srgb, var(--portal-blue, #469beb) 16%, var(--portal-panel, #17242b)); color: var(--portal-text, #e5edf3); }
+.dialogHeader .addButton:hover { background: color-mix(in srgb, var(--portal-blue, #469beb) 26%, var(--portal-panel, #17242b)); }
 .dialogHeader .addButton { width: 32px; padding: 0; font-size: 19px; }
 .creationBar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 7px 12px; }
 .creationBar strong { flex: none; color: var(--portal-muted, #a9b8c4); font-size: 12px; font-weight: 600; }
 .dialog .creationBar button { min-height: 32px; padding: 4px 10px; font-size: 12px; }
 .creationBar button[aria-pressed="true"] { border-color: var(--portal-text, #e5edf3); background: rgb(255 255 255 / 12%); }
 .viewerBody { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 40%); flex: 1; min-height: 0; overflow: hidden; }
-.previewColumn { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 8px; min-width: 0; min-height: 0; padding: 10px; }
-.contextNavigation { display: flex; flex: 0 1 300px; align-items: center; min-width: 170px; max-width: 300px; }
+.previewColumn { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 8px; min-width: 0; min-height: 0; padding: 10px; }
+/* 도구는 항상 한 줄로 유지해 ROI 추가 전후의 이미지 크기와 좌표를 동일하게 둔다. */
+.previewToolbar { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.previewActions { display: flex; flex: none; align-items: center; gap: 8px; margin-inline-start: auto; }
+.previewActions .addRegionButton { min-inline-size: 9em; }
+.previewToolbar .creationBar { min-width: 0; flex-wrap: nowrap; padding: 0; overflow-x: auto; scrollbar-width: none; }
+.previewToolbar .creationBar > [role="group"] { flex-wrap: nowrap; }
+.previewToolbar .creationBar button {
+  flex: none;
+  white-space: nowrap;
+  line-height: 1;
+  color: var(--portal-text, #e5edf3);
+  border-color: var(--viewer-border, #456071);
+  background: var(--viewer-surface, var(--portal-surface, #25343d));
+}
+.previewToolbar .creationBar button:hover { border-color: var(--viewer-accent, #65dbe8); }
+.previewToolbar .creationBar button[aria-pressed="true"] {
+  color: var(--viewer-accent, #65dbe8);
+  border-color: currentColor;
+  background: var(--viewer-selected, var(--portal-panel, #17242b));
+}
+.dialog[data-editor="false"] .creationBar button:focus-visible { outline-offset: -3px; }
+.contextNavigation { display: flex; flex: 0 1 260px; align-items: center; min-width: 170px; max-width: 260px; }
 .contextNavigation label { display: flex; align-items: center; gap: 7px; width: 100%; min-width: 0; }
-.contextNavigation label > span { flex: none; color: var(--portal-muted, #a9b8c4); font-size: 11px; font-weight: 600; white-space: nowrap; }
-.contextNavigation select { flex: 1; width: 100%; min-width: 0; min-height: 32px; padding: 4px 8px; border: 1px solid var(--portal-border, #456071); border-radius: 5px; background: var(--portal-surface, #25343d); color: var(--portal-text, #e5edf3); font: inherit; font-size: 12px; cursor: pointer; }
-.contextNavigation select:focus-visible { outline: 2px solid var(--portal-blue, #469beb); outline-offset: 2px; }
+.contextNavigation label > span { flex: none; color: var(--portal-text, #e5edf3); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.dialog .contextNavigation select { flex: 1; width: 100%; min-width: 0; box-sizing: border-box; height: 28px; padding: 2px 6px; border: 1px solid var(--portal-border, #456071); border-radius: 5px; background: var(--portal-surface, #25343d); color: var(--portal-text, #e5edf3); font: inherit; font-size: 11px; line-height: 1.3; cursor: pointer; }
+.dialog[data-editor="false"] .contextNavigation select:focus { outline: none; box-shadow: none; }
+.contextNavigation label:has(select:focus-visible) > span { text-decoration: underline; text-underline-offset: 3px; }
 .contextNavigation select:disabled { color: var(--portal-muted, #a9b8c4); cursor: default; }
 .displaySwitch { display: inline-flex; flex: none; align-items: center; gap: 2px; min-height: 32px; box-sizing: border-box; padding: 2px; border: 1px solid var(--portal-border, #456071); border-radius: 5px; background: var(--portal-surface, #25343d); }
 .dialog .displaySwitch button { min-height: 26px; padding: 2px 9px; border: 0; background: transparent; color: var(--portal-muted, #a9b8c4); font-size: 12px; white-space: nowrap; }
@@ -58,18 +86,52 @@
 @keyframes imageLoadingDot { 0%, 60%, 100% { opacity: .35; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .loadingDots i { animation: none; opacity: .75; } }
 .regionInfo { min-width: 0; margin: 0; padding: 0 2px; color: var(--portal-muted, #a9b8c4); font-size: 11px; font-variant-numeric: tabular-nums; }
-.roiDetails { box-sizing: border-box; min-width: 0; height: 100%; overflow: hidden; padding: 10px; }
-.roiDetails[data-overview="true"] { display: flex; flex-direction: column; }
-.roiDetails[data-editing="true"] { overflow: auto; }
-.roiDetails:has(details[open]) { overflow: auto; }
-.roiDetails > p { margin: 0; }
-.scopeHeading { position: sticky; top: -10px; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; margin: -10px -10px 10px; padding: 6px 10px; background: var(--portal-panel, #17242b); }
-.scopeHeading > strong { min-width: 0; overflow: hidden; color: var(--portal-text, #e5edf3); font-size: 13px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
-.roiDetails > section { padding-top: 0; }
-.regionList { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
+.roiDetails {
+  --content-indent: clamp(8px, 1cqi, 16px);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  padding: 10px 14px;
+  overflow: auto;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.roiDetails :is(.backButton, .editButton) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-color: transparent;
+  background: transparent;
+  color: var(--portal-muted, #a9b8c4);
+}
+.scopeTitleRow .backButton { margin-inline-start: auto; gap: 5px; padding: 4px 8px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.scopeTitleRow { display: flex; flex: none; align-items: center; gap: 6px; padding: 4px 0 10px; border-bottom: 1px solid var(--viewer-border, #456071); }
+.scopeTitleRow h2 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--portal-text, #e5edf3);
+  font-size: 20px;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -.02em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.scopeTitleRow .editButton { width: 32px; padding: 0; }
+.roiDetails :is(.backButton, .editButton):hover { color: var(--viewer-accent, #65dbe8); background: var(--viewer-selected, var(--portal-surface, #25343d)); }
+.dialog .previewActions .addRegionButton:hover { border-color: var(--viewer-accent, #65dbe8); background: var(--viewer-selected, var(--portal-surface, #25343d)); }
+.roiDetails > p { margin: 12px 0 0 var(--content-indent); }
+.scopeContent, .regionList { flex: 1 1 auto; min-height: 0; padding-inline-start: var(--content-indent); overflow: auto; }
+.scopeContent { container: camera-roi / inline-size; padding-block: 14px 6px; padding-inline-end: 6px; }
+.scopeContent > p { margin: 0 0 8px; }
+.regionList { padding-block: 6px; scrollbar-gutter: stable; }
 .regionList ul { margin: 0; padding: 0; list-style: none; }
 .regionList li + li { margin-top: 3px; }
-.dialog .regionList button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 38px; padding: 7px 4px; border: 0; border-radius: 0; background: transparent; font-size: 12px; text-align: left; }
+.dialog .regionList button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 38px; padding: 7px 4px; border: 0; border-radius: 0; background: transparent; font-size: 13px; text-align: left; }
 .dialog .regionList button:hover { background: var(--portal-surface, #25343d); }
 .regionName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .regionStatus { display: inline-flex; flex: none; align-items: center; gap: 6px; color: var(--portal-muted, #a9b8c4); font-size: 11px; font-weight: 650; white-space: nowrap; }
@@ -78,10 +140,7 @@
 .regionStatus[data-status="WARNING"] { color: #bd7418; }
 .regionStatus[data-status="DANGER"] { color: #d64747; }
 .emptyRegions { padding: 10px 2px; color: var(--portal-muted, #a9b8c4); font-size: 12px; }
-.analysisStatus { display: flex; align-items: center; gap: 11px; min-height: 72px; padding: 12px 2px; }
-.analysisStatus > div { display: grid; gap: 4px; min-width: 0; }
-.analysisStatus strong { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
-.analysisStatus span:not(.analysisSpinner) { color: var(--portal-muted, #a9b8c4); font-size: 12px; }
+.analysisStatus { display: flex; align-items: center; gap: 11px; min-height: 72px; color: var(--portal-muted, #a9b8c4); }
 .analysisSpinner { flex: none; width: 17px; height: 17px; border: 2px solid var(--portal-border, #456071); border-top-color: var(--portal-blue, #469beb); border-radius: 50%; animation: analysisSpin .7s linear infinite; }
 @keyframes analysisSpin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .analysisSpinner { animation: none; border-top-color: var(--portal-blue, #469beb); } }
@@ -101,13 +160,28 @@
 .dialog[data-editor="false"] .dialogHeader { background: var(--viewer-surface, var(--portal-panel, #17242b)); border-bottom-color: var(--viewer-border, #456071); }
 .dialog[data-editor="false"] :is(.headerButton, .addRegionButton, select) { border-color: var(--viewer-border, #456071); background: var(--viewer-surface, var(--portal-surface, #25343d)); border-radius: 8px; }
 .dialog[data-editor="false"] .headerActions button:hover { border-color: transparent var(--viewer-accent, #65dbe8) var(--viewer-accent, #65dbe8) transparent; background: var(--viewer-selected, var(--portal-surface, #25343d)); }
-.dialog[data-editor="false"] .displaySwitch button[aria-pressed="true"] { color: var(--viewer-accent, #65dbe8); background: var(--viewer-selected, var(--portal-surface, #25343d)); box-shadow: inset -1px -1px 0 var(--viewer-border, #456071); }
-.dialog[data-editor="false"] .scopeHeading { background: var(--viewer-panel-top, var(--portal-panel, #17242b)); }
+.dialog[data-editor="false"] .displaySwitch button[aria-pressed="true"] {
+  color: #76c6ff;
+  background: linear-gradient(145deg, #20466d, #162e49);
+  box-shadow: inset -1px -1px 0 var(--viewer-border, #456071);
+}
+[data-theme="light"] .dialog[data-editor="false"] .displaySwitch button[aria-pressed="true"] {
+  color: #1264b2;
+  background: linear-gradient(145deg, #eaf4ff, #d5e9ff);
+}
 .dialog[data-editor="false"] :focus-visible, .launch button:focus-visible { outline: 2px solid var(--viewer-accent, #65dbe8); outline-offset: 3px; }
-@media (max-height: 760px) { .previewColumn { gap: 5px; padding: 7px; } .roiDetails { padding: 6px 8px; } .scopeHeading { min-height: 26px; margin: -6px -8px 6px; padding: 4px 8px; } }
-@media (max-width: 760px) { .dialog, .dialog[data-editor="true"] { width: calc(100% - 24px); } .dialog[data-editor="false"] { height: auto; max-height: 96dvh; overflow: auto; } .viewerBody { grid-template-columns: 1fr; flex: none; overflow: visible; } .previewColumn { grid-template-rows: auto auto; } .previewColumn .image, .previewColumn .imagePending { height: auto; aspect-ratio: 8 / 5; } .roiDetails, .roiDetails[data-editing="true"] { height: auto; overflow: visible; } }
+@media (max-height: 760px) { .previewColumn { gap: 5px; padding: 7px; } .roiDetails { padding: 6px 8px; } .scopeTitleRow { padding-block: 2px 6px; } .scopeContent { padding-block-start: 10px; } }
+@media (max-width: 760px) { .dialog[data-editor="true"] { width: calc(100% - 24px); } }
+@container (max-width: 760px) or (max-height: 425px) {
+  .dialog[data-editor="false"] { width: calc(100% - 24px); aspect-ratio: auto; max-height: 96cqh; overflow: auto; }
+  .viewerBody { grid-template-columns: minmax(0, 1fr); flex: none; overflow: visible; }
+  .previewColumn { grid-template-rows: auto; }
+  .previewColumn .image, .previewColumn .imagePending { height: auto; aspect-ratio: 8 / 5; }
+  .roiDetails { height: auto; overflow: visible; }
+  .scopeContent, .regionList { flex: none; overflow: visible; }
+}
 @media (max-width: 560px) { .headerContext { flex: none; } .contextNavigation { flex: none; width: 180px; } .cameraNavigation select { width: 150px; } .launch[data-panel-open="true"] { top: calc(var(--overlay-top, 12px) + var(--tools-offset, 48px) + 8px); right: var(--overlay-right, 12px); width: min(200px, calc(100% - var(--overlay-left, 80px) - var(--overlay-right, 12px))); max-height: 33vh; } }
-@media (pointer: coarse) { .dialog button, .launch button { min-height: 44px; } .dialog .addButton { width: 44px; } .cameraNavigation select, .contextNavigation select { min-height: 44px; } }
+@media (pointer: coarse) { .dialog button, .dialog .displaySwitch button, .previewToolbar .creationBar button, .launch button { min-height: 44px; } .dialog .addButton, .scopeTitleRow .editButton { width: 44px; } .cameraNavigation select, .contextNavigation select { min-height: 44px; } }
 
 .launch button, .dialog .regionList button { transition: background-color .12s ease, color .12s ease; }
 .launch button:active, .dialog .regionList button:active { background: var(--viewer-selected, var(--portal-surface)); }

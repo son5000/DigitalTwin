@@ -52,7 +52,7 @@ function ViewerDoorControls({ doors, onToggle }) {
       {multiple && <button ref={trigger} type="button" aria-label="문별 조작" aria-expanded={advanced}
         aria-controls={advanced ? id : undefined} onClick={() => setAdvanced((open) => !open)}>
         <ChevronDownIcon size={16} />
-        {!advanced && <span className={styles.hint} aria-hidden="true">문별 조작</span>}
+        {!advanced && <span className={styles.hint} data-viewer-popup aria-hidden="true">문별 조작</span>}
       </button>}
     </div>
     {multiple && advanced && <section id={id} className={styles.doorPanel} aria-label="문별 조작">

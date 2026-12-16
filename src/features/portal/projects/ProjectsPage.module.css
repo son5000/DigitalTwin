@@ -125,14 +125,19 @@
 .linkSelected input { margin-top: 6px; font-weight: 400; }
 .linkNotice { margin: 8px 0 0; color: #2458d6; font-size: 12px; }
 .actions button:hover, .secondaryActions button:hover, .back:hover { filter: brightness(.96); }
-.grid[data-view="list"] { --columns: 72px minmax(0, 1fr) minmax(100px, .35fr) 124px 170px 112px; grid-template-columns: minmax(0, 1fr); gap: 0; }
+.grid[data-view="list"] {
+  --thumbnail-width: 72px;
+  --thumbnail-height: 52px;
+  --columns: var(--thumbnail-width) minmax(0, 1fr) minmax(100px, .35fr) 124px 170px 112px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
 .listColumns, .grid[data-view="list"] .card { display: grid; grid-template-columns: var(--columns); align-items: center; gap: 0 12px; padding: 8px 14px; }
 .listColumns { background: color-mix(in srgb, var(--action) 10%, white); border-block: 1px solid color-mix(in srgb, var(--action) 24%, white); color: var(--action); font-size: 12px; font-weight: 600; }
-.listColumns span:first-child { grid-column: span 2; }
-.listColumns span:last-child { text-align: center; }
+.listColumns span:first-child { grid-column: 2; text-align: start; }
 .grid[data-view="list"] .card { border: 0; border-bottom: 1px solid #cad3db; border-radius: 0; overflow: visible; }
 .grid[data-view="list"] .card:last-child { border-bottom: 0; }
-.grid[data-view="list"] .thumbnail, .thumbnailButton { width: 72px; height: 52px; box-sizing: border-box; }
+.grid[data-view="list"] :is(.thumbnail, .thumbnailButton) { width: var(--thumbnail-width); height: var(--thumbnail-height); box-sizing: border-box; }
 .grid[data-view="list"] .thumbnailPlaceholder svg { width: 16px; height: 16px; }
 .thumbnailButton { display: block; padding: 0; overflow: hidden; border: 0; background: #edf0f2; cursor: zoom-in; }
 .grid[data-view="list"] :is(.cardBody, .cardInfo, .cardHeading, .cardMeta) { display: contents; }
@@ -144,11 +149,21 @@
 .grid[data-view="list"] .cardFooter { position: relative; grid-area: 1 / 6; margin: 0; }
 .grid[data-view="list"] .actions { justify-content: flex-end; gap: 4px; }
 @media (min-width: 951px) {
+  .listColumns span:not(:first-child),
+  .grid[data-view="list"] :is(.cardMeta > span, .status) { text-align: center; }
   .grid[data-view="list"] .actions { justify-content: center; }
+}
+@media (min-width: 951px) and (pointer: fine) {
+  .grid[data-view="list"] { --thumbnail-width: 44px; --thumbnail-height: 32px; }
+  .grid[data-view="list"] .card { padding-block: 6px; }
+  .grid[data-view="list"] .cardHeading h2 { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .grid[data-view="list"] .actions { flex-wrap: nowrap; }
+  .grid[data-view="list"] .actions button { min-height: 32px; padding-inline: 10px; font-size: 12px; white-space: nowrap; }
+  .grid[data-view="list"] .actions .moreButton { min-width: 32px; padding-inline: 0; }
 }
 .grid[data-view="list"] .actions .moreButton { margin: 0; }
 .grid[data-view="list"] .temporaryNote { grid-column: 2 / -1; }
-.grid[data-view="list"] .card:has(.worldLink:hover) { box-shadow: inset 3px 0 var(--action); }
+.grid[data-view="list"] .card:not([data-imported="true"]):is(:hover, :focus-within) { background: #f0f6ff; }
 .grid[data-view="list"] .secondaryActions { position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; flex-direction: column; width: 180px; margin: 0; padding: 6px; border: 1px solid #dbe5f2; border-radius: 8px; background: #fff; box-shadow: 0 8px 24px #0b173026; }
 .grid[data-view="list"] .secondaryActions button { text-align: left; }
 .grid[data-view="list"] .secondaryActions .danger { margin-left: 0; }

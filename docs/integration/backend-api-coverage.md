@@ -6,6 +6,18 @@
 
 2026-11-30 검토: 최근 변경은 기존 저장 경로에서 내부 공간 `scanSlot.kind=INTERIOR`, `interiorPartition`, `doorControlMode`, `scanAppearance`, 카메라별 `projectionSample` 및 모델·재질·텍스처 전체 묶음을 보존하는 작업이다. 별도 밝기·문 제어 API는 필요 없다. [최신 변경 및 인수 조건](editor-scan-viewer-update-2026-11-25.md)을 함께 전달한다. native API의 BE 반영 보고와 실제 FE 왕복 검증을 아래에서 구분한다.
 
+## 2026-12-16 단일 설비 관제 점검
+
+조명용 변압기반 최신 저장본 한 건에서 확인했다. 이번 화면 변경은 기존 API 경로와 프로젝트 저장 형식을 유지한다.
+
+| 화면과 요청 | 확인 결과 | 후속 확인 |
+|---|---|---|
+| 뷰어 상세 정보 · `GET /api/v1/equipment-mappings` | 외부 프로젝트 ID와 설비 ID로 조회했을 때 404를 받아 매핑 대기로 표시했다. | 에디터에서 지정한 센서 위치를 바탕으로 백엔드가 매핑한 뒤 같은 조합으로 함체 UID를 재조회한다. 시리얼 조회만으로 연결 완료를 판단하지 않는다. |
+| 운영 관리 · `GET /api/v1/projects/{serverProjectId}/operations` | 로컬과 배포 주소를 각각 Origin으로 지정해도 404가 반환됐다. 운영대장 조회 실패 중에는 화면의 0건을 무경보로 해석할 수 없다. | 서버 프로젝트 ID로 요청한 경로와 운영대장 초기화 상태를 확인한다. |
+| 알림 → 경고 확인 · `POST /api/v1/alarms/{alarmId}/ack` | 시뮬레이션으로 해당 ROI와 가상 카메라가 열리는 동작을 확인했다. 서버 ACK는 아직 연결되지 않았다. | 실제 사건의 설비와 ROI 식별자를 프론트 구성에 대응시키고 확인자·처리 시각을 재조회한다. |
+
+센서 12개에 서버 센서 ID가 없었고 비전 2개에 샘플이 활성화된 상태였다. 실측 영상과 온도·초음파 수신은 장치 연결 후 별도로 검증한다. [가상 카메라와 경고 확인 동작](../viewer/project-bundle-and-scan-runtime.md) 참고.
+
 ## 공통 규칙
 
 2026-11-20: BE v1.0 전달서에서 native 자산 API 운영 반영을 보고했다. FE ZIP 자동 초안 저장·재시도·미지 키와 ROI 원문 보존 및 실제 GET/OPTIONS 결과는 [ZIP 적용 결과](zip-import-persistence-integration.md)를 따른다. 아래 신규 제안 표기는 당시 요청 이력이며 운영 ZIP 왕복 완료를 뜻하지 않는다.

@@ -154,7 +154,7 @@ export function createSimulationSnapshot({ equipmentId, modelVersion, rois, sele
       measuredAt, staleAfterMs: 60000, quality: "GOOD", dataSource: "SIMULATION",
       temperatureGrid: thermalGrids[sensor.id] ?? grid,
     }));
-  return { readings, hotspots, frames, grid, alarms: alarm ? [{ id: `simulation:${alarm.sequence}`, roiId: selectedRoiId,
-    name: selected?.name ?? "설비", severity: alarm.severity, occurredAt: alarm.measuredAt,
+  return { readings, hotspots, frames, grid, alarms: alarm ? [{ id: `simulation:${alarm.sequence}`, roiId: alarm.roiId ?? selectedRoiId,
+    name: alarm.name ?? selected?.name ?? "설비", severity: alarm.severity, occurredAt: alarm.measuredAt,
     message: "개발자 테스트 도구에서 주입한 경고입니다.", dataSource: "SIMULATION" }] : [] };
 }

@@ -12,7 +12,7 @@ export default function ViewerLoadingScreen({ equipmentId, projectName, projectL
   const detail = projectLoading ? "프로젝트 화면을 준비하고 있습니다." : "잠시만 기다려 주세요.";
 
   return <div className={`${styles.backdrop} ${projectLoading ? styles.fullPage : ""}`} role="status" aria-live="polite" aria-busy="true">
-    <div className={styles.panel}>
+    <div className={styles.panel} data-viewer-popup>
       {projectName && <p className={styles.project}>{projectName}</p>}
       <h1>관제 화면 준비 중</h1>
       <p className={styles.detail}>{detail}</p>

@@ -135,6 +135,7 @@ function SavedWorldViewer({ project, requestedEquipmentId, operationsSection, op
   const snapshotRequest = useMemo(() => ({ scope: snapshotScope, targetId: snapshotTargetId, theme, layout }), [snapshotScope, snapshotTargetId, theme, layout]);
   const [viewerCameraMemory] = useState(() => new Map());
   const [snapshot, setSnapshot] = useState(null);
+  const [menuCollapsed, setMenuCollapsed] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => startsInSingleEquipmentView || window.matchMedia("(max-width: 1100px)").matches);
   const [compactLayout, setCompactLayout] = useState(() => window.matchMedia("(max-width: 1100px)").matches);
   useEffect(() => {
@@ -143,7 +144,6 @@ function SavedWorldViewer({ project, requestedEquipmentId, operationsSection, op
     query.addEventListener("change", update);
     return () => query.removeEventListener("change", update);
   }, []);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [rightPanel, setRightPanel] = useState(null);
   const detailOpen = rightPanel === "DETAIL";
   const panelVisible = detailOpen || ((showEquipment || equipmentDetail) && ["ROI", "AUDIO", "THERMAL", "ALARMS"].includes(rightPanel));
@@ -358,9 +358,6 @@ function SavedWorldViewer({ project, requestedEquipmentId, operationsSection, op
     if (!sidebarVisible && compactLayout) setRightPanel(null);
     setSidebarCollapsed(sidebarVisible);
   }
-  function toggleMenu() {
-    setMobileMenuOpen((value) => !value);
-  }
   function goHome() {
     if (window.confirm("관측 화면을 나가 프로젝트 목록으로 돌아가시겠습니까?")) navigateTo("/projects");
   }
@@ -376,14 +373,14 @@ function SavedWorldViewer({ project, requestedEquipmentId, operationsSection, op
   return <div className={portalStyles.page} data-theme={theme}>
     <TemporaryProjectNotice projectId={project.id} />
     <div className={activeService ? portalStyles.worldViewInactive : undefined} inert={Boolean(activeService)} aria-hidden={activeService ? true : undefined}>
-    <WorldMenu open={mobileMenuOpen} onToggle={toggleMenu} sidebarOpen={sidebarVisible} onSidebarToggle={toggleSidebar}
-      detailOpen={detailOpen} onDetailToggle={() => setDetailOpen((value) => !value)}
-      activeService={activeService} onServiceChange={setActiveService}
-      onHome={goHome} notificationCount={operations.data.notifications.filter((item) => item.status === "미확인").length} />
-
     <ViewerOverlayContext value={overlayHosts}>
-    <div ref={overlayLayoutRef} className={viewerStyles.layout} data-sidebar={sidebarVisible} data-panel={panelVisible}
+    <div ref={overlayLayoutRef} className={viewerStyles.layout} data-menu-collapsed={menuCollapsed} data-sidebar={sidebarVisible} data-panel={panelVisible}
       data-camera-list={Boolean((showEquipment || equipmentDetail) && layout.viewerPreset?.virtualCameras?.[equipmentId]?.length)}>
+      <WorldMenu collapsed={menuCollapsed} onToggle={() => setMenuCollapsed((value) => !value)}
+        sidebarOpen={sidebarVisible} onSidebarToggle={toggleSidebar}
+        detailOpen={detailOpen} onDetailToggle={() => setDetailOpen((value) => !value)}
+        activeService={activeService} onServiceChange={setActiveService}
+        onHome={goHome} notificationCount={operations.data.notifications.filter((item) => item.status === "미확인").length} />
       <aside className={`${portalStyles.sidebar} ${sidebarVisible ? "" : portalStyles.sidebarCollapsed}`} data-camera-safe-ui={sidebarVisible ? "left" : undefined} aria-label="프로젝트 관측 메뉴" inert={!sidebarVisible}>
         <div className={portalStyles.workspace}>
           <button type="button" className={portalStyles.collapseButton} onClick={toggleSidebar} aria-label="좌측 패널 접기" title="좌측 패널 접기" aria-expanded={sidebarVisible}>

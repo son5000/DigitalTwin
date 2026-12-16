@@ -1,4 +1,4 @@
-.dock { --sim-bg: var(--portal-panel, #182732); --sim-surface: var(--portal-surface, #243746); --sim-text: var(--portal-text, #eaf2f6); --sim-muted: var(--portal-muted, #a9b8c4); --sim-border: var(--portal-border, #456071); position: absolute; z-index: 32; top: 58px; left: max(80px, calc(env(safe-area-inset-left) + 68px)); width: min(368px, calc(100% - 96px)); color: var(--sim-text); font-size: 12px; line-height: 1.45; }
+.dock { --sim-bg: var(--portal-panel, #182732); --sim-surface: var(--portal-surface, #243746); --sim-text: var(--portal-text, #eaf2f6); --sim-muted: var(--portal-muted, #a9b8c4); --sim-border: var(--portal-border, #456071); position: absolute; z-index: 32; top: 58px; left: var(--overlay-left, 80px); width: min(368px, calc(100% - var(--overlay-left, 80px) - var(--overlay-right, 16px))); color: var(--sim-text); font-size: 12px; line-height: 1.45; }
 .dock :is(button, input, select) { font: inherit; color: inherit; }
 .dock :is(button, select, input[type="number"]) { min-height: 36px; border: 1px solid var(--sim-border); border-radius: 6px; background: var(--sim-surface); }
 .dock button { padding: 6px 10px; cursor: pointer; }
@@ -61,6 +61,6 @@
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .actions .primary { border-color: var(--portal-blue, #469beb); background: color-mix(in srgb, var(--portal-blue, #469beb) 24%, var(--sim-surface)); font-weight: 650; }
 .dock button:disabled { cursor: not-allowed; opacity: .48; }
-@media (max-width: 760px) { .dock { top: 56px; left: max(72px, calc(env(safe-area-inset-left) + 64px)); width: min(368px, calc(100% - 84px)); } }
+@media (max-width: 760px) { .dock { top: 56px; } }
 @media (pointer: coarse) { .dock :is(button, select, input[type="number"]), .switch { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .zone[data-active="true"] .signalDot { animation: none; } }

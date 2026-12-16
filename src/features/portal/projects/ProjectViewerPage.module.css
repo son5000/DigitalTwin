@@ -1,4 +1,19 @@
-.layout { --overlay-top: max(12px, env(safe-area-inset-top)); --overlay-bottom: max(12px, env(safe-area-inset-bottom)); --overlay-left: max(80px, calc(env(safe-area-inset-left) + 68px)); --overlay-right: max(12px, env(safe-area-inset-right)); --viewer-panel-width: min(320px, calc(100% - var(--overlay-left) - var(--overlay-right))); --controls-offset: 62px; --tools-offset: 48px; position: absolute; inset: 0; }
+.layout {
+  --world-menu-width: 120px;
+  --world-handle-width: 28px;
+  --world-menu-gap: 12px;
+  --world-menu-end: calc(max(var(--world-menu-gap), env(safe-area-inset-left)) + var(--world-menu-width));
+  --overlay-left: calc(var(--world-menu-end) + var(--world-handle-width) + var(--world-menu-gap));
+  --overlay-right: max(12px, env(safe-area-inset-right));
+  --overlay-top: max(12px, env(safe-area-inset-top));
+  --overlay-bottom: max(12px, env(safe-area-inset-bottom));
+  --viewer-panel-width: min(320px, calc(100% - var(--overlay-left) - var(--overlay-right)));
+  --controls-offset: 62px;
+  --tools-offset: 48px;
+  position: absolute;
+  inset: 0;
+}
+.layout[data-menu-collapsed="true"] { --world-menu-end: env(safe-area-inset-left, 0px); }
 .world { position: absolute; inset: 0; min-width: 0; min-height: 0; background: var(--portal-bg); }
 .layout > aside { position: absolute; z-index: 33; top: var(--overlay-top); bottom: calc(var(--overlay-bottom) + var(--controls-offset)); left: var(--overlay-left); width: min(260px, calc(100% - var(--overlay-left) - var(--overlay-right))); min-height: 0; border-radius: 3px; box-shadow: none; background: var(--portal-panel); }
 .panelHost { position: absolute; z-index: 25; display: none; top: calc(var(--overlay-top) + var(--tools-offset)); right: var(--overlay-right); bottom: calc(var(--overlay-bottom) + var(--controls-offset)); width: var(--viewer-panel-width); min-width: 0; min-height: 0; }
@@ -21,6 +36,19 @@
 .controlDock > div:last-child output { min-width: 52px; font-size: 12px; }
 .panelHost h2 { overflow-wrap: anywhere; }
 
+/* 월드의 패널·목록과 레이아웃 밖에 표시되는 안내 팝업. 상시 도구와 상태 표시점은 제외한다. */
+.layout :is(aside, nav[data-camera-safe-ui], dialog, [role="dialog"], [data-viewer-control] > section, [role="alert"], [role="status"]),
+[data-viewer-popup] {
+  &,
+  & :where(
+    article, section, header, nav, div, figure, img, canvas, svg, p, ul, ol, li, dl, details, summary,
+    form, fieldset, label, input, select, textarea, button:not([data-corner])
+  ) {
+    /* 공용 에디터와 버튼 피드백 모듈의 모서리 지정만 덮어쓴다. */
+    border-radius: 0 !important;
+  }
+}
+
 /* Viewer-only chrome: shared editor controls keep their own layout and theme. */
 .layout .sceneTools button,
 .layout .controlDock [data-viewer-control="doors"] section button,
@@ -33,7 +61,8 @@
   transition: border-color .18s ease, color .18s ease, box-shadow .18s ease;
 }
 .layout .sceneTools button { font-weight: 500; letter-spacing: -.01em; }
-.layout .sceneTools button > svg { color: var(--viewer-accent); }
+.layout .sceneTools button > svg { color: #76c6ff; }
+[data-theme="light"] .layout .sceneTools button > svg { color: #1264b2; }
 .layout .sceneTools button:not(:disabled):hover,
 .layout .controlDock [data-viewer-control="doors"] section button:not(:disabled):hover {
   border-color: transparent var(--viewer-accent) var(--viewer-accent) transparent;
@@ -72,12 +101,13 @@
 }
 
 @media (max-width: 1100px) {
+  .layout { --world-menu-width: 56px; }
   .layout > aside { top: calc(var(--overlay-top) + var(--tools-offset)); }
   .layout[data-sidebar="true"] .sceneTools { left: var(--overlay-left); }
 }
 
 @media (max-width: 760px) {
-  .layout { --overlay-left: max(72px, calc(env(safe-area-inset-left) + 64px)); --overlay-right: max(8px, env(safe-area-inset-right)); }
+  .layout { --world-menu-gap: 8px; --overlay-right: max(8px, env(safe-area-inset-right)); }
   .layout > aside, .panelHost { max-height: 45dvh; width: calc(100% - var(--overlay-left) - var(--overlay-right)); }
   .sceneTools button { flex: 1 1 auto; }
   .controlDock [data-viewer-control="doors"] { flex: 1 1 160px; }
@@ -93,6 +123,7 @@
 }
 
 @media (pointer: coarse) {
+  .layout { --world-handle-width: 36px; }
   .controlDock { --viewer-control-height: 44px; }
   .sceneTools button { min-height: 44px; }
 }

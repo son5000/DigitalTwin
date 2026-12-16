@@ -109,7 +109,8 @@ export default function useViewerSimulation({ allowed, equipment, equipmentId, m
   }), [zones, scoped, sensors, snapshot, now, pulse.activeZoneIds]);
   const triggerAlarm = (severity) => {
     const measuredAt = new Date().toISOString();
-    setAlarm((current) => ({ sequence: (current?.sequence ?? 0) + 1, severity, measuredAt }));
+    const name = scoped.find((roi) => roi.id === targetId)?.name ?? "설비";
+    setAlarm((current) => ({ sequence: (current?.sequence ?? 0) + 1, severity, measuredAt, roiId: targetId, name }));
     setPulse((current) => ({ sequence: current.sequence + 1, measuredAt, values, activeZoneIds: current.activeZoneIds }));
   };
   const clear = () => { setAutomatic(false); setPulse((current) => ({ ...current, measuredAt: null, values: null, activeZoneIds: [] })); setAlarm(null); };
