@@ -10,6 +10,7 @@ import { observationPlane } from "../model/observationGeometry.js";
 import { projectPoint } from "../model/imageHomography.js";
 import { imageSurfaceMatrix, resolveImageSurface, regionImageSurface } from "../model/textureSurfaceMapping.js";
 import { isProjectionVisible, pickVisionProjection } from "./visionProjectionPicking.js";
+import { usesVisionCamera } from "../model/visionSurfaceBinding.js";
 
 export function projectionMeshes(root) {
   const result = [];
@@ -150,9 +151,9 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
     clearTargets(state);
     state.texture?.dispose(); state.depthLayers.forEach((layer) => layer.target.dispose()); state.depthMaterial?.dispose();
   }
-  function createState(sensor) {
+  function createState(sensor, surfaceMapped) {
     const kind = normalizeSensorProjection(sensor.textureProjection).kind;
-    const state = { id: sensor.id, kind, depthLayers: new Map(), depthMaterial: kind === "THERMAL" ? new THREE.ShaderMaterial({
+    const state = { id: sensor.id, kind, surfaceMapped, depthLayers: new Map(), depthMaterial: !surfaceMapped ? new THREE.ShaderMaterial({
       vertexShader: depthVertexShader, fragmentShader: depthFragmentShader, uniforms: { cameraFar: { value: 10 } }, side: THREE.DoubleSide,
     }) : null, camera: new THREE.PerspectiveCamera(), targets: [], generation: 0, texture: null };
     return state;
@@ -178,12 +179,13 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
       const errors = [];
       for (const [id, state] of states) if (!activeIds.has(id)) { clearState(state); states.delete(id); }
       for (const [sourceIndex, sensor] of active.entries()) {
-        const p = normalizeSensorProjection(sensor.textureProjection), surfaceMapped = p.kind === "VISION", marker = markers.get(sensor.id);
+        const p = normalizeSensorProjection(sensor.textureProjection), marker = markers.get(sensor.id);
+        const vision = p.kind === "VISION", surfaceMapped = vision && !usesVisionCamera(sensor);
         const entry = renderedEquipment.get(p.equipmentId ?? sensor.equipmentIds?.[0]);
         if (!entry || (!surfaceMapped && !marker)) { const previous = states.get(sensor.id); if (previous) { clearState(previous); states.delete(sensor.id); } continue; }
         let state = states.get(sensor.id);
-        if (state && state.kind !== p.kind) { clearState(state); states.delete(sensor.id); state = null; }
-        if (!state) { state = createState(sensor); states.set(sensor.id, state); }
+        if (state && (state.kind !== p.kind || state.surfaceMapped !== surfaceMapped)) { clearState(state); states.delete(sensor.id); state = null; }
+        if (!state) { state = createState(sensor, surfaceMapped); states.set(sensor.id, state); }
         const combinedDoorSurface = p.surfaceId === "front-doors-outside" || p.surfaceId === "rear-doors-outside";
         const roots = [["ACTUAL", entry.actual], ["PROXY", entry.proxy]].filter(([kind, root]) => root
           && (p.target === "BOTH" || p.target === kind) && (!combinedDoorSurface || kind === "PROXY"));
@@ -250,8 +252,8 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
                 side: THREE.DoubleSide, forceSinglePass: !surfaceMapped, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
               // Keep dense meshes continuous; sprites test only their centres and leave gaps.
               const overlay = object.isPoints ? new THREE.Points(object.geometry, material) : new THREE.Mesh(object.geometry, material);
-              overlay.userData.monitoringOverlay = true; overlay.userData.thermalProjection = !surfaceMapped;
-              if (!surfaceMapped) overlay.userData.thermalSensorId = sensor.id;
+              overlay.userData.monitoringOverlay = true; overlay.userData.thermalProjection = !vision;
+              if (!vision) overlay.userData.thermalSensorId = sensor.id;
               overlay.raycast = () => {}; overlay.visible = false;
               object.add(overlay); state.targets.push({ overlay, object, kind });
             }
@@ -277,7 +279,7 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
             new THREE.TextureLoader().load(url, accept, undefined, () => { if (!disposed && generation === state.generation) { state.error = "영상을 불러오지 못했습니다. 이미지 주소와 접근 권한을 확인하세요."; reportCommunicationError({}, { media: true }); } });
           }
         }
-        const enabled = (surfaceMapped && options.continuousVision) || !projectionMode || projectionMode === p.kind;
+        const enabled = (vision && options.continuousVision) || !projectionMode || projectionMode === p.kind;
         const show = Boolean(enabled && !(p.kind === "THERMAL" && options.hiddenThermalSensorIds?.includes(sensor.id))
           && frame && state.ready && ((frame.sample && state.displayedFrame?.sample) || isFreshMeasurement(state.displayedFrame, options.now)));
         if (enabled && state.error) errors.push(`${sensor.name}: ${state.error}`);
@@ -314,7 +316,7 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
         const imageTransform = sensorImageTransform(sensor).targetUvToCropUv;
         const sensorFrustum = surfaceMapped ? null : new THREE.Frustum().setFromProjectionMatrix(projection);
         for (const { overlay, object, kind } of state.targets) {
-          overlay.renderOrder = surfaceMapped ? 3 + p.layerOrder / 1000 + sourceIndex / 10000000 : 4;
+          overlay.renderOrder = vision ? 3 + p.layerOrder / 1000 + sourceIndex / 10000000 : 4;
           object.updateWorldMatrix(true, false);
           overlay.visible = show && visible(object) && (!sensorFrustum || sensorFrustum.intersectsObject(object))
             && !(kind === "PROXY" && p.surfaceId && !surface);
@@ -334,7 +336,7 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
           p.perspective.source.forEach((point, index) => u.sourceQuad.value[index].set(...point));
           u.crop.value.set(p.cropX, p.cropY, Math.min(p.cropWidth, 1 - p.cropX), Math.min(p.cropHeight, 1 - p.cropY));
           u.thermalGridSize.value.set(frame?.temperatureGrid?.width ?? 1, frame?.temperatureGrid?.height ?? 1);
-          u.opacity.value = p.opacity * (surfaceMapped && options.continuousVision ? 1 : options.opacity ?? 1) * (entry.layerSource?.[kind]?.opacity ?? (kind === "PROXY" ? entry.item.enclosure?.opacity ?? entry.item.appearance?.opacity ?? 1 : 1));
+          u.opacity.value = p.opacity * (vision && options.continuousVision ? 1 : options.opacity ?? 1) * (entry.layerSource?.[kind]?.opacity ?? (kind === "PROXY" ? entry.item.enclosure?.opacity ?? entry.item.appearance?.opacity ?? 1 : 1));
         }
       }
       const error = [...new Set(errors)].join(" · ");
@@ -360,7 +362,7 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
         if (!state?.ready || p.kind !== kind || (sensorId && sensor.id !== sensorId)
           || (p.equipmentId ?? sensor.equipmentIds?.[0]) !== equipmentId) continue;
         const hit = pickVisionProjection(state.targets, raycaster, (candidate) => {
-          if (kind !== "THERMAL") return true;
+          if (state.surfaceMapped) return true;
           const grid = state.displayedFrame?.temperatureGrid;
           if (grid) {
             const [u, v] = candidate.sourceUv;

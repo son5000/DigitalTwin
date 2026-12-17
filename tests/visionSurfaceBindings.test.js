@@ -10,7 +10,8 @@ import { getSetupStepValidation } from "../src/features/digitalTwin/editor/model
 import { createEquipmentCoordinateFrame } from "../src/features/digitalTwin/editor/model/equipmentCoordinateFrame.js";
 import { fetchProjectionFrames } from "../src/features/digitalTwin/editor/model/sensorFramePolling.js";
 import { sensorProjectionFrame } from "../src/features/digitalTwin/editor/model/sensorProjection.js";
-import { canShareVisionSource } from "../src/features/digitalTwin/editor/model/visionSurfaceBinding.js";
+import { canShareVisionSource, visionProjectionSettings, usesVisionCamera } from "../src/features/digitalTwin/editor/model/visionSurfaceBinding.js";
+import { sensorLookupChanges } from "../src/features/digitalTwin/editor/model/sensorLookup.js";
 import { imagePointUv } from "../src/features/digitalTwin/editor/model/imageObservation.js";
 import { encodeProjectZip, decodeProjectFile, projectBundleName } from "../src/features/portal/projects/projectBundleFiles.js";
 import { readProjectArchive, writeProjectArchive } from "../src/features/portal/projects/projectArchive.js";
@@ -20,6 +21,63 @@ equipment.metadata.coordinateFrame = createEquipmentCoordinateFrame(equipment, {
 const imageConnection = (id, projection = {}) => normalizeSensorBinding({ id, name: id, equipmentIds: [equipment.id],
   placementMode: "IMAGE_ONLY", capabilities: ["VISION"], serialNumber: "VISION-01", serverSensorId: "device-01",
   textureProjection: normalizeSensorProjection({ enabled: true, kind: "VISION", equipmentId: equipment.id, target: "ACTUAL", ...projection }) });
+
+test("server vision uses a hidden camera pose, depth and FOV, then switches to a picked surface", async () => {
+  const server = await createServer({ configFile: false, envDir: false, server: { middlewareMode: true, hmr: false, ws: false, watch: null },
+    optimizeDeps: { noDiscovery: true, include: [] }, resolve: { alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) } } });
+  const host = new THREE.Group(), scan = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), new THREE.MeshBasicMaterial());
+  const blocker = new THREE.Mesh(new THREE.PlaneGeometry(.4, .4), new THREE.MeshBasicMaterial());
+  scan.position.set(0, 1, 0); blocker.position.set(1, 1, 1); host.add(scan, blocker);
+  const renderedEquipment = new Map([["E1", { object: host, actual: scan, proxy: blocker, item: equipment }]]);
+  const originalLoad = THREE.TextureLoader.prototype.load;
+  let markers, layer;
+  try {
+    const { createSensorSceneLayer } = await server.ssrLoadModule("/src/features/digitalTwin/editor/three/sensorSceneLayer.js");
+    const { bindSensorProjectionLayer } = await server.ssrLoadModule("/src/features/digitalTwin/editor/three/sensorProjectionLayer.js");
+    const local = { id: "cam", capabilities: ["VISION"], equipmentIds: ["E1"], fieldOfView: 40, aspectRatio: 1,
+      near: .1, far: 3, position: { x: 0, y: 1, z: 2 }, rotation: { x: Math.PI / 2, y: 0, z: 0 } };
+    const camera = { ...local, ...sensorLookupChanges({ id: "29", serialNumber: "SDK:cam" }, local, "E1") };
+    assert.equal(usesVisionCamera(camera), true);
+    assert.equal(usesVisionCamera({ ...camera, placementMode: "IMAGE_ONLY" }), false);
+    const now = Date.now(), url = "https://example.com/frame.jpg";
+    const options = { now, textures: [{ sensorId: "29", kind: "VISION", quality: "GOOD", measuredAt: new Date(now).toISOString(), url }] };
+    THREE.TextureLoader.prototype.load = (src, accept) => { assert.equal(src, url); accept(new THREE.Texture()); };
+    markers = createSensorSceneLayer({ root: host, renderedEquipment, origin: {}, defaultOverlayVisible: false });
+    markers.update({ sensors: [camera] });
+    const marker = markers.markers.get("cam");
+    assert.equal(marker.visible, false);
+    const renderer = { getRenderTarget: () => null, getViewport: v => v, getScissor: v => v, getScissorTest: () => false,
+      getClearColor: c => c, getClearAlpha: () => 1, setRenderTarget() {}, setViewport() {}, setScissor() {},
+      setScissorTest() {}, setClearColor() {}, clear() {}, render(scene) { scene.updateMatrixWorld(true); } };
+    layer = bindSensorProjectionLayer({ renderer, renderedEquipment, markers: markers.markers, getOptions: () => options, getSensors: () => [camera] });
+    const pick = (x = 0) => layer.pickObservationSurface("VISION", "E1", new THREE.Raycaster(new THREE.Vector3(x, 1, 3), new THREE.Vector3(0, 0, -1)));
+    layer.update();
+    assert.equal(pick().object, scan);
+    assert.equal(pick(1.2), null);
+    assert.equal(scan.children[0].userData.thermalProjection, false);
+    camera.textureProjection = { ...camera.textureProjection, target: "ACTUAL" };
+    assert.equal(pick(.6).object, scan);
+    blocker.position.x = .3;
+    layer.update();
+    assert.equal(pick(.6), null, "The camera ray is blocked even though the viewer ray misses the door");
+    blocker.position.x = 1;
+    marker.rotation.set(-Math.PI / 2, 0, 0);
+    layer.update();
+    assert.equal(pick(), null);
+    assert.equal(layer.isVisible("cam"), false);
+    camera.textureProjection = visionProjectionSettings(camera, "E1", "SURFACE", "ACTUAL");
+    options.mode = "MODEL"; options.continuousVision = true;
+    layer.update();
+    assert.equal(pick().object, scan);
+    options.now += 61000;
+    layer.update();
+    assert.equal(layer.isVisible("cam"), false);
+  } finally {
+    layer?.dispose(); markers?.dispose(); THREE.TextureLoader.prototype.load = originalLoad;
+    for (const mesh of [scan, blocker]) { mesh.geometry.dispose(); mesh.material.dispose(); }
+    await server.close();
+  }
+});
 
 test("image-only connections need identity but no pose, optics or physical calibration", () => {
   const sensor = imageConnection("image");

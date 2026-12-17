@@ -1,9 +1,35 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createServer } from "vite";
-import { normalizeSensorLookup, sensorLookupChanges, sensorLookupPath, sensorSerialChanges, sensorLookupErrorMessage } from "../src/features/digitalTwin/editor/model/sensorLookup.js";
+import { normalizeSensorLookup, sensorLookupChanges, sensorLookupPath, sensorSerialChanges, sensorLookupErrorMessage, visionTestSensorId } from "../src/features/digitalTwin/editor/model/sensorLookup.js";
 
 const sensor = { id: "server-1", serialNumber: "CAM-001", equipmentId: "equipment-1" };
+test("checkguard는 비전 카메라에서만 4번 테스트 영상을 조회한다", async () => {
+  const camera = { serialNumber: "checkguard", capabilities: ["VISION"] };
+  const id = visionTestSensorId(camera);
+  assert.equal(id, "4");
+  for (const kind of ["THERMAL", "ULTRASONIC"])
+    assert.equal(visionTestSensorId({ ...camera, capabilities: [kind] }), null);
+  for (const serialNumber of ["CAM-001", "testcase", "CheckGuard"])
+    assert.equal(visionTestSensorId({ ...camera, serialNumber }), null);
+  const base = "https://checklab.co.kr/api/fe/v1";
+  const server = await createServer({ configFile: false, envDir: false, optimizeDeps: { noDiscovery: true, entries: [] }, server: { middlewareMode: true, hmr: false }, define: { "import.meta.env.VITE_MONITORING_API_BASE": JSON.stringify(base) } });
+  const originalFetch = globalThis.fetch;
+  try {
+    const { getSensorFrame } = await server.ssrLoadModule("/src/features/digitalTwin/editor/api/monitoringClient.js");
+    const frame = { sensorId: "4", kind: "VISION", measuredAt: "2026-12-16T07:36:27.091054Z", url: "/api/fe/v1/sensors/4/frames/test.jpg" };
+    globalThis.fetch = async (url, options) => {
+      assert.equal(url, base + "/sensors/4/frame?kind=VISION");
+      assert.equal(options.cache, "no-store");
+      return Response.json(frame);
+    };
+    const result = await getSensorFrame(id, undefined, "VISION");
+    assert.equal(result.url, base + "/sensors/4/frames/test.jpg");
+    assert.equal(result.measuredAt, frame.measuredAt);
+    frame.sensorId = "5";
+    await assert.rejects(getSensorFrame(id, undefined, "VISION"), /센서 영상 응답/);
+  } finally { globalThis.fetch = originalFetch; await server.close(); }
+});
 test("시리얼은 대소문자와 선행 0을 보존하며 쿼리를 안전하게 인코딩한다", () => {
   const path = sensorLookupPath(" 00a +/&? ", "설비 /1");
   const query = new URL(path, "https://test.invalid").searchParams;
@@ -60,6 +86,42 @@ test("시리얼 변경은 이전 서버 식별·영상·보정 정보를 해제�
   assert.deepEqual(cleared.reportedCapabilities, []);
   assert.equal(cleared.calibrationConfirmationFrame, null);
 });
+test("SDK 시리얼의 연결 정보와 비전 영상을 조회하고 프로젝트에는 식별 정보만 반영한다", async () => {
+  const server = await createServer({ configFile: false, envDir: false, optimizeDeps: { noDiscovery: true, entries: [] }, server: { middlewareMode: true, hmr: false, ws: false }, define: { "import.meta.env.VITE_MONITORING_API_BASE": JSON.stringify("https://sensor.invalid/api/fe/v1") } });
+  const originalFetch = globalThis.fetch;
+  try {
+    const { lookupSensor, getSensorFrame } = await server.ssrLoadModule("/src/features/digitalTwin/editor/api/monitoringClient.js");
+    const serialNumber = "SDK:cm5-edge:cam-001";
+    const details = { status: "ACTIVE", edgeNodeId: "5", slotId: "7" };
+    const camera = { ...sensor, serialNumber, id: "29", capabilities: ["VISION"], ...details };
+    const paths = [];
+    globalThis.fetch = async (url) => {
+      paths.push(url);
+      return paths.length === 1 ? Response.json({ sensor: camera })
+        : Response.json({ sensorId: "29", kind: "VISION", measuredAt: "2026-12-16T07:58:59Z",
+          resolution: { width: 640, height: 480 }, url: "/api/fe/v1/sensors/29/frames/image.jpg" });
+    };
+    const responses = [];
+    const record = (response) => responses.push(response);
+    const identity = await lookupSensor(serialNumber, sensor.equipmentId, undefined, record);
+    assert.equal(responses[0].status, 200);
+    assert.deepEqual(responses[0].body, { sensor: camera });
+    assert.deepEqual(identity.details, details);
+    const binding = sensorLookupChanges(identity, {}, sensor.equipmentId);
+    assert.equal(binding.dataSource, "SERVER");
+    assert.equal(binding.details, undefined);
+    assert.equal(binding.frameUrl, undefined);
+    const frame = await getSensorFrame(binding.serverSensorId, undefined, "VISION", record);
+    assert.equal(responses[1].body.url, "/api/fe/v1/sensors/29/frames/image.jpg");
+    assert.equal(responses[1].body.dataSource, undefined);
+    assert.deepEqual(paths, [
+      "https://sensor.invalid/api/fe/v1/sensors/by-serial?serialNumber=SDK%3Acm5-edge%3Acam-001&equipmentId=equipment-1",
+      "https://sensor.invalid/api/fe/v1/sensors/29/frame?kind=VISION",
+    ]);
+    assert.equal(frame.url, "https://sensor.invalid/api/fe/v1/sensors/29/frames/image.jpg");
+    assert.deepEqual(frame.resolution, { width: 640, height: 480 });
+  } finally { globalThis.fetch = originalFetch; await server.close(); }
+});
 test("조회 요청은 캐시 없이 기존 FE01 경로를 사용하고 오류 진단 정보를 보존한다", async () => {
   const server = await createServer({ configFile: false, envDir: false, optimizeDeps: { noDiscovery: true, entries: [] }, server: { middlewareMode: true, hmr: false }, define: { "import.meta.env.VITE_MONITORING_API_BASE": JSON.stringify("https://sensor.invalid/api/fe/v1") } });
   const originalFetch = globalThis.fetch;
@@ -76,13 +138,17 @@ test("조회 요청은 캐시 없이 기존 FE01 경로를 사용하고 오류 �
     const result = await lookupSensor(" CAM-001 ", "equipment-1", controller.signal);
     assert.deepEqual(result, sensor);
     globalThis.fetch = async () => new Response(JSON.stringify({ request_id: "req-404", error: { code: "NOT_FOUND", message: "Mapping not found", fields: [{ path: "equipmentId" }] } }), { status: 404 });
-    await assert.rejects(lookupSensor("CAM-001", "equipment-1"), error => {
+    let response;
+    await assert.rejects(lookupSensor("CAM-001", "equipment-1", undefined, (value) => { response = value; }), error => {
       assert.equal(error.status, 404);
       assert.equal(error.code, "NOT_FOUND");
       assert.deepEqual(error.fields, [{ path: "equipmentId" }]);
       assert.match(sensorLookupErrorMessage(error), /서버 등록 상태.*req-404/);
       return true;
     });
+    assert.equal(response.status, 404);
+    assert.equal(response.requestId, "req-404");
+    assert.equal(response.body.error.fields[0].path, "equipmentId");
     globalThis.fetch = async () => new Response(JSON.stringify({ sensor: { ...sensor, equipmentId: null } }));
     assert.equal((await lookupSensor("CAM-001", "equipment-1")).equipmentId, null);
   } finally { globalThis.fetch = originalFetch; await server.close(); }

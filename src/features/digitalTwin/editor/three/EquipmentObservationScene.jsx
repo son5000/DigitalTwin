@@ -854,6 +854,7 @@ export default function EquipmentObservationScene({
           .applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(entry.object.matrixWorld.clone().invert()));
         const surface = normal && getEnclosureSurfaces(entry.item).find((s) => (s.id === panel || (panel && s.id.startsWith(`${panel}-`))) && s.normal.dot(normal) > .9);
         sensorCallbacksRef.current.onSensorChange?.(sensor.id, { textureProjection: { ...sensor.textureProjection, target: target.kind, equipmentId: entry.item.id,
+          ...(sensor.textureProjection.kind !== "THERMAL" && { visionMapping: "SURFACE" }),
           surfaceId: surface?.id ?? "", meshPath: target.kind === "ACTUAL" ? target.path : null, meshName: hit.object.name || "선택한 부분",
           surfaceMapping: surface ? null : imageSurfaceFromMesh(hit.object, entry.object, normal) } });
         setProjectionPicking(null); setPlacementNotice(""); return;

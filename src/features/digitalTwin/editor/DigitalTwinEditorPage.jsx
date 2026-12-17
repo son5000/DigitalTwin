@@ -57,6 +57,7 @@ import useEditorTheme from "@/features/digitalTwin/editor/store/useEditorTheme";
 import FloorPlan3DScene from "@/features/digitalTwin/editor/three/FloorPlan3DScene";
 import EquipmentObservationScene from "@/features/digitalTwin/editor/three/EquipmentObservationScene";
 import MonitoringRoiWorkspace from "@/features/digitalTwin/editor/components/MonitoringRoiWorkspace";
+import EditorVisionProvider from "@/features/digitalTwin/editor/components/EditorVisionProvider";
 import FloorPlanScene from "@/features/digitalTwin/editor/three/FloorPlanScene";
 import SiteOverviewScene from "@/features/digitalTwin/editor/three/SiteOverviewScene";
 import { placeObjectsInArea } from "@/features/digitalTwin/editor/utils/siteAreaPlacement";
@@ -1348,6 +1349,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
   }
 
   return (
+    <EditorVisionProvider sensors={editor.sensorBindings} equipmentId={isMonitoringStep ? monitoringEquipmentId : null}>
     <main className={styles.editor}>
       <TemporaryProjectNotice />
       <header className={`${styles.header} ${styles.compactHeader}`}>
@@ -1769,5 +1771,6 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
       </div>
       {transitionDialog}{exitDialog}
     </main>
+    </EditorVisionProvider>
   );
 }

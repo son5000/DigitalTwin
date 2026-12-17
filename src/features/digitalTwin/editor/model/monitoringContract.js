@@ -5,6 +5,7 @@ import { normalizeSensorProjection } from "./sensorImageTransform.js";
 import { imageAnalysisTransform } from "./imageAnalysisContract.js";
 import { resolveImageSurface } from "./textureSurfaceMapping.js";
 import { equipmentScanBindings } from "./equipmentScanBindings.js";
+import { usesVisionCamera } from "./visionSurfaceBinding.js";
 
 export const MONITORING_MODES = { MODEL: "모델", VISION: "비전", THERMAL: "열화상" };
 
@@ -59,15 +60,16 @@ export function calibrationPayload(projectId, equipment, sensor, assets = []) {
   return payload;
 }
 
-// Independent image-processing contract: sensor identity links the incoming
-// frame, but physical pose, lens/FOV and viewer state do not affect this payload.
 export function imageProcessingPayload(projectId, equipment, sensor, assets = []) {
   const p = normalizeSensorProjection(sensor.textureProjection);
+  const mapping = usesVisionCamera(sensor) ? { mapping: "CAMERA_PROJECT" } : {
+    surfaceId: p.surfaceId, meshPath: p.meshPath, meshName: p.meshName, mapping: "OBJECT_SURFACE_PLANAR",
+    surface: resolveImageSurface(equipment, p), targetRegion: p.targetRegion,
+  };
   return { schemaVersion: 4, projectId, sensorId: sensor.serverSensorId ?? null, bindingId: sensor.id, serialNumber: sensor.serialNumber ?? "",
     imageTransform: imageAnalysisTransform(sensor),
     target: { equipmentId: p.equipmentId ?? equipment.id, model: modelReference(equipment, assets), representation: p.target,
-      surfaceId: p.surfaceId, meshPath: p.meshPath, meshName: p.meshName, mapping: "OBJECT_SURFACE_PLANAR",
-      surface: resolveImageSurface(equipment, p), targetRegion: p.targetRegion, layerOrder: p.layerOrder, enabled: p.enabled, opacity: p.opacity },
+      ...mapping, layerOrder: p.layerOrder, enabled: p.enabled, opacity: p.opacity },
   };
 }
 

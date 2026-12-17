@@ -10,26 +10,37 @@ const backendFeMode = monitoringApiBase.endsWith("/api/fe/v1");
 function requireLegacyMonitoring(feature) {
   if (backendFeMode) throw new Error(`${feature} API는 현재 백엔드의 FE 경로에 없습니다. 별도 연동이 필요합니다.`);
 }
-export async function monitoringRequest(path, options = {}) {
+export async function monitoringRequest(path, options = {}, onResponse) {
   if (!monitoringApiBase) throw new Error("관측 서버가 연결되지 않았습니다.");
   const response = await viewerFetch(`${monitoringApiBase}${path}`, {
     credentials: "same-origin", ...options,
     signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(10000)]) : AbortSignal.timeout(10000),
     headers: { ...(options.body ? { "Content-Type": "application/json" } : {}), ...options.headers },
   });
+  const body = response.status === 204 ? null : await response.json().catch((error) => {
+    if (response.ok) throw error;
+    return null;
+  });
+  if (onResponse && !options.signal?.aborted) {
+    onResponse({ status: response.status, requestId: body?.request_id ?? response.headers.get("x-request-id"), body });
+  }
   if (!response.ok) {
-    const body = await response.json().catch(() => null);
     const error = new Error(body?.error?.message || (response.status === 409 || response.status === 412 ? "다른 사용자가 변경했습니다. 최신 구성을 조회한 뒤 다시 저장하세요."
       : response.status === 401 || response.status === 403 ? "로그인 또는 접근 권한을 확인하세요."
         : response.status === 404 ? "해당 센서 또는 관측 데이터를 찾을 수 없습니다." : `서버 요청에 실패했습니다 (${response.status}).`));
     Object.assign(error, { status: response.status, code: body?.error?.code, fields: body?.error?.fields, requestId: body?.request_id ?? response.headers.get("x-request-id") });
     throw error;
   }
-  return response.status === 204 ? null : response.json();
+  return body;
 }
-export async function lookupSensor(serialNumber, equipmentId, signal) {
-  const result = await monitoringRequest(sensorLookupPath(serialNumber, equipmentId), { signal, cache: "no-store" });
-  return normalizeSensorLookup(result, serialNumber, equipmentId);
+export async function lookupSensor(serialNumber, equipmentId, signal, onResponse) {
+  const result = await monitoringRequest(sensorLookupPath(serialNumber, equipmentId), { signal, cache: "no-store" }, onResponse);
+  const identity = normalizeSensorLookup(result, serialNumber, equipmentId);
+  const { status, edgeNodeId, slotId } = result.sensor ?? result.data.sensor;
+  // Connection diagnostics belong to the current lookup, not the saved sensor configuration.
+  const details = Object.fromEntries(Object.entries({ status, edgeNodeId, slotId })
+    .filter(([, value]) => (typeof value === "string" && value.trim()) || Number.isSafeInteger(value)));
+  return Object.keys(details).length ? { ...identity, details } : identity;
 }
 export async function saveSensorCalibration(payload, revision = 0, signal) {
   requireLegacyMonitoring("센서 보정 저장");
@@ -41,8 +52,8 @@ export async function saveSensorCalibration(payload, revision = 0, signal) {
   if (!Number.isInteger(result?.revision) || result.revision <= revision) throw new Error("서버의 보정 저장 버전을 확인하세요.");
   return result;
 }
-export async function getSensorFrame(sensorId, signal, kind) {
-  const result = await monitoringRequest(`/sensors/${encodeURIComponent(sensorId)}/frame${kind ? `?kind=${encodeURIComponent(kind)}` : ""}`, { signal, cache: "no-store" });
+export async function getSensorFrame(sensorId, signal, kind, onResponse) {
+  const result = await monitoringRequest(`/sensors/${encodeURIComponent(sensorId)}/frame${kind ? `?kind=${encodeURIComponent(kind)}` : ""}`, { signal, cache: "no-store" }, onResponse);
   if (result?.sensorId !== sensorId || !Number.isFinite(Date.parse(result.measuredAt))) throw new Error("센서 영상 응답 형식을 확인하세요.");
   if (result.temperatureCsv != null || result.temperatureCsvUrl != null) {
     let csv = result.temperatureCsv;

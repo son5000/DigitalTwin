@@ -7,7 +7,7 @@ import { reportCommunicationError } from "../../../portal/viewer/viewerCommunica
 
 const pollMs = sensorFramePollMs(import.meta.env?.VITE_SENSOR_FRAME_POLL_MS);
 
-export default function useSensorProjectionFrames(sensors = [], suspended = false, { live = true } = {}) {
+export default function useSensorProjectionFrames(sensors = [], suspended = false, { live = true, diagnostics = false } = {}) {
   // Moving a sensor must neither restart requests nor reload its scene.
   const key = JSON.stringify(sensors.filter((sensor) => sensor.textureProjection?.enabled).flatMap((sensor) => {
     const kind = sensor.textureProjection.kind === "THERMAL" ? "THERMAL" : "VISION";
@@ -24,14 +24,17 @@ export default function useSensorProjectionFrames(sensors = [], suspended = fals
     const controller = new AbortController(); let timer;
     async function refresh() {
       const startedAt = performance.now();
-      const results = await fetchProjectionFrames(selected, { getFrame: (id, kind) => getSensorFrame(id, controller.signal, kind),
+      const responses = new Map();
+      const results = await fetchProjectionFrames(selected, { getFrame: (id, kind) => getSensorFrame(id, controller.signal, kind,
+        diagnostics ? (response) => responses.set(String(id), response) : undefined),
         loadSample: loadThermalSample, onError: (error) => reportCommunicationError(error, { signal: controller.signal }) });
       if (controller.signal.aborted) return;
-      setState({ key, frames: results.map((value) => ({ ...value, quality: value.quality ?? "GOOD" })) });
+      setState({ key, frames: results.map((value) => ({ ...value, quality: value.quality ?? "GOOD",
+        ...(diagnostics && { response: responses.get(String(value.sensorId)) }) })) });
       if (selected.some((item) => !item[3])) timer = setTimeout(refresh, nextSensorFrameDelay(pollMs, performance.now() - startedAt));
     }
     void refresh();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [key, suspended]);
+  }, [key, suspended, diagnostics]);
   return !suspended && state.key === key ? state.frames : [];
 }

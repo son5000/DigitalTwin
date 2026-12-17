@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import EquipmentObservationScene from "../three/EquipmentObservationScene";
 import useSensorProjectionFrames from "../store/useSensorProjectionFrames";
+import { EditorVisionFrames } from "../store/editorVisionFrames";
 import useRoiMonitoring from "../store/useRoiMonitoring";
 import { clampRoiRadius, getRoiReading, isObservationRoi, observationPointToRoi, roiToObservationPoint, ROI_METRICS, ROI_STATUSES } from "../model/roiMonitoring.js";
 import { readProjects } from "@/features/portal/projects/projectRepository";
@@ -91,6 +92,7 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, activePa
   const liveTelemetry = useEquipmentTelemetry(projectId, equipmentId, compatibleRois, editorMode || simulation.active || backendProject);
   const telemetry = simulation.telemetry ?? liveTelemetry;
   const projectionFrames = useSensorProjectionFrames(projectionSensors, false, { live: !editorMode && !simulation.active });
+  const editorFrames = useContext(EditorVisionFrames);
   const localCamera = useRef(null);
   const viewerCamera = editorMode && sceneProps.cameraController ? sceneProps.cameraController : localCamera;
   const virtualCameras = sceneProps.viewerPreset?.virtualCameras?.[equipmentId] ?? [];
@@ -165,8 +167,8 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, activePa
   }, [telemetry.demo, telemetry.simulated, telemetry.textures, telemetry.hotspots, equipment, equipmentId, model.version, demoFrameTime]);
   const textures = useMemo(() => {
     const sampleIds = new Set(projectionFrames.filter((frame) => frame.sample && frame.kind === "THERMAL" && frame.temperatureGrid).map((frame) => frame.bindingId));
-    return [...layerData.textures, ...projectionFrames, ...simulation.thermalFrames.filter((frame) => !sampleIds.has(frame.bindingId))];
-  }, [layerData.textures, projectionFrames, simulation.thermalFrames]);
+    return [...layerData.textures, ...projectionFrames, ...editorFrames, ...simulation.thermalFrames.filter((frame) => !sampleIds.has(frame.bindingId))];
+  }, [layerData.textures, projectionFrames, editorFrames, simulation.thermalFrames]);
   const sampledCameraId = roiCameraId(currentDraft);
   const cameraSample = sampledCameraId ? cameraOverview : null;
   const directSampleTextures = sampledCameraId ? null : textures;

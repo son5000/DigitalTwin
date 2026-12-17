@@ -1,5 +1,6 @@
 import { IMAGE_PLANES, normalizeImageSurface, normalizeSurfaceRegion } from "./textureSurfaceMapping.js";
 import { isVisionSampleUrl } from "./visionSamples.js";
+import { usesVisionCamera } from "./visionSurfaceBinding.js";
 import { activeThermalSample, THERMAL_PALETTES } from "./thermalFrame.js";
 import { DEFAULT_PERSPECTIVE, IDENTITY_3, UNIT_QUAD, homographyFromQuads, inverse3, multiply3, normalizePerspective, projectPoint } from "./imageHomography.js";
 
@@ -20,6 +21,7 @@ export function normalizeSensorProjection(source = {}) {
   return {
     enabled: source.enabled === true,
     kind: source.kind === "THERMAL" ? "THERMAL" : "VISION",
+    ...(source.kind !== "THERMAL" && source.visionMapping === "CAMERA" && { visionMapping: "CAMERA" }),
     target: ["ACTUAL", "PROXY", "BOTH"].includes(source.target) ? source.target : "PROXY",
     equipmentId: typeof source.equipmentId === "string" ? source.equipmentId : null,
     surfaceId: typeof source.surfaceId === "string" ? source.surfaceId : "",
@@ -55,6 +57,7 @@ export function activeVisionSample(sensor) {
 // UV origin is bottom-left. Positive rotation is counterclockwise in UV space.
 export function sensorImageTransform(sensor) {
   const p = normalizeSensorProjection(sensor.textureProjection);
+  const planar = p.kind === "VISION" && !usesVisionCamera(sensor);
   const angle = p.rotation * Math.PI / 180, c = Math.cos(angle), s = Math.sin(angle);
   const sx = p.scaleX * p.zoom * (p.flipX ? -1 : 1), sy = p.scaleY * p.zoom * (p.flipY ? -1 : 1);
   const a = c / sx, b = s / sx, d = -s / sy, e = c / sy;
@@ -78,10 +81,10 @@ export function sensorImageTransform(sensor) {
     source: { type: sample ? "SAMPLE" : sensor.dataSource === "DEMO" ? "DEMO" : "SERVER", url: sample?.url ?? sensor.frameUrl ?? null,
       width, height, loadedAt: sample?.loadedAt ?? null, measuredAt: sample ? null : sensor.frameMeasuredAt ?? null },
     coordinates: { origin: "BOTTOM_LEFT", unit: "NORMALIZED_UV", xAxis: "RIGHT", yAxis: "UP",
-      targetSpace: p.kind === "VISION" ? "OBJECT_SURFACE" : "SENSOR_PROJECTION",
+      targetSpace: planar ? "OBJECT_SURFACE" : "SENSOR_PROJECTION",
       rotationUnit: "DEG", positiveRotation: "COUNTERCLOCKWISE", pivotSpace: "RECTIFIED_IMAGE_UV",
       matrixLayout: "ROW_MAJOR", vectorConvention: "COLUMN_VECTOR", homogeneousDivide: "xy / w", pixelOrigin: "TOP_LEFT" },
-    order: ["CROP", "PERSPECTIVE", "PIVOT", "FLIP", "AXIS_SCALE", "ZOOM", "ROTATE", "TRANSLATE", p.kind === "VISION" ? "SURFACE_MAP" : "CAMERA_PROJECT"],
+    order: ["CROP", "PERSPECTIVE", "PIVOT", "FLIP", "AXIS_SCALE", "ZOOM", "ROTATE", "TRANSLATE", planar ? "SURFACE_MAP" : "CAMERA_PROJECT"],
     parameters: Object.fromEntries(Object.keys(DEFAULT_IMAGE_TRANSFORM).map((key) => [key, p[key]])),
     effectiveScale: { x: sx, y: sy },
     cropPixels: width && height ? { x: p.cropX * width, y: (1 - p.cropY - p.cropHeight) * height,
@@ -93,6 +96,6 @@ export function sensorImageTransform(sensor) {
       sourcePixels: width && height ? p.perspective.source.map(([u, v]) => [(p.cropX + u * p.cropWidth) * width, (1 - p.cropY - v * p.cropHeight) * height]) : null,
       finalTargetUv: (p.perspective.enabled ? p.perspective.target : UNIT_QUAD).map((point) => projectPoint(rectifiedUvToTargetUv, point)),
       clipping: "DISCARD_OUTSIDE_SOURCE_QUAD_WHEN_ENABLED" },
-    clipping: p.kind === "VISION" ? "DISCARD_OUTSIDE_SURFACE_CROP_AND_ENABLED_SOURCE_QUAD; SURFACE_NORMAL_DOT_MIN_0.9" : "DISCARD_OUTSIDE_PROJECTOR_CROP_AND_ENABLED_SOURCE_QUAD; DEPTH_TEST_FROM_SENSOR",
+    clipping: planar ? "DISCARD_OUTSIDE_SURFACE_CROP_AND_ENABLED_SOURCE_QUAD; SURFACE_NORMAL_DOT_MIN_0.9" : "DISCARD_OUTSIDE_PROJECTOR_CROP_AND_ENABLED_SOURCE_QUAD; DEPTH_TEST_FROM_SENSOR",
   };
 }

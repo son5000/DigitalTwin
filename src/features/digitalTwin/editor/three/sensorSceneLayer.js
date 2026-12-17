@@ -11,7 +11,7 @@ import { createSensorHeatmap } from "./sensorHeatmap.js";
 import { heatmapPreviewPosition } from "../model/sensorHeatmap.js";
 import { resolveImageObservation } from "../model/imageObservation.js";
 import { sceneOverlayVisible, sensorOverlayKind } from "../model/sceneOverlayVisibility.js";
-import { isImageOnlyBinding } from "../model/visionSurfaceBinding.js";
+import { isImageOnlyBinding, usesVisionCamera } from "../model/visionSurfaceBinding.js";
 
 // Own only sensor markers, point markers and links. Never dispose equipment/scans.
 export function createSensorSceneLayer({ root, renderedEquipment, origin, theme = "dark", defaultOverlayVisible = true, addCameraFrustum = () => {} }) {
@@ -55,7 +55,7 @@ export function createSensorSceneLayer({ root, renderedEquipment, origin, theme 
       const equipmentId = sensor.equipmentIds.find((id) => renderedEquipment.has(id));
       const overlayKind = sensorOverlayKind(sensor);
       const showMarker = sceneOverlayVisible(displayLayers[equipmentId], overlayKind, defaultOverlayVisible);
-      const needsPose = sensor.id === viewSensorId || (sensor.textureProjection?.enabled && sensor.textureProjection.kind === "THERMAL");
+      const needsPose = sensor.id === viewSensorId || (sensor.textureProjection?.enabled && (sensor.textureProjection.kind === "THERMAL" || usesVisionCamera(sensor)));
       if (!showMarker && !needsPose) return;
       const host = sensor.mountMode === "EQUIPMENT" ? renderedEquipment.get(sensor.surfaceMount?.equipmentId ?? sensor.equipmentIds?.[0]) : null;
       const mountPose = host ? getSensorMountPose(sensor, host.item) : null;
@@ -74,7 +74,7 @@ export function createSensorSceneLayer({ root, renderedEquipment, origin, theme 
       marker.userData.overlayKind = overlayKind;
       marker.userData.sensorEquipmentId = sensor.equipmentIds.find((id) => renderedEquipment.has(id));
       marker.userData.sensorBase = base.toArray();
-      if (showMarker && getSensorCapabilities(sensor).includes("THERMAL")) addCameraFrustum(marker, sensor);
+      if (showMarker && (getSensorCapabilities(sensor).includes("THERMAL") || (editorStage === "SENSOR" && sensor.id === selectedSensorId && usesVisionCamera(sensor)))) addCameraFrustum(marker, sensor);
 
       (host?.object ?? root).add(marker);
       if (showMarker) sensorPositions.set(sensor.id, marker.getWorldPosition(new THREE.Vector3()));
