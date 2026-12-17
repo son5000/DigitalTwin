@@ -1,3 +1,4 @@
+import { connectionChanges, connectionFor } from "../model/sensorConnections.js";
 import { getSensorMountSurfaces, sensorRotationTowardEquipment } from "../model/equipmentEnclosure";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { readProjects } from "../../../portal/projects/projectRepository.js";
@@ -5,20 +6,26 @@ import { LAYOUT_STORAGE_KEY } from "../model/layoutInitialization.js";
 import { resolveImageObservation } from "../model/imageObservation.js";
 
 import {
-  ASSET_SOURCE_TYPES, ASSET_TYPES, ASSET_USAGE_TYPES,
+  ASSET_SOURCE_TYPES, ASSET_TYPES, ASSET_USAGE_TYPES, SENSOR_DEVICE_CAPABILITIES,
   createCabinetSampleBindings, createEquipmentAssetBinding, createId,
   isCabinetEquipment, normalizeEquipmentDetailSnapshot,
-  normalizeObservationPoint, normalizeSensorBinding, detachObservationSensor,
+  normalizeObservationPoint, normalizeSensorBinding,
 } from "@/features/digitalTwin/editor/model/equipmentDetailModel";
 
-export default function useMonitoringState({ equipment }) {
+import { missingPointOwner, planMonitoringRemoval, updatedCameraRegion } from "../model/monitoringRelations.js";
+
+export default function useMonitoringState({ equipment, viewerPreset, setViewerPreset }) {
   const [observationPoints, setObservationPoints] = useState([]);
   const [projectId] = useState(() => readProjects().activeId);
+  const [sensorBindings, setSensorBindings] = useState([]);
+  const virtualCameras = viewerPreset?.virtualCameras;
   useEffect(() => {
+    const orphaned = (point) => missingPointOwner(point, sensorBindings, virtualCameras?.[point.equipmentId] ?? []);
     function sync(event) {
       if (event.type === "digital-twin-roi-change") {
         if (event.detail.projectId !== projectId) return;
         const { point, removedId } = event.detail;
+        if (point && orphaned(point)) return;
         setObservationPoints((points) => point ? [...points.filter((item) => item.id !== point.id), normalizeObservationPoint(point)] : points.filter((item) => item.id !== removedId));
         return;
       }
@@ -32,6 +39,7 @@ export default function useMonitoringState({ equipment }) {
         setObservationPoints((points) => {
           const next = points.filter((point) => !removed.some((item) => item.id === point.id && (item.revision ?? 0) >= point.revision));
           for (const point of changed) {
+            if (orphaned(point)) continue;
             const index = next.findIndex((item) => item.id === point.id);
             if (index < 0) next.push(normalizeObservationPoint(point));
             else if ((point.revision ?? 0) > next[index].revision) next[index] = normalizeObservationPoint(point);
@@ -42,8 +50,7 @@ export default function useMonitoringState({ equipment }) {
     }
     window.addEventListener("digital-twin-roi-change", sync); window.addEventListener("storage", sync);
     return () => { window.removeEventListener("digital-twin-roi-change", sync); window.removeEventListener("storage", sync); };
-  }, [projectId]);
-  const [sensorBindings, setSensorBindings] = useState([]);
+  }, [projectId, sensorBindings, virtualCameras]);
   const [serverBindings, setServerBindings] = useState([]);
   const [equipmentAssetBindings, setEquipmentAssetBindings] = useState([]);
   const [selectedObservationPointId, setSelectedObservationPointId] = useState(null);
@@ -125,8 +132,7 @@ export default function useMonitoringState({ equipment }) {
 
   const updateObservationPoint = useCallback((id, changes) => setObservationPoints((items) => items.map((item) => item.id === id ? normalizeObservationPoint({
     ...item, ...changes, revision: (item.revision ?? 0) + 1,
-    virtualCameraRegion: ["localPosition", "targetNormal", "planeWidth", "planeHeight", "planeRotation", "imageBinding", "thermalBinding"].some((key) => Object.hasOwn(changes, key))
-      ? changes.virtualCameraRegion ?? null : item.virtualCameraRegion,
+    virtualCameraRegion: updatedCameraRegion(item, changes),
     localPosition: changes.localPosition ? { ...item.localPosition, ...changes.localPosition } : item.localPosition,
     targetNormal: changes.targetNormal ? { ...item.targetNormal, ...changes.targetNormal } : item.targetNormal,
     normalRange: changes.normalRange ? { ...item.normalRange, ...changes.normalRange } : item.normalRange,
@@ -134,26 +140,33 @@ export default function useMonitoringState({ equipment }) {
     dangerRange: changes.dangerRange ? { ...item.dangerRange, ...changes.dangerRange } : item.dangerRange,
   }) : item)), []);
 
-  const removeObservationPoint = useCallback((id) => {
-    setObservationPoints((items) => items.filter((item) => item.id !== id));
-    setServerBindings((items) => items.map((item) => item.observationPointId === id ? { ...item, observationPointId: null } : item));
-    setSensorBindings((items) => items.map((item) => ({ ...item, observationPointIds: item.observationPointIds?.filter((value) => value !== id) })));
-    setSelectedObservationPointId((current) => current === id ? null : current);
-  }, []);
+  const removeMonitoringItems = useCallback((request, confirmRemoval) => {
+    const plan = planMonitoringRemoval({ sensorBindings, observationPoints, serverBindings,
+      virtualCameras }, request);
+    if (!plan || (confirmRemoval && !confirmRemoval(plan))) return false;
+    setObservationPoints(plan.observationPoints);
+    setSensorBindings(plan.sensorBindings);
+    setServerBindings(plan.serverBindings);
+    if (plan.cameraNames.length) setViewerPreset((preset) => ({ ...preset, virtualCameras: plan.virtualCameras }));
+    setSelectedObservationPointId((id) => plan.observationPoints.some((point) => point.id === id) ? id : null);
+    setSelectedSensorBindingId((id) => plan.sensorBindings.some((sensor) => sensor.id === id) ? id : null);
+    setSelectedServerBindingId((id) => plan.serverBindings.some((binding) => binding.id === id) ? id : null);
+    return true;
+  }, [sensorBindings, observationPoints, serverBindings, virtualCameras, setViewerPreset]);
+  const removeObservationPoint = useCallback((pointId) => removeMonitoringItems({ pointId }), [removeMonitoringItems]);
 
-  const addMonitoringDevice = useCallback((equipmentId, sourceType = "SENSOR", requestedCount = 1) => {
+  const addMonitoringDevice = useCallback((equipmentId, kind = "ULTRASONIC", requestedCount = 1) => {
     if (!equipmentId) return null;
     const count = Math.max(1, Math.min(50, Math.floor(Number(requestedCount) || 1)));
     const host = equipment.find((item) => item.id === equipmentId);
     const surface = getSensorMountSurfaces(host)[0];
-    const imageOnly = sourceType === "VISION_IMAGE";
+    if (!Object.hasOwn(SENSOR_DEVICE_CAPABILITIES, kind)) return null;
     const additions = Array.from({ length: count }, (_, index) => normalizeSensorBinding({
-      id: createId("SENSOR_BINDING"), equipmentIds: [equipmentId], sensorType: sourceType, sourceType,
-      name: imageOnly ? "비전 영상" : sourceType === "CAMERA" ? "비전 카메라" : "센서", serverKey: "", mountMode: "EQUIPMENT",
-      ...(imageOnly ? { placementMode: "IMAGE_ONLY", capabilities: ["VISION"], textureProjection: { enabled: true, kind: "VISION", equipmentId, target: host?.enclosure?.enabled ? "PROXY" : "ACTUAL" } } : {}),
-      surfaceMount: !imageOnly && surface ? { equipmentId, surfaceId: surface.id, u: surface.width * (index + 1) / (count + 1), v: surface.height / 2, offset: .025 } : null,
+      id: createId("SENSOR_BINDING"), equipmentIds: [equipmentId], capabilities: [kind],
+      name: SENSOR_DEVICE_CAPABILITIES[kind], serverKey: "", mountMode: "EQUIPMENT",
+      surfaceMount: surface ? { equipmentId, surfaceId: surface.id, u: surface.width * (index + 1) / (count + 1), v: surface.height / 2, offset: .025 } : null,
       position: { x: 0, y: (host?.dimensions?.height ?? 2) / 2, z: (host?.dimensions?.depth ?? 1) / 2 + .025 }, rotation: { x: 0, y: 0, z: 0 }, fieldOfView: 50, aspectRatio: 16 / 9, near: 0.1, far: 10,
-    })).map((sensor) => imageOnly ? sensor : { ...sensor, rotation: sensorRotationTowardEquipment(host, sensor.position, sensor.surfaceMount) });
+    })).map((sensor) => ({ ...sensor, rotation: sensorRotationTowardEquipment(host, sensor.position, sensor.surfaceMount) }));
     setSensorBindings((items) => [...items, ...additions.map((sensor, index) => ({ ...sensor, name: `${sensor.name} ${items.filter((item) => item.equipmentIds.includes(equipmentId)).length + index + 1}` }))]);
     setSelectedSensorBindingId(additions[0].id);
     return additions[0].id;
@@ -162,7 +175,8 @@ export default function useMonitoringState({ equipment }) {
   const updateMonitoringDevices = useCallback((patches) => setSensorBindings((items) => {
     const byId = new Map(patches.map(({ id, changes }) => [id, changes]));
     return items.map((item) => {
-      const changes = byId.get(item.id);
+      const patch = byId.get(item.id);
+      const changes = patch?.connectionKind ? connectionChanges(item, patch.connectionKind, patch.values) : patch;
       return changes ? normalizeSensorBinding({
         ...item, ...changes,
         heatmap: changes.heatmap ? { ...item.heatmap, ...changes.heatmap } : item.heatmap,
@@ -175,23 +189,16 @@ export default function useMonitoringState({ equipment }) {
   }), []);
   const updateMonitoringDevice = useCallback((id, changes) => updateMonitoringDevices([{ id, changes }]), [updateMonitoringDevices]);
 
-  const removeMonitoringDevice = useCallback((id) => {
-    if (!id || !sensorBindings.some((sensor) => sensor.id === id)) return;
-    setSensorBindings((items) => items.filter((sensor) => sensor.id !== id));
-    setServerBindings((items) => items.filter((binding) => binding.sourceDeviceId !== id));
-    setObservationPoints((items) => items.map((point) => detachObservationSensor(point, id)));
-    setSelectedSensorBindingId((current) => current === id ? null : current);
-    setSelectedServerBindingId((current) => serverBindings.some((binding) => binding.id === current && binding.sourceDeviceId === id) ? null : current);
-  }, [sensorBindings, serverBindings]);
-
   const addMonitoringBinding = useCallback((input) => {
     const { equipmentId, observationPointId = null, targetPartId = null, sourceDeviceId, metric = "TEMPERATURE", unit = "°C" } = input;
     if (!equipmentId || !sourceDeviceId) return null;
     const device = sensorBindings.find((item) => item.id === sourceDeviceId);
+    const kind = metric === "TEMPERATURE" ? "THERMAL" : metric === "ultrasound.db" ? "ULTRASONIC" : "VISION";
+    const connection = connectionFor(device, kind);
     const id = createId("SERVER_BINDING");
     setServerBindings((items) => [...items, {
       id, equipmentId, observationPointId, targetPartId, metric, unit, sourceDeviceId, sourceType: device?.sensorType ?? "SENSOR",
-      serverKey: device?.serverKey ?? "", protocol: device?.sensorType === "CAMERA" ? "RTSP" : "MQTT", endpoint: "", topicOrPath: "", valuePath: "$.value",
+      serverKey: connection?.serverKey ?? "", protocol: kind !== "ULTRASONIC" && device?.sensorType === "CAMERA" ? "RTSP" : "MQTT", endpoint: "", topicOrPath: "", valuePath: "$.value",
       pollingInterval: 1000, transform: "value", normalRange: { min: 0, max: 60 }, warningRange: { min: 60, max: 80 }, dangerRange: { min: 80, max: 120 }, enabled: true,
     }]);
     setObservationPoints((items) => items.map((point) => point.id === observationPointId ? { ...point, sensorIds: [...new Set([...(point.sensorIds ?? []), sourceDeviceId])] } : point));
@@ -221,6 +228,8 @@ export default function useMonitoringState({ equipment }) {
 
   const removeEquipmentMonitoringData = useCallback((removedIds = []) => {
     const equipmentIds = new Set(removedIds);
+    setViewerPreset((preset) => ({ ...preset, virtualCameras: Object.fromEntries(
+      Object.entries(preset.virtualCameras).filter(([id]) => !equipmentIds.has(id))) }));
     setEquipmentAssetBindings((items) => items.filter((item) => !equipmentIds.has(item.equipmentId)));
     setObservationPoints((items) => items.filter((item) => !equipmentIds.has(item.equipmentId)));
     setServerBindings((items) => items.filter((item) => !equipmentIds.has(item.equipmentId)));
@@ -231,7 +240,7 @@ export default function useMonitoringState({ equipment }) {
     setSelectedObservationPointId(null);
     setSelectedSensorBindingId(null);
     setSelectedServerBindingId(null);
-  }, []);
+  }, [setViewerPreset]);
 
   return {
     equipmentAssetBindings: activeAssetBindings, sensorBindings: activeSensorBindings,
@@ -243,7 +252,7 @@ export default function useMonitoringState({ equipment }) {
       ensureEquipmentDetail,
       addAssetBinding, updateAssetBinding, removeAssetBinding, selectAssetBinding: setSelectedAssetBindingId,
       addObservationPoint, updateObservationPoint, removeObservationPoint, selectObservationPoint: setSelectedObservationPointId,
-      addMonitoringDevice, updateMonitoringDevice, updateMonitoringDevices, removeMonitoringDevice, selectMonitoringDevice: setSelectedSensorBindingId,
+      addMonitoringDevice, updateMonitoringDevice, updateMonitoringDevices, removeMonitoringItems, selectMonitoringDevice: setSelectedSensorBindingId,
       addMonitoringBinding, updateMonitoringBinding, selectMonitoringBinding: setSelectedServerBindingId,
       hydrateMonitoringState, resetMonitoringState, removeEquipmentMonitoringData,
     },

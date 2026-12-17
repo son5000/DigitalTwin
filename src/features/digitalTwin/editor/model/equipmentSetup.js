@@ -1,3 +1,5 @@
+import { connectionRows } from "./sensorConnections.js";
+import { activeVisionSample } from "./sensorImageTransform.js";
 import { getEquipmentCoordinateFrame } from "./equipmentCoordinateFrame.js";
 import { getEnclosure, getEnclosureScanSlot, getSensorMountPose } from "./equipmentEnclosure.js";
 import { equipmentScanBindings } from "./equipmentScanBindings.js";
@@ -174,9 +176,14 @@ export function getSetupStepValidation(step, context) {
     for (const sensor of sensors) {
       const sensorIssue = (target, message, section = "CONNECTION") => issue(target, `${sensor.name || "센서"}: ${message}`, { sensorId: sensor.id, section });
       if (!sensor.name?.trim()) return sensorIssue("sensor-name", "이름을 입력하세요.");
-      if (!sensor.serialNumber?.trim()) return sensorIssue("sensor-serial", "시리얼 번호를 입력하세요.");
-      if (!sensor.serverSensorId) return sensorIssue("sensor-lookup", "시리얼 번호로 센서를 조회하세요.");
-      if (sensors.some((other) => other.id !== sensor.id && other.serverSensorId === sensor.serverSensorId && !canShareVisionSource(sensor, other, equipment.id))) return sensorIssue("sensor-lookup", "동일한 센서가 중복 배치되어 있습니다. 추가 영상은 ‘비전 영상만 연결’로 설정하세요.");
+      const staticImage = isImageOnlyBinding(sensor) && activeVisionSample(sensor);
+      if (!staticImage) for (const row of connectionRows(sensor)) {
+        if (!row.serialNumber?.trim()) return sensorIssue("sensor-serial", "시리얼 번호를 입력하세요.");
+        if (!row.serverSensorId) return sensorIssue("sensor-lookup", "시리얼 번호로 센서를 조회하세요.");
+        if (sensors.some((other) => other.id !== sensor.id && connectionRows(other).some((peer) =>
+          peer.serverSensorId === row.serverSensorId && !canShareVisionSource(row, peer, equipment.id))))
+          return sensorIssue("sensor-lookup", "동일한 센서가 중복 배치되어 있습니다. 추가 영상은 ‘비전 영상만 연결’로 설정하세요.");
+      }
       if (isImageOnlyBinding(sensor)) {
         if (!sensor.textureProjection?.enabled || sensor.textureProjection.kind !== "VISION") return sensorIssue("sensor-texture", "비전 영상 표시를 켜고 적용면을 지정하세요.", "TEXTURE");
         continue;

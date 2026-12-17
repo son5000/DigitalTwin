@@ -10,6 +10,7 @@ import { createSensorFrustumLayer } from "./sensorFrustumLayer.js";
 import ModelLayerControls from "../components/ModelLayerControls";
 import { applyModelLayerAppearance } from "./modelLayerAppearance";
 import { bindSensorProjectionLayer, projectionMeshes } from "./sensorProjectionLayer";
+import { createProjectionEditPreview } from "./projectionEditPreview.js";
 import { applyEquipmentFaceTextures } from "./equipmentFaceTextures.js";
 import { imageSurfaceFromMesh } from "../model/textureSurfaceMapping";
 import { applyEquipmentEnvironment } from "./equipmentEnvironment";
@@ -161,9 +162,8 @@ export default function EquipmentObservationScene({
   useEffect(() => { alignmentCallbackRef.current = onAlignmentChange; }, [onAlignmentChange]);
   const [placingSensorId, setPlacingSensorId] = useState(null);
   const [placementNotice, setPlacementNotice] = useState("");
-  const [projectionPicking, setProjectionPicking] = useState(null);
-  const projectionPickingRef = useRef(null);
-  useEffect(() => { projectionPickingRef.current = projectionPicking === selectedSensorId ? projectionPicking : null; }, [projectionPicking, selectedSensorId]);
+  const projectionPreviewRef = useRef(null);
+  const projectionEditingRef = useRef(false);
   const placingSensorRef = useRef(null);
   useEffect(() => { placingSensorRef.current = placingSensorId === selectedSensorId ? placingSensorId : null; }, [placingSensorId, selectedSensorId]);
   const [doorOverrides, setDoorOverrides] = useState({});
@@ -647,7 +647,7 @@ export default function EquipmentObservationScene({
       detachDualTransformControls(transform);
       sensorLayer.update({ ...next, readings, now: monitoringOptionsRef.current?.now, displayLayers, viewSensorId, highlightedPointId });
       selectedMarker = pointOptionsRef.current?.editing && next.selectedPointId ? sensorLayer.pointMarkers.get(next.selectedPointId) : sensorMarkers.get(selectedSensorId);
-      if ((!editorStageRef.current || editorStageRef.current === "SENSOR" || (editorStageRef.current === "POINT" && selectedMarker?.userData.observationPointId)) && !pointOptionsRef.current?.placing && !placingSensorRef.current && !projectionPickingRef.current && !sensorViewRef.current && selectedMarker && sensorCallbacksRef.current.onSensorChange) attachDualTransformControls(transform, selectedMarker, transformTools, { camera });
+      if ((!editorStageRef.current || editorStageRef.current === "SENSOR" || (editorStageRef.current === "POINT" && selectedMarker?.userData.observationPointId)) && !pointOptionsRef.current?.placing && !placingSensorRef.current && !sensorViewRef.current && selectedMarker && sensorCallbacksRef.current.onSensorChange) attachDualTransformControls(transform, selectedMarker, transformTools, { camera });
       else { transform.translate.enabled = false; transform.rotate.enabled = false; }
       return true;
     }
@@ -840,25 +840,6 @@ export default function EquipmentObservationScene({
         if (id) pointOptions.onSelect?.(id);
         return;
       }
-      if (projectionPickingRef.current) {
-        const sensor = sensorStateRef.current.sensors.find((item) => item.id === projectionPickingRef.current);
-        const entry = renderedEquipment.get(sensor?.textureProjection?.equipmentId ?? sensor?.equipmentIds?.[0]);
-        if (!entry) return;
-        const visible = (object) => { for (let current = object; current; current = current.parent) if (!current.visible) return false; return true; };
-        const candidates = [["ACTUAL", entry.actual], ["PROXY", entry.proxy]].flatMap(([kind, model]) => projectionMeshes(model).map((item) => ({ ...item, kind })));
-        const hit = raycaster.intersectObjects(candidates.map((item) => item.object), false).find((item) => visible(item.object));
-        const target = hit && candidates.find((item) => item.object === hit.object);
-        if (!target) { setPlacementNotice("영상이 표시될 부분을 선택하세요."); return; }
-        const panel = hit.object.userData.enclosurePanel;
-        const normal = hit.face?.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld))
-          .applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(entry.object.matrixWorld.clone().invert()));
-        const surface = normal && getEnclosureSurfaces(entry.item).find((s) => (s.id === panel || (panel && s.id.startsWith(`${panel}-`))) && s.normal.dot(normal) > .9);
-        sensorCallbacksRef.current.onSensorChange?.(sensor.id, { textureProjection: { ...sensor.textureProjection, target: target.kind, equipmentId: entry.item.id,
-          ...(sensor.textureProjection.kind !== "THERMAL" && { visionMapping: "SURFACE" }),
-          surfaceId: surface?.id ?? "", meshPath: target.kind === "ACTUAL" ? target.path : null, meshName: hit.object.name || "선택한 부분",
-          surfaceMapping: surface ? null : imageSurfaceFromMesh(hit.object, entry.object, normal) } });
-        setProjectionPicking(null); setPlacementNotice(""); return;
-      }
       if (placingSensorRef.current) {
         const sensor = sensorStateRef.current.sensors.find((item) => item.id === placingSensorRef.current);
         if (isImageOnlyBinding(sensor)) { setPlacingSensorId(null); return; }
@@ -933,7 +914,39 @@ export default function EquipmentObservationScene({
       getEquipment: () => coordinateEquipmentRef.current, getStage: () => editorStageRef.current, getBinding: (id) => detailedBindings.get(id)?.at(-1) });
     const focusedDoorSource = () => sceneInputsRef.current.equipmentList.find((item) => item.id === focusEquipment?.id)
       ?? (sceneInputsRef.current.equipment?.id === focusEquipment?.id ? sceneInputsRef.current.equipment : null);
+    let editPreview = null;
+    function releaseEditPreview() {
+      editPreview?.dispose();
+      editPreview = null;
+    }
     const cameraApi = {
+      pauseForProjectionEdit() {
+        projectionEditingRef.current = true;
+        return () => { projectionEditingRef.current = false; };
+      },
+      watchProjectionPreview(request) {
+        projectionPreviewRef.current = request;
+        return () => {
+          if (projectionPreviewRef.current === request) projectionPreviewRef.current = null;
+        };
+      },
+      pickProjectionSurface(equipmentId, event, canvas) {
+        const entry = renderedEquipment.get(equipmentId);
+        if (!entry || !editPreview) return null;
+        raycaster.setFromCamera(pointer(event, canvas), editPreview.camera);
+        const visible = (object) => { for (let current = object; current; current = current.parent) if (!current.visible) return false; return true; };
+        const candidates = [["ACTUAL", entry.actual], ["PROXY", entry.proxy]].flatMap(([kind, model]) => projectionMeshes(model).map((item) => ({ ...item, kind })));
+        const hit = raycaster.intersectObjects(candidates.map((item) => item.object), false).find((item) => visible(item.object));
+        const target = hit && candidates.find((item) => item.object === hit.object);
+        if (!target) return null;
+        const panel = hit.object.userData.enclosurePanel;
+        const normal = hit.face?.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld))
+          .applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(entry.object.matrixWorld.clone().invert()));
+        const surface = normal && getEnclosureSurfaces(entry.item).find((s) => (s.id === panel || (panel && s.id.startsWith(`${panel}-`))) && s.normal.dot(normal) > .9);
+        return { target: target.kind, equipmentId: entry.item.id,
+          surfaceId: surface?.id ?? "", meshPath: target.kind === "ACTUAL" ? target.path : null, meshName: hit.object.name || "선택한 부분",
+          surfaceMapping: surface ? null : imageSurfaceFromMesh(hit.object, entry.object, normal) };
+      },
       equipmentId: focusEquipment?.id,
       captureDoorState: () => {
         const source = focusedDoorSource();
@@ -1150,8 +1163,9 @@ export default function EquipmentObservationScene({
     if (viewSensor && viewMarker) updateSensorCamera();
     const worldBounds = new THREE.Box3().setFromObject(root).union(new THREE.Box3().setFromObject(floor));
     const monitoringLayers = bindMonitoringLayers({ renderedEquipment, getOptions: () => monitoringOptionsRef.current ?? {}, getSensors: () => sensorStateRef.current?.sensors ?? [] });
-    const projectionLayer = bindSensorProjectionLayer({ renderer, renderedEquipment, markers: sensorMarkers,
-      getOptions: () => monitoringOptionsRef.current, getSensors: () => sensorStateRef.current?.sensors });
+    const projectionContext = { renderer, renderedEquipment, markers: sensorMarkers,
+      getOptions: () => monitoringOptionsRef.current, getSensors: () => sensorStateRef.current?.sensors };
+    const projectionLayer = bindSensorProjectionLayer(projectionContext);
     const disconnectViewerCamera = bindViewerCamera(controls, (...args) => sceneInputsRef.current.onCameraControlsChange?.(...args), (...args) => sceneInputsRef.current.onZoomChange?.(...args));
     controls.addEventListener("end", syncEquipmentRepresentations);
     syncEquipmentRepresentations();
@@ -1258,6 +1272,22 @@ export default function EquipmentObservationScene({
     function renderFrame() {
       if (disposed) return;
       const now = performance.now();
+      const request = projectionPreviewRef.current;
+      if (editPreview && !request) releaseEditPreview();
+      if (projectionEditingRef.current || request) {
+        if (request && !document.hidden) {
+          try {
+            editPreview ??= createProjectionEditPreview({ ...projectionContext, scene, camera, projectionLayer });
+            editPreview.draw(request, now);
+          } catch (error) {
+            releaseEditPreview();
+            projectionPreviewRef.current = null;
+            request.fail(error);
+          }
+        }
+        frameId = requestAnimationFrame(render);
+        return;
+      }
       const loadedScans = [...renderedEquipment.values()].reduce((count, entry) => count + (entry.actualScans?.size ?? 0), 0);
       const scanVertices = [...renderedEquipment.values()].reduce((count, entry) => count
         + [...(entry.actualScans?.values() ?? [])].reduce((sum, scan) => sum + scan.vertices, 0), 0);
@@ -1273,7 +1303,7 @@ export default function EquipmentObservationScene({
       if (pixelRatio !== nextPixelRatio) { pixelRatio = nextPixelRatio; renderer.setPixelRatio(pixelRatio); resize(); }
       const delta = Math.min(.1, Math.max(.001, (now - previousFrame) / 1000)); previousFrame = now;
       syncEquipmentInputs();
-      if (placingSensorRef.current || projectionPickingRef.current || (editorStageRef.current && !["SENSOR", "POINT"].includes(editorStageRef.current)) || pointOptionsRef.current?.placing) detachDualTransformControls(transform);
+      if (placingSensorRef.current || (editorStageRef.current && !["SENSOR", "POINT"].includes(editorStageRef.current)) || pointOptionsRef.current?.placing) detachDualTransformControls(transform);
       if (lastDoorOverrides !== doorOverridesRef.current && !dragging) {
         lastDoorOverrides = doorOverridesRef.current;
         renderedEquipment.forEach((entry) => {
@@ -1297,7 +1327,7 @@ export default function EquipmentObservationScene({
       syncEquipmentRepresentations();
       sensorLayer.updateVisibility(sensorViewRef.current, undefined, modelLayersRef.current, monitoringOptionsRef.current?.highlightRoiId);
       frustumLayer.update(sensorStateRef.current?.sensors ?? []);
-      if ((!editorStageRef.current || editorStageRef.current === "SENSOR" || (editorStageRef.current === "POINT" && selectedMarker?.userData.observationPointId)) && !pointOptionsRef.current?.placing && !sensorViewRef.current && !placingSensorRef.current && !projectionPickingRef.current && selectedMarker && sensorCallbacksRef.current.onSensorChange) {
+      if ((!editorStageRef.current || editorStageRef.current === "SENSOR" || (editorStageRef.current === "POINT" && selectedMarker?.userData.observationPointId)) && !pointOptionsRef.current?.placing && !sensorViewRef.current && !placingSensorRef.current && selectedMarker && sensorCallbacksRef.current.onSensorChange) {
         if (selectedMarker.visible && !transform.translate.object) attachDualTransformControls(transform, selectedMarker, sensorStateRef.current?.transformTools, { camera });
         else if (!selectedMarker.visible && transform.translate.object) detachDualTransformControls(transform);
       }
@@ -1354,6 +1384,7 @@ export default function EquipmentObservationScene({
       roiInteraction.dispose();
       coordinateLayer.dispose();
       monitoringLayers.dispose();
+      releaseEditPreview();
       projectionLayer.dispose();
       disconnectFocus();
       focusRuntimeRef.current = null;
@@ -1416,13 +1447,12 @@ export default function EquipmentObservationScene({
     {!renderError && renderAttempt > 0 && doorBinding && modelLayers[doorEquipment?.id]?.ACTUAL?.visible === false && <div className={styles.status} role="status">스캔 표시를 일시 중지했습니다. ‘설비 화면 구성’에서 다시 켤 수 있습니다.</div>}
     {!overview && doorEquipment && <ModelLayerControls value={modelLayers[doorEquipment.id]} hasScan={Boolean(doorBinding)} scanDefault={Boolean(doorBinding && doorBinding.displayMode !== "PROXY")} shapeDefault={!doorBinding || ["PROXY", "COMPARE"].includes(doorBinding.displayMode) || doorBinding.includeProxy || hasCombinedDoorVision(sensors, doorEquipment.id)} shapeOpacity={doorEquipment.enclosure?.enabled ? getEnclosure(doorEquipment).opacity : doorEquipment.appearance?.opacity ?? 1} shapeLabel={doorEquipment.enclosure?.enabled ? "외관" : "설비 외형"} showSceneOverlays overlayDefault={defaultOverlayVisible} onChange={(value) => setModelLayers((current) => ({ ...current, [doorEquipment.id]: value }))} />}
     {onSensorChange && (!editorStage || editorStage === "SENSOR") && selectedSensorId && !sensorViewId && <div className={styles.surfacePlacement} data-camera-safe-ui>
-      {hasVisibleEnclosure && !isImageOnlyBinding(sensors.find((sensor) => sensor.id === selectedSensorId)) && <button type="button" aria-pressed={placingSensorId === selectedSensorId} onClick={() => { setPlacingSensorId(placingSensorId === selectedSensorId ? null : selectedSensorId); setProjectionPicking(null); setPlacementNotice(""); }}>{placingSensorId === selectedSensorId ? "부착 취소" : "외관에 센서 부착"}</button>}
-      {sensors.find((sensor) => sensor.id === selectedSensorId)?.textureProjection?.enabled && <button type="button" aria-pressed={projectionPicking === selectedSensorId} onClick={() => { setProjectionPicking(projectionPicking === selectedSensorId ? null : selectedSensorId); setPlacingSensorId(null); setPlacementNotice(""); }}>{projectionPicking === selectedSensorId ? "적용면 선택 취소" : "영상 적용면 선택"}</button>}
-      {(placingSensorId === selectedSensorId || projectionPicking === selectedSensorId) && <span role="status">{placementNotice || (projectionPicking ? "영상이 표시될 부분을 클릭하세요." : "벽이나 문의 부착 위치를 클릭하세요.")}</span>}
+      {hasVisibleEnclosure && !isImageOnlyBinding(sensors.find((sensor) => sensor.id === selectedSensorId)) && <button type="button" aria-pressed={placingSensorId === selectedSensorId} onClick={() => { setPlacingSensorId(placingSensorId === selectedSensorId ? null : selectedSensorId); setPlacementNotice(""); }}>{placingSensorId === selectedSensorId ? "부착 취소" : "외관에 센서 부착"}</button>}
+      {placingSensorId === selectedSensorId && <span role="status">{placementNotice || "벽이나 문의 부착 위치를 클릭하세요."}</span>}
     </div>}
     {pointOptions?.placing && <><InteractionGuide message={pointOptions.placementLabel ?? "모델 표면을 클릭해 ROI를 놓으세요."} /><div className={styles.surfacePlacement} data-camera-safe-ui><button type="button" onClick={pointOptions.onPlaced}>영역 지정 취소</button></div></>}
     {pointOptions?.editing && !pointOptions.placing && placementNotice && <div className={styles.surfacePlacement} data-camera-safe-ui role="status">{placementNotice}</div>}
-    {(placingSensorId === selectedSensorId || projectionPicking === selectedSensorId) && selectedSensorId && <InteractionGuide key={projectionPicking ? "projection" : "sensor"} message={projectionPicking ? "영상이 표시될 모델 표면을 클릭하세요." : "센서를 부착할 모델 표면을 클릭하세요."} />}
+    {placingSensorId && placingSensorId === selectedSensorId && <InteractionGuide message="센서를 부착할 모델 표면을 클릭하세요." />}
     {!overview && hasVisibleEnclosure && <EnclosureDoorControls equipment={displayedDoorEquipment} onToggle={(index, open, side) => setDoorOverrides((current) => ({ ...current, [doorEquipment.id]: enclosureDoorOverride(doorEquipment, displayedDoorEquipment, index, open, side) }))} />}
     </>}
   </section>;

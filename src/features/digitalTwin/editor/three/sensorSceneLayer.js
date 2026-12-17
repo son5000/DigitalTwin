@@ -55,7 +55,9 @@ export function createSensorSceneLayer({ root, renderedEquipment, origin, theme 
       const equipmentId = sensor.equipmentIds.find((id) => renderedEquipment.has(id));
       const overlayKind = sensorOverlayKind(sensor);
       const showMarker = sceneOverlayVisible(displayLayers[equipmentId], overlayKind, defaultOverlayVisible);
-      const needsPose = sensor.id === viewSensorId || (sensor.textureProjection?.enabled && (sensor.textureProjection.kind === "THERMAL" || usesVisionCamera(sensor)));
+      // A surface preview can switch to camera projection without committing the binding.
+      const editingProjection = editorStage === "SENSOR" && sensor.id === selectedSensorId;
+      const needsPose = sensor.id === viewSensorId || (sensor.textureProjection?.enabled && (editingProjection || sensor.textureProjection.kind === "THERMAL" || usesVisionCamera(sensor)));
       if (!showMarker && !needsPose) return;
       const host = sensor.mountMode === "EQUIPMENT" ? renderedEquipment.get(sensor.surfaceMount?.equipmentId ?? sensor.equipmentIds?.[0]) : null;
       const mountPose = host ? getSensorMountPose(sensor, host.item) : null;

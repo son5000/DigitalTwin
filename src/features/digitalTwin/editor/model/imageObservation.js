@@ -1,3 +1,4 @@
+import { connectionFor } from "../model/sensorConnections.js";
 import { Vector3 } from "three";
 import { normalizeSensorProjection, sensorImageTransform } from "./sensorImageTransform.js";
 import { resolveImageSurface } from "./textureSurfaceMapping.js";
@@ -43,7 +44,7 @@ export function resolveImageObservation(point, equipment, sensors) {
   const sensor = visionObservationSensors(sensors, equipment?.id).find((s) => s.id === binding.sensorId);
   const invalid = (message) => ({ ...point, imageAnalysis: null, imageBindingIssue: message });
   if (!sensor) return invalid("연결된 비전 텍스처를 활성화하거나 카메라를 다시 연결하세요.");
-  if (binding.originalImage?.serverSensorId && binding.originalImage.serverSensorId !== sensor.serverSensorId) return invalid("비전 카메라가 변경되었습니다. 기준 이미지를 다시 등록하세요.");
+  if (binding.originalImage?.serverSensorId && binding.originalImage.serverSensorId !== connectionFor(sensor, "VISION").serverSensorId) return invalid("비전 카메라가 변경되었습니다. 기준 이미지를 다시 등록하세요.");
   const r = binding.sourceRect;
   if (!r || ![r.x, r.y, r.width, r.height].every(Number.isFinite) || r.width <= 0 || r.height <= 0) return invalid("원본 이미지의 영역 좌표와 크기를 확인하세요.");
   if (binding.sourceQuad && (binding.sourceQuad.length !== 4 || !binding.sourceQuad.every((corner) => inUnit(corner)))) return invalid("원본 이미지의 네 꼭짓점 좌표를 확인하세요.");
@@ -67,7 +68,7 @@ export function resolveImageObservation(point, equipment, sensors) {
     planeWidth: new Vector3(...vertices[0]).distanceTo(new Vector3(...vertices[1])),
     planeHeight: new Vector3(...vertices[0]).distanceTo(new Vector3(...vertices[3])),
     targetNormal: Object.fromEntries(["x","y","z"].map((axis,i)=>[axis,surface.normal[i]])), planeRotation: 0, imageBindingIssue: "",
-    imageAnalysis: { schemaVersion: 2, sensorBindingId: sensor.id, serverSensorId: sensor.serverSensorId ?? null,
+    imageAnalysis: { schemaVersion: 2, sensorBindingId: sensor.id, serverSensorId: connectionFor(sensor, "VISION").serverSensorId ?? null,
       originalImage: original ?? null, imageTransform: imageAnalysisTransform(sensor, original),
       target: { equipmentId: equipment.id, representation: p.target, surfaceId: p.surfaceId, meshPath:p.meshPath, surface },
       cornerOrder: ["TOP_LEFT","TOP_RIGHT","BOTTOM_RIGHT","BOTTOM_LEFT"],

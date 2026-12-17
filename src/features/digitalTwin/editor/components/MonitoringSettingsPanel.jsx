@@ -1,10 +1,10 @@
+import { cameraPlacementChanges, capabilityChanges, connectionModeChanges, connectionRows, deviceCapabilities } from "../model/sensorConnections.js";
 import ObservationRoiFields from "./ObservationRoiFields";
 import SensorProjectionFields from "./SensorProjectionFields";
 import SensorMountFields from "./SensorMountFields";
 import SensorAlignmentFields from "./SensorAlignmentFields";
 import { planSensorAlignment } from "../model/sensorAlignment.js";
 import { isImageOnlyBinding } from "../model/visionSurfaceBinding.js";
-import SensorAppearanceFields from "./SensorAppearanceFields";
 import SensorHeatmapFields from "./SensorHeatmapFields";
 import { flipSensorRotation } from "../three/sensorCamera";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -24,16 +24,27 @@ import EquipmentAssetFilesPanel from "./EquipmentAssetFilesPanel";
 import EquipmentModelSetupPanel from "./EquipmentModelSetupPanel";
 import { equipmentScanBindings } from "../model/equipmentScanBindings.js";
 import VirtualCameraFields from "./VirtualCameraFields";
+import { missingPointOwner, usesCapability } from "../model/monitoringRelations.js";
 
 const STATUS_TEXT = { DONE: "완료", SKIPPED: "건너뜀", PENDING: "미완료" };
 
+function confirmRemoval(title, plan) {
+  const { cameraNames, pointCount, siblingCount } = plan;
+  const names = cameraNames.slice(0, 3).join(", ") + (cameraNames.length > 3 ? " 외 " + (cameraNames.length - 3) + "개" : "");
+  return window.confirm([title,
+    cameraNames.length && `가상 카메라 ${cameraNames.length}개 (${names})`,
+    pointCount && `ROI ${pointCount}개와 측정 설정이 함께 삭제됩니다.`,
+    siblingCount && `이 중 ${siblingCount}개는 같은 가상 카메라에 등록된 다른 ROI입니다.`,
+    "서버에 등록된 실제 센서는 유지됩니다.",
+  ].filter(Boolean).join("\n"));
+}
 
 export default function MonitoringSettingsPanel({
   equipment, selectedEquipmentId, singleEquipment = false, assetBindings, sensorBindings, observationPoints,
   selectedAsset: assetSelection, selectedPoint: pointSelection, selectedSensor: sensorSelection,
   onUpdateAsset, onRemoveAsset,
   onSelectPoint, onUpdatePoint, onRemovePoint,
-  onAddSensor, onSelectSensor, onUpdateSensor, onUpdateSensors, onRemoveSensor,
+  onAddSensor, onSelectSensor, onUpdateSensor, onUpdateSensors, onRemoveMonitoringItems,
   workspaceViewControllerRef, cameraController, onUpdateEquipment, onUploadAssetFiles, onTexturePendingChange, viewerPreset, onEquipmentRepresentationChange, onViewerPresetChange, onStartInitialViewFraming, onRequestSave, saveDisabled = false, uploadNotice, onClose,
 }) {
   const [sensorCount, setSensorCount] = useState(1);
@@ -118,6 +129,7 @@ export default function MonitoringSettingsPanel({
   const activeScans = equipmentScanBindings(selectedEquipment, scopedAssets);
   const modelAsset = activeScans.find((item) => item.id === selectedAsset?.id) ?? activeScans.at(-1);
   const selectedSensor = scopedSensors.find((item) => item.id === sensorSelection?.id);
+  const selectedKinds = selectedSensor ? deviceCapabilities(selectedSensor) : [];
   const selectedPoint = scopedPoints.find((item) => item.id === pointSelection?.id);
   const virtualCameras = viewerPreset?.virtualCameras?.[selectedEquipment.id] ?? [];
   const activeObservationCameraId = virtualCameras.some((camera) => camera.id === observationCameraId) ? observationCameraId : virtualCameras[0]?.id ?? "";
@@ -252,14 +264,14 @@ export default function MonitoringSettingsPanel({
         </button>;
       })}</div>
       <p className={styles.help}>연결 정보를 확인하세요. 설정을 완료한 뒤 실제 측정값이 들어오는지도 확인해야 합니다.</p>
-      <dl className={styles.summary}><div><dt>센서</dt><dd>{scopedSensors.length}개 · 서버 식별 완료 {scopedSensors.filter((sensor) => sensor.serverSensorId).length}개</dd></div><div><dt>관측 영역</dt><dd>{scopedPoints.length}개 · 표시 항목 {scopedPoints.reduce((n, point) => n + (point.measurements?.filter((item) => item.visible).length ?? 0), 0)}개</dd></div></dl>
+      <dl className={styles.summary}><div><dt>센서</dt><dd>{scopedSensors.length}개 · 서버 식별 완료 {scopedSensors.filter((sensor) => connectionRows(sensor).every((row) => row.serverSensorId)).length}개</dd></div><div><dt>관측 영역</dt><dd>{scopedPoints.length}개 · 표시 항목 {scopedPoints.reduce((n, point) => n + (point.measurements?.filter((item) => item.visible).length ?? 0), 0)}개</dd></div></dl>
     </div> : null}
 
     {tab === "SENSOR" ? <div className={styles.content}>
       <label className={styles.field}><span>편집할 센서 · {scopedSensors.length}개</span><select ref={sensorSelectRef} value={selectedSensor?.id ?? ""} onChange={(event) => { onSelectSensor(event.target.value); setSensorRemovalNotice(""); }}><option value="" disabled>센서를 선택하세요</option>{scopedSensors.map((sensor) => <option key={sensor.id} value={sensor.id}>{sensor.name} · {sensorCapabilityLabel(sensor)}</option>)}</select></label>
-      {selectedSensor && onRemoveSensor && <button type="button" className={styles.sensorRemoveAction} onClick={() => {
-        if (!window.confirm(`‘${selectedSensor.name}’ 센서를 프로젝트에서 제거하시겠습니까?\n월드 표시와 이 센서의 데이터 연결이 제거됩니다.\nROI 영역·측정 항목·임계치는 유지되며, 다른 센서를 다시 연결할 수 있습니다.\n서버에 등록된 센서 원본은 삭제하지 않습니다.`)) return;
-        onRemoveSensor(selectedSensor.id);
+      {selectedSensor && onRemoveMonitoringItems && <button type="button" className={styles.sensorRemoveAction} onClick={() => {
+        if (!onRemoveMonitoringItems({ sensorId: selectedSensor.id },
+          (plan) => confirmRemoval(`‘${selectedSensor.name}’ 센서와 연결된 구성을 삭제할까요?`, plan))) return;
         onSelectSensor(scopedSensors.find((sensor) => sensor.id !== selectedSensor.id)?.id ?? null);
         setStepError(null);
         setSensorRemovalNotice(`‘${selectedSensor.name}’ 센서를 제거했습니다. 변경 사항은 프로젝트를 저장해 보관하세요.`);
@@ -268,9 +280,11 @@ export default function MonitoringSettingsPanel({
       {sensorRemovalNotice && <p className={styles.help} role="status">{sensorRemovalNotice}</p>}
       <details className={styles.settingsGroup} data-setup-field="sensor-add" open={scopedSensors.length === 0 ? true : undefined}><summary>센서 추가</summary>
         <NumericField displayPrecision={0} label="추가할 센서 수" min={1} step={1} value={sensorCount} onChange={(value) => setSensorCount(Math.max(1, Math.min(50, Math.floor(value))))} />
-        <div className={styles.actionRow}><button type="button" onClick={() => { onAddSensor(selectedEquipment.id, "SENSOR", sensorCount); setSensorSection("CONNECTION"); }}>일반 센서 추가</button><button type="button" className={styles.primaryAction} onClick={() => { onAddSensor(selectedEquipment.id, "CAMERA", sensorCount); setSensorSection("TEXTURE"); }}>비전카메라 추가</button></div>
-        <button type="button" onClick={() => { onAddSensor(selectedEquipment.id, "VISION_IMAGE", sensorCount); setSensorSection("CONNECTION"); }}>비전 영상만 연결</button>
-        <p className={styles.help}>카메라를 월드에 배치하지 않고 시리얼 번호와 영상 적용면만 설정합니다. 같은 면에 영상을 더 추가할 수도 있습니다.</p>
+        <div className={styles.sensorKinds}>{Object.entries(SENSOR_DEVICE_CAPABILITIES).map(([kind, label]) =>
+          <button key={kind} type="button" onClick={() => {
+            onAddSensor(selectedEquipment.id, kind, sensorCount);
+            setSensorSection("CONNECTION");
+          }}>{label}</button>)}</div>
       </details>
       {selectedSensor && <>
         <nav className={styles.sensorNavigation} aria-label="센서 설정 항목">
@@ -278,18 +292,52 @@ export default function MonitoringSettingsPanel({
         </nav>
         {sensorSection === "CONNECTION" && <fieldset className={styles.settingsGroup}><legend>센서 정보·서버 연결</legend>
           <label className={styles.field} data-setup-field="sensor-name"><span>센서 이름 · 필수</span><input required value={selectedSensor.name} onChange={(event) => onUpdateSensor(selectedSensor.id, { name: event.target.value })} /></label>
-          <SensorConnectionFields key={selectedSensor.id} section="connection" sensor={selectedSensor} equipment={selectedEquipment} sensors={sensorBindings} assets={scopedAssets} onChange={onUpdateSensor} />
-          {getSensorCapabilities(selectedSensor).length === 1 && getSensorCapabilities(selectedSensor).includes("VISION") && <label className={styles.check}><input type="checkbox" checked={!isImageOnlyBinding(selectedSensor)} onChange={(event) => onUpdateSensor(selectedSensor.id, { placementMode: event.target.checked ? "PLACED" : "IMAGE_ONLY", textureProjection: { ...selectedSensor.textureProjection, enabled: true, kind: "VISION", equipmentId: selectedEquipment.id } })} />월드에 카메라 모형 배치</label>}
-          {!isImageOnlyBinding(selectedSensor) && <details className={styles.transformDetails}><summary>측정 기능 · 복수 선택</summary><div className={styles.checkGrid}>{Object.entries(SENSOR_DEVICE_CAPABILITIES).map(([key, label]) => <label className={styles.check} key={key}><input type="checkbox" checked={getSensorCapabilities(selectedSensor).includes(key)} onChange={(event) => {
-            const capabilities = getSensorCapabilities(selectedSensor);
-            const thermalAdded = key === "THERMAL" && event.target.checked;
-            onUpdateSensor(selectedSensor.id, { capabilities: event.target.checked ? [...capabilities, key] : capabilities.filter((value) => value !== key),
-              ...(thermalAdded && !sensorHasImaging(selectedSensor) && selectedSensor.appearance === "BOX_SENSOR" ? { appearance: "BULLET_CAMERA" } : {}),
-              ...(thermalAdded && !capabilities.includes("VISION") ? { textureProjection: { ...selectedSensor.textureProjection, kind: "THERMAL" } } : {}) });
-          }} />{label}</label>)}</div><p className={styles.help}>게이지·스위치 감지는 5단계에서 관측 영역별로 지정하세요.</p></details>}
+          {!isImageOnlyBinding(selectedSensor) && <details className={styles.transformDetails}>
+            <summary>측정 기능 · {selectedKinds.map((key) => SENSOR_DEVICE_CAPABILITIES[key]).join(", ") || "기능 선택"}</summary>
+            <div className={styles.checkGrid}>{Object.entries(SENSOR_DEVICE_CAPABILITIES).map(([key, label]) =>
+              <label className={styles.check} key={key}><input type="checkbox" checked={selectedKinds.includes(key)}
+                disabled={selectedKinds.length === 1 && selectedKinds.includes(key)}
+                onChange={(event) => {
+                  if (!event.target.checked && observationPoints.some((point) => usesCapability(point, selectedSensor.id, key))) {
+                    setSensorRemovalNotice(`${label} 기능을 사용 중인 ROI가 있습니다. 먼저 해당 ROI를 삭제하거나 관측 항목을 변경하세요.`);
+                    return;
+                  }
+                  setSensorRemovalNotice("");
+                  const capabilities = getSensorCapabilities(selectedSensor);
+                  onUpdateSensor(selectedSensor.id, capabilityChanges(selectedSensor,
+                    event.target.checked ? [...capabilities, key] : capabilities.filter((value) => value !== key)));
+                }} />{label}</label>)}</div>
+          </details>}
+          {selectedKinds.length === 1 && selectedKinds[0] === "VISION" && <label className={styles.field}>
+            <span>비전 카메라 사용 방식</span>
+            <select value={selectedSensor.placementMode} onChange={(event) =>
+              onUpdateSensor(selectedSensor.id, cameraPlacementChanges(selectedSensor, selectedEquipment, event.target.value === "IMAGE_ONLY"))}>
+              <option value="PLACED">월드에 카메라 배치</option>
+              <option value="IMAGE_ONLY">비전 영상만 연결</option>
+            </select>
+          </label>}
+          {isImageOnlyBinding(selectedSensor) && <p className={styles.help}>설치 위치 없이 서버 영상이나 이미지를 면에 표시합니다.</p>}
+          {selectedKinds.length > 1 && <label className={styles.field}><span>시리얼 번호</span>
+            <select value={selectedSensor.capabilityConnections ? "SEPARATE" : "SHARED"} onChange={(event) => {
+              const separate = event.target.value === "SEPARATE";
+              if (!separate && connectionRows(selectedSensor).slice(1).some((row) => row.serialNumber)
+                && !window.confirm(`${SENSOR_DEVICE_CAPABILITIES[selectedKinds[0]]}의 번호를 공통으로 사용하고 나머지 연결을 해제할까요?`)) return;
+              onUpdateSensor(selectedSensor.id, connectionModeChanges(selectedSensor, separate));
+            }}>
+              <option value="SHARED">공통 번호 사용</option>
+              <option value="SEPARATE">기능별 번호 입력</option>
+            </select>
+          </label>}
+          {connectionRows(selectedSensor).map((row) => {
+            const kind = selectedSensor.capabilityConnections ? row.deviceKind : null;
+            return <SensorConnectionFields key={`${row.id}:${kind || "shared"}`} section="connection" sensor={row} equipment={selectedEquipment}
+              label={kind ? SENSOR_DEVICE_CAPABILITIES[kind] : "센서"} sensors={sensorBindings.flatMap(connectionRows)} assets={scopedAssets}
+              onChange={(id, values) => onUpdateSensor(id, kind ? { connectionKind: kind, values } : values)} />;
+          })}
+          {isImageOnlyBinding(selectedSensor) && <button type="button" className={styles.primaryAction}
+            onClick={() => setSensorSection("TEXTURE")}>이미지 선택 및 배치</button>}
         </fieldset>}
         {sensorSection === "PLACEMENT" && !isImageOnlyBinding(selectedSensor) && <fieldset className={styles.settingsGroup}><legend>월드의 센서 설치 위치</legend>
-          <SensorAppearanceFields sensor={selectedSensor} onChange={onUpdateSensor} />
           <p className={styles.help}>실제 설치 위치와 방향을 표시합니다. 비전 이미지의 크기·회전·적용면에는 영향을 주지 않습니다.</p>
           <SensorMountFields equipment={selectedEquipment} sensor={selectedSensor} onChange={onUpdateSensor} />
           <SensorAlignmentFields key={selectedEquipment.id} equipment={selectedEquipment} sensors={scopedSensors} selectedSensor={selectedSensor} onApply={onUpdateSensors} />
@@ -313,7 +361,16 @@ export default function MonitoringSettingsPanel({
       </>}
     </div> : null}
 
-    {tab === "VIRTUAL_CAMERA" && <div className={styles.content}><VirtualCameraFields equipment={selectedEquipment}
+    {tab === "VIRTUAL_CAMERA" && <div className={styles.content}>
+      {scopedPoints.some((point) => missingPointOwner(point, scopedSensors, virtualCameras)) &&
+        <button type="button" className={styles.sensorRemoveAction} onClick={() => onRemoveMonitoringItems(
+          { equipmentId: selectedEquipment.id, cleanup: true },
+          (plan) => confirmRemoval("센서나 가상 카메라가 삭제된 ROI와 연결된 구성을 정리할까요?", plan))}>
+          연결이 끊긴 ROI 정리
+        </button>}
+      <VirtualCameraFields equipment={selectedEquipment}
+      onRemove={(cameraId) => onRemoveMonitoringItems({ equipmentId: selectedEquipment.id, cameraId },
+        (plan) => confirmRemoval("선택한 가상 카메라를 삭제할까요?", plan))}
       cameras={viewerPreset?.virtualCameras?.[selectedEquipment.id] ?? []} cameraController={cameraController} points={scopedPoints}
       onChange={(cameras) => onViewerPresetChange?.({ virtualCameras: { ...viewerPreset?.virtualCameras, [selectedEquipment.id]: cameras } })}
       onOpen={(id) => workspaceViewControllerRef?.current?.openVirtualCamera(id)} /></div>}

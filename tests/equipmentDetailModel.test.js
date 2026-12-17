@@ -38,6 +38,26 @@ test("센서 복수 기능과 방향을 저장·복원하고 서버 정합 요�
   assert.deepEqual(normalizeSensorBinding({ ...sensor, capabilities: [] }).capabilities, []);
 });
 
+test("월드 모형은 기존 선택값보다 센서 종류를 우선하고 열화상만 노란색으로 구분한다", () => {
+  const vision = { deviceKind: "VISION", appearance: "RADAR" };
+  const thermal = { deviceKind: "THERMAL", appearance: "DOME_CAMERA" };
+  const ultrasonic = { deviceKind: "ULTRASOUND", appearance: "BULLET_CAMERA" };
+  for (const sensor of [vision, thermal, ultrasonic]) {
+    const expected = sensor === ultrasonic ? "BOX_SENSOR" : "BULLET_CAMERA";
+    assert.equal(normalizeSensorBinding(sensor).appearance, expected);
+    assert.equal(createSensorMarker(sensor).userData.appearance, expected);
+  }
+  const model = (sensor, selected) => createSensorMarker(sensor, selected).children[0].children[0];
+  const bodyColor = (sensor, selected) => model(sensor, selected).children[0].material.color.getHex();
+  const geometry = (sensor) => model(sensor).children.map(({ geometry }) => [geometry.type, geometry.parameters]);
+  assert.deepEqual(geometry(thermal), geometry(vision));
+  assert.equal(bodyColor(vision), 0xc7d3d9);
+  assert.equal(bodyColor(vision, true), 0xe5b74d);
+  assert.equal(bodyColor(thermal), 0xffc400);
+  assert.equal(bodyColor(thermal, true), 0xffdf56);
+  assert.equal(bodyColor({ capabilities: ["THERMAL", "VISION"] }), 0xc7d3d9);
+});
+
 test("센서 정면 화살표와 센서 시점이 일치하고 뒤집기는 실제 반대 방향을 가리킨다", () => {
   const sensor = normalizeSensorBinding({ rotation: { x: .4, y: -.9, z: .6 } });
   const marker = createSensorMarker(sensor);

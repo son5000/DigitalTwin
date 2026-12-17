@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { getEnclosureSurfaces } from "./equipmentEnclosure.js";
+import { getEnclosure, getEnclosureSurfaces } from "./equipmentEnclosure.js";
 
 export const IMAGE_PLANES = Object.freeze({ FRONT: "정면", BACK: "뒷면", LEFT: "왼쪽", RIGHT: "오른쪽", TOP: "윗면", BOTTOM: "아랫면" });
 const vector = (value) => Array.isArray(value) && value.length === 3 && value.every(Number.isFinite) ? new THREE.Vector3(...value) : null;
@@ -15,15 +15,44 @@ export function normalizeImageSurface(source) {
     normal: new THREE.Vector3().crossVectors(right, up).toArray(), width: size(source.width), height: size(source.height) };
 }
 
+// Mounting faces describe the clear interior. Outer panels also cover the
+// frame edges, as built by EnclosureGenerator. Doors already have exact bounds.
+function panelImageSurface(face, equipment) {
+  const { id, right, up } = face;
+  const origin = face.origin.clone();
+  let { width, height } = face;
+  if (["front-outside", "back-outside", "left-outside", "right-outside", "top-outside", "bottom-outside"].includes(id)) {
+    const c = getEnclosure(equipment);
+    const t = c.thickness;
+    if (id === "front-outside" || id === "back-outside") {
+      origin.addScaledVector(right, -t).addScaledVector(up, -t);
+      width = c.width;
+      height = c.height;
+    } else if (id === "left-outside" || id === "right-outside") {
+      origin.addScaledVector(up, -t);
+      if (id === "right-outside") origin.addScaledVector(right, -t);
+      width = c.depth - t;
+      height = c.height;
+    } else {
+      if (id === "bottom-outside") origin.addScaledVector(up, -t);
+      height = c.depth - t;
+    }
+  }
+  return normalizeImageSurface({ origin: origin.toArray(), right: right.toArray(), up: up.toArray(), width, height });
+}
+
 // These axes belong to the object. Neither the physical sensor nor the viewer
 // camera participates in this mapping. A selected enclosure face follows its door.
 function fullImageSurface(equipment, projection = {}) {
   const face = projection.target !== "ACTUAL" && projection.surfaceId
     ? getEnclosureSurfaces(equipment).find((surface) => surface.id === projection.surfaceId) : null;
-  if (face) return normalizeImageSurface({ origin: face.origin.toArray(), right: face.right.toArray(), up: face.up.toArray(), width: face.width, height: face.height });
+  if (face) return panelImageSurface(face, equipment);
   const custom = normalizeImageSurface(projection.surfaceMapping);
   if (custom) return custom;
-  const w = size(equipment?.dimensions?.width), h = size(equipment?.dimensions?.height), d = size(equipment?.dimensions?.depth);
+  // Direction-based vision must use the same dimensions as the rendered proxy.
+  const dimensions = equipment?.enclosure?.enabled && projection.target !== "ACTUAL"
+    ? getEnclosure(equipment) : equipment?.dimensions;
+  const w = size(dimensions?.width), h = size(dimensions?.height), d = size(dimensions?.depth);
   const planes = {
     FRONT: [[-w / 2, 0, d / 2], [1, 0, 0], [0, 1, 0], w, h],
     BACK: [[w / 2, 0, -d / 2], [-1, 0, 0], [0, 1, 0], w, h],

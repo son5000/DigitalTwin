@@ -1,3 +1,4 @@
+import { connectionFor } from "../model/sensorConnections.js";
 import * as THREE from "three";
 import { reportCommunicationError } from "../../../portal/viewer/viewerCommunication.js";
 import { resultPositionToModel } from "../model/equipmentCoordinateFrame.js";
@@ -29,7 +30,7 @@ export function bindMonitoringLayers({ renderedEquipment, getOptions, getSensors
         && record.modelVersion === options.model?.version && record.representation === representation);
       const mismatched = !valid.length && (records ?? []).some((record) => record.equipmentId === options.equipmentId && isFreshMeasurement(record, options.now) && (record.modelVersion !== options.model?.version || record.representation !== representation));
       const hotspots = (options.hotspots ?? []).filter((record) => record.equipmentId === options.equipmentId && isFreshMeasurement(record, options.now) && record.modelVersion === options.model?.version && record.representation === representation);
-      const next = JSON.stringify([model?.uuid, options.mode, options.continuousVision, options.opacity, valid, hotspots, sensors.map((sensor) => [sensor.id, sensor.serverSensorId, sensor.heatmap]), options.equipment?.metadata?.coordinateFrame, options.point, mismatched]);
+      const next = JSON.stringify([model?.uuid, options.mode, options.continuousVision, options.opacity, valid, hotspots, sensors.map((sensor) => [sensor.id, connectionFor(sensor, "ULTRASONIC").serverSensorId, sensor.heatmap]), options.equipment?.metadata?.coordinateFrame, options.point, mismatched]);
       if (next === identity) return;
       identity = next; clear();
       if (!entry || !model) return;
@@ -47,7 +48,7 @@ export function bindMonitoringLayers({ renderedEquipment, getOptions, getSensors
           const position = options.demo && !hotspot.scanSlot && !hotspot.coordinateFrame
             ? hotspot.position : resultPositionToModel(hotspot, options.equipment ?? entry.item);
           const sensor = sensors.find((item) => item.equipmentIds?.includes(options.equipmentId)
-            && (hotspot.bindingId === item.id || (hotspot.sensorId && hotspot.sensorId === item.serverSensorId)));
+            && (hotspot.bindingId === item.id || (hotspot.sensorId && hotspot.sensorId === connectionFor(item, "ULTRASONIC").serverSensorId)));
           let normal;
           if (Array.isArray(hotspot.normal) && hotspot.normal.length === 3 && hotspot.normal.every(Number.isFinite) && Math.hypot(...hotspot.normal) > 1e-6) {
             normal = new THREE.Vector3(...hotspot.normal);

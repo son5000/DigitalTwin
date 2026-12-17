@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { textureAssetRepository } from "../api/textureAssetRepository.js";
 import { storeTextureImage } from "../api/storeTextureImage.js";
 import { equipmentTextureFaces, setFaceTexture } from "../model/equipmentFaceTextures.js";
-import { fetchVisionSamples } from "../model/visionSamples.js";
+import { fetchVisionSamples, TEXTURE_SAMPLES, visionSampleLabel } from "../model/visionSamples.js";
 import styles from "./MonitoringSettingsPanel.module.css";
 
 function TexturePreview({ assetId }) {
@@ -21,7 +21,7 @@ function TexturePreview({ assetId }) {
   if (preview.error) return <span role="alert">이미지를 불러올 수 없습니다. 다시 선택해 주세요.</span>;
   return <div className={styles.facePreview}>
     <img src={preview.url} alt="현재 면에 적용한 기본 이미지" />
-    <div>{preview.name}{preview.width && <small>{preview.width} × {preview.height} px</small>}</div>
+    <div>{visionSampleLabel(preview.name) || preview.name}{preview.width && <small>{preview.width} × {preview.height} px</small>}</div>
   </div>;
 }
 
@@ -38,7 +38,7 @@ function FaceImagePicker({ equipment, face, onUpdateEquipment, onPendingChange }
   useEffect(() => {
     const request = new AbortController();
     controller.current = request;
-    fetchVisionSamples(request.signal).then((items) => {
+    fetchVisionSamples(request.signal, TEXTURE_SAMPLES).then((items) => {
       if (!request.signal.aborted) setSamples(items);
     }).catch(() => { if (!request.signal.aborted) setSamples([]); });
     return () => request.abort();
@@ -79,10 +79,10 @@ function FaceImagePicker({ equipment, face, onUpdateEquipment, onPendingChange }
       }}>기본 이미지 해제</button>}
     </div>
     <div className={styles.faceSample}>
-      <label className={styles.field}><span>비전 카메라 샘플</span>
+      <label className={styles.field}><span>텍스처 샘플</span>
         <select value={sample?.url ?? ""} disabled={busy || !sample} onChange={(event) => setSampleUrl(event.target.value)}>
           {!sample && <option value="">{samples ? "사용 가능한 샘플 없음" : "불러오는 중…"}</option>}
-          {samples?.map((item) => <option key={item.url} value={item.url}>{item.name}</option>)}
+          {samples?.map((item) => <option key={item.url} value={item.url}>{item.label}</option>)}
         </select>
       </label>
       {sample ? <button type="button" disabled={busy} onClick={() => apply()}>샘플 적용</button>

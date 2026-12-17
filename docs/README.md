@@ -1,6 +1,8 @@
 ﻿# 문서 안내
 
-정리 기준일: **2026-12-04**. 문서 32개를 주제별로 분류했다. 이 파일은 각 문서의 용도와 읽는 순서를 안내하는 전체 목록이다.
+정리 기준일 **2026-12-17**. 문서 33개를 주제별로 분류했다. 이 파일은 각 문서의 용도와 읽는 순서를 안내하는 전체 목록이다.
+
+**2026-12-17** [센서 연결·영상 자산·가상 카메라와 ROI 연동 안내](integration/sensor-camera-roi-handoff-2026-12-17.md). 기능별 장치 ID와 이미지 출처, 삭제 후 최신 저장본에서 확인할 항목을 정리했다.
 
 **2026-12-15** [프로젝트 저장·조회·삭제 통합 계약 19절](integration/project-save-publish-delete-handoff.md). 에디터와 뷰어에서 완료 여부와 관계없이 최신 저장본을 연다. 저장 응답, 권한, 자산 및 실시간 센서 확인 범위를 정리했다.
 
@@ -31,7 +33,7 @@
 
 | 폴더 | 내용 | 문서 수 |
 |---|---|---:|
-| `integration/` | 현재 연동 상황, 차이점, 백엔드 전달 사항 | 7 |
+| `integration/` | 현재 연동 상황, 차이점, 백엔드 전달 사항 | 8 |
 | `api/` | 프로젝트·센서·운영 기능별 요청·응답 계약 | 9 |
 | `monitoring/` | 센서·영상·ROI의 도메인 계약 | 4 |
 | `viewer/` | 구성 저장·복원과 프로젝트 번들의 전체 설계 | 2 |
@@ -46,6 +48,8 @@
 ## 전체 파일 목록과 용도
 
 ### 연동 현황 — `integration/`
+
+[sensor-camera-roi-handoff-2026-12-17.md](integration/sensor-camera-roi-handoff-2026-12-17.md)에서 기능별 연결과 가상 카메라·ROI 삭제 반영 기준을 확인한다.
 
 최신 ZIP 가져오기·명시적 서버 저장 적용 결과: [zip-import-persistence-integration.md](integration/zip-import-persistence-integration.md). BE 전달서 v1.0과의 차이, 상세 실패 진단, 재시도, 원문 보존 및 운영 CORS 확인을 기록한다.
 

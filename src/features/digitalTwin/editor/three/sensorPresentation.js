@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { getSensorMarkerDiameter, getSensorAppearance } from "../model/equipmentDetailModel.js";
+import { getSensorMarkerDiameter, getSensorAppearance, getSensorCapabilities } from "../model/equipmentDetailModel.js";
 import { createSensorModel } from "./sensorModels.js";
 
 export const SENSOR_FORWARD = Object.freeze([0, -1, 0]);
@@ -8,11 +8,14 @@ export function createSensorMarker(sensor, selected = false) {
   const diameter = getSensorMarkerDiameter(sensor);
   const marker = new THREE.Group();
   const body = new THREE.Group();
-  body.add(createSensorModel(getSensorAppearance(sensor), selected));
+  const capabilities = getSensorCapabilities(sensor);
+  const appearance = getSensorAppearance(sensor, capabilities);
+  const thermal = capabilities.includes("THERMAL") && !capabilities.includes("VISION");
+  body.add(createSensorModel(appearance, selected, thermal));
   body.scale.setScalar(diameter);
   marker.add(body);
   marker.userData.markerDiameter = diameter;
-  marker.userData.appearance = getSensorAppearance(sensor);
+  marker.userData.appearance = appearance;
   const length = Math.max(0.12, diameter * 2.5);
   const direction = new THREE.ArrowHelper(new THREE.Vector3(...SENSOR_FORWARD), new THREE.Vector3(), length, 0x40e4d2, length * 0.25, length * 0.15);
   direction.userData.sensorDirection = "FRONT";

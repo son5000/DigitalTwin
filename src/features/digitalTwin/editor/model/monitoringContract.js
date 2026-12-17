@@ -1,3 +1,4 @@
+import { connectionFor } from "../model/sensorConnections.js";
 import { getEnclosureScanSlot, getSensorMountPose } from "./equipmentEnclosure.js";
 import { getSensorCapabilities } from "./equipmentDetailModel.js";
 import { getEquipmentCoordinateFrame, scanSlotFrame, sensorReferencePose, validateCoordinateFrame } from "./equipmentCoordinateFrame.js";
@@ -45,6 +46,7 @@ export function calibrationPayload(projectId, equipment, sensor, assets = []) {
   const mountingIssue = (sensor.surfaceMount || sensor.scanSlotMount) && (!mounted || mounted.adjusted) ? "부착면·서랍과 센서 위치를 다시 확인하세요." : "";
   const payload = { schemaVersion: slot ? 3 : coordinateFrame ? 2 : 1, projectId, equipmentId: equipment.id, sensorId: sensor.serverSensorId,
     ...(coordinateFrame ? { coordinateFrame } : {}),
+    ...(sensor.capabilityConnections && { capabilityConnections: sensor.capabilityConnections }),
     serialNumber: sensor.serialNumber, bindingId: sensor.id, capabilities: getSensorCapabilities(sensor), model: modelReference(equipment, assets),
     coordinateSystem: { unit: "m", handedness: "RIGHT", up: "+Y", rotationUnit: "rad", rotationOrder: "XYZ", sensorForward: "-Y", sensorUp: "-Z" },
     pose: { space: coordinateFrame || sensor.mountMode === "EQUIPMENT" ? "EQUIPMENT_LOCAL" : "WORLD", position: vector(referencePose.position), rotation: vector(referencePose.rotation) },
@@ -66,7 +68,8 @@ export function imageProcessingPayload(projectId, equipment, sensor, assets = []
     surfaceId: p.surfaceId, meshPath: p.meshPath, meshName: p.meshName, mapping: "OBJECT_SURFACE_PLANAR",
     surface: resolveImageSurface(equipment, p), targetRegion: p.targetRegion,
   };
-  return { schemaVersion: 4, projectId, sensorId: sensor.serverSensorId ?? null, bindingId: sensor.id, serialNumber: sensor.serialNumber ?? "",
+  const vision = connectionFor(sensor, "VISION");
+  return { schemaVersion: 4, projectId, sensorId: vision.serverSensorId ?? null, bindingId: sensor.id, serialNumber: vision.serialNumber ?? "",
     imageTransform: imageAnalysisTransform(sensor),
     target: { equipmentId: p.equipmentId ?? equipment.id, model: modelReference(equipment, assets), representation: p.target,
       ...mapping, layerOrder: p.layerOrder, enabled: p.enabled, opacity: p.opacity },

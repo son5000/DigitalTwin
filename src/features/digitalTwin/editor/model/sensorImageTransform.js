@@ -1,10 +1,11 @@
+import { connectionFor } from "./sensorConnections.js";
 import { IMAGE_PLANES, normalizeImageSurface, normalizeSurfaceRegion } from "./textureSurfaceMapping.js";
-import { isVisionSampleUrl } from "./visionSamples.js";
+import { resolveVisionSampleUrl } from "./visionSamples.js";
 import { usesVisionCamera } from "./visionSurfaceBinding.js";
 import { activeThermalSample, THERMAL_PALETTES } from "./thermalFrame.js";
 import { DEFAULT_PERSPECTIVE, IDENTITY_3, UNIT_QUAD, homographyFromQuads, inverse3, multiply3, normalizePerspective, projectPoint } from "./imageHomography.js";
 
-export const VISION_SAMPLE_URL = "/samples/cabinet-vision.jpg";
+export const VISION_SAMPLE_URL = resolveVisionSampleUrl("/samples/cabinet-vision.jpg");
 
 const number = (value, fallback, min, max) => value !== null && value !== "" && Number.isFinite(Number(value))
   ? Math.max(min, Math.min(max, Number(value))) : fallback;
@@ -50,7 +51,11 @@ export function normalizeSensorProjection(source = {}) {
 
 export function activeVisionSample(sensor) {
   const sample = sensor.projectionSample;
-  return sample?.enabled === true && (sample.url === VISION_SAMPLE_URL || isVisionSampleUrl(sample.url)) ? sample : null;
+  if (sample?.enabled !== true) return null;
+  if (typeof sample.textureAssetId === "string" && sample.textureAssetId) return sample;
+  const url = resolveVisionSampleUrl(sample.url);
+  if (!url) return null;
+  return url === sample.url ? sample : { ...sample, url };
 }
 
 // All matrices are row-major, multiplying column vectors [u, v, 1].
@@ -78,7 +83,8 @@ export function sensorImageTransform(sensor) {
   const width = number(resolution?.width, null, 1, 100000), height = number(resolution?.height, null, 1, 100000);
   return {
     schemaVersion: 3,
-    source: { type: sample ? "SAMPLE" : sensor.dataSource === "DEMO" ? "DEMO" : "SERVER", url: sample?.url ?? sensor.frameUrl ?? null,
+    source: { type: sample?.textureAssetId ? "UPLOAD" : sample ? "SAMPLE" : connectionFor(sensor, p.kind).dataSource === "DEMO" ? "DEMO" : "SERVER", url: sample?.textureAssetId ? null : sample?.url ?? sensor.frameUrl ?? null,
+      ...(sample?.textureAssetId && { textureAssetId: sample.textureAssetId }),
       width, height, loadedAt: sample?.loadedAt ?? null, measuredAt: sample ? null : sensor.frameMeasuredAt ?? null },
     coordinates: { origin: "BOTTOM_LEFT", unit: "NORMALIZED_UV", xAxis: "RIGHT", yAxis: "UP",
       targetSpace: planar ? "OBJECT_SURFACE" : "SENSOR_PROJECTION",

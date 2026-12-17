@@ -1,7 +1,7 @@
 import { useState } from "react";
 import styles from "./MonitoringSettingsPanel.module.css";
 
-export default function VirtualCameraFields({ equipment, cameras, cameraController, points = [], onChange, onOpen }) {
+export default function VirtualCameraFields({ equipment, cameras, cameraController, points = [], onChange, onRemove, onOpen }) {
   const [notice, setNotice] = useState("");
   const [name, setName] = useState("");
   const [draftNames, setDraftNames] = useState({});
@@ -16,10 +16,11 @@ export default function VirtualCameraFields({ equipment, cameras, cameraControll
     onChange([...cameras, camera]); setSelectedCameraId(camera.id); setName(""); setNotice(`‘${label}’ 시점을 저장했습니다.`);
   }
   function remove(cameraId) {
+    if (!onRemove(cameraId)) return;
     const index = cameras.findIndex((camera) => camera.id === cameraId);
     const remaining = cameras.filter((camera) => camera.id !== cameraId);
     if (cameraId === activeCameraId) setSelectedCameraId(remaining[Math.min(index, remaining.length - 1)]?.id ?? null);
-    onChange(remaining);
+    setNotice("가상 카메라를 삭제했습니다.");
   }
   return <section className={styles.settingsGroup} data-setup-field="virtual-camera-add" aria-label="가상 카메라 설정">
     <div className={styles.sectionHeading}><strong>가상 카메라</strong><span>{cameras.length}개</span></div>
@@ -37,7 +38,7 @@ export default function VirtualCameraFields({ equipment, cameras, cameraControll
       <div className={styles.field}>
         <div className={styles.virtualCameraHeader}>
           <label htmlFor={`virtual-camera-name-${camera.id}`}>{index + 1}. 이름</label>
-          <button type="button" disabled={points.some((point) => point.virtualCameraRegion?.cameraId === camera.id)} onClick={() => remove(camera.id)}>삭제</button>
+          <button type="button" onClick={() => remove(camera.id)}>삭제</button>
         </div>
         <input id={`virtual-camera-name-${camera.id}`} value={draftNames[camera.id] ?? camera.name} maxLength={80}
         onChange={(event) => setDraftNames((current) => ({ ...current, [camera.id]: event.target.value }))}
@@ -48,7 +49,7 @@ export default function VirtualCameraFields({ equipment, cameras, cameraControll
         <button type="button" onClick={() => onOpen(camera.id)}>시점 확인</button>
         <button type="button" disabled={points.some((point) => point.virtualCameraRegion?.cameraId === camera.id)} onClick={() => { const controller = cameraController?.current; if (!controller?.ready() || controller.equipmentId !== equipment.id) { setNotice("설비 모델이 로드된 뒤 시점을 갱신하세요."); return; } const view = controller.capture(); onChange(cameras.map((item) => item.id === camera.id ? { ...item, view, doorState: controller.captureDoorState() } : item)); }}>현재 시점으로 갱신</button>
       </div>
-      {points.some((point) => point.virtualCameraRegion?.cameraId === camera.id) && <p className={styles.help}>이 시점에 관측 영역이 연결되어 있습니다. 시점 변경·삭제는 해당 영역을 제거한 뒤 가능합니다.</p>}
+      {points.some((point) => point.virtualCameraRegion?.cameraId === camera.id) && <p className={styles.help}>시점을 변경하려면 먼저 ROI를 삭제하세요. 가상 카메라를 삭제하면 등록된 ROI도 함께 삭제됩니다.</p>}
     </div>)}</div>}
   </section>;
 }

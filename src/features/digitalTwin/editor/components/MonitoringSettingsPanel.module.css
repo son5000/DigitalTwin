@@ -245,13 +245,8 @@ details.settingsGroup[open] > :not(summary) + * { margin-top: 12px; }
 
 /* A single reading order inside the existing inspector scroll area. */
 .requirements { margin: 0; padding: 8px 10px; border-left: 3px solid var(--color-accent); background: var(--state-selected); color: var(--color-text-subtle); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
-.sensorModelPreview { display: grid; place-items: center; min-height: 150px; background: var(--color-input); border: 1px solid var(--color-border); border-radius: 4px; overflow: hidden; }
-.sensorModelPreview canvas { display: block; width: 100% !important; max-width: 260px; height: auto !important; }
 .heatmapLegend { height: 14px; border-radius: 3px; }
 .coordinateList { padding-left: 20px; margin: 4px 0; font-size: 12px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.appearanceOptions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.appearanceOptions button { min-width: 0; }
-.appearanceOptions button:last-child { grid-column: 1 / -1; }
 .roiEditor { display: grid; min-width: 0; gap: 12px; align-content: start; }
 .roiEditor > * { min-width: 0; }
 .sectionHeading, .ruleHeading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; color: var(--color-heading); font-size: 13px; line-height: 1.5; }
@@ -281,9 +276,12 @@ details.settingsGroup[open] > :not(summary) + * { margin-top: 12px; }
 [data-validation-error="true"] { outline: 2px solid var(--color-accent); outline-offset: 3px; scroll-margin-block: 64px; }
 .stepFooter p[role="alert"] { color: var(--color-heading); border-left: 3px solid var(--color-accent); padding-left: 8px; }
 @container (max-width: 280px) {
-  .roiEditor .rangeGrid, .appearanceOptions, .addMeasurementActions { grid-template-columns: minmax(0, 1fr); }
+  .roiEditor .rangeGrid, .addMeasurementActions { grid-template-columns: minmax(0, 1fr); }
 }
 @media (pointer: coarse) {
-  .roiEditor button, .appearanceOptions button { min-height: 44px; }
+  .roiEditor button { min-height: 44px; }
   .roiEditor .ruleAddAction { min-height: 44px; }
 }
+.sensorKinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.settingsGroup .sensorKinds button { min-width: 0; padding-inline: 3px; font-size: 12px; }
+.sensorKinds button:hover { color: var(--color-accent-strong); border-color: var(--color-accent); }

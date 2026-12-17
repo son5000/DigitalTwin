@@ -1,3 +1,4 @@
+import { connectionFor } from "../model/sensorConnections.js";
 import { normalizeObservationPoint } from "./equipmentDetailModel.js";
 import { getSensorReadingState } from "./equipmentSetup.js";
 import { isFreshMeasurement } from "./monitoringContract.js";
@@ -47,10 +48,11 @@ export function observationReadings(point, sensors = [], readings = [], now = Da
   return normalizeObservationPoint(point).measurements.flatMap((item) => {
     if (item.metric === "GENERAL") return generalObservationReadings(point, item, readings, now, preview);
     const sensor = sensors.find((sensor) => sensor.id === item.sensorId);
+    const connection = connectionFor(sensor, item.metric === "TEMPERATURE" ? "THERMAL" : item.metric === "ultrasound.db" ? "ULTRASONIC" : "VISION");
     const reading = readings.filter((reading) => (reading.roiId === point.id || reading.observationPointId === point.id)
       && reading.equipmentId === point.equipmentId && reading.revision === (point.revision ?? 0)
-      && reading.measurementId === item.id && (item.metric === "ultrasound.db" || reading.dataSource === "SIMULATION"
-        || (sensor?.serverSensorId && reading.sensorId === sensor.serverSensorId))
+      && reading.measurementId === item.id && ((item.metric === "ultrasound.db" && (!sensor?.capabilityConnections || !reading.sensorId)) || reading.dataSource === "SIMULATION"
+        || (connection?.serverSensorId && reading.sensorId === connection.serverSensorId))
       && (item.metric === "vision.gaugeValue" || isFreshMeasurement(reading, now))).sort((a, b) => Date.parse(b.measuredAt) - Date.parse(a.measuredAt))[0];
     if (item.metric === "vision.gaugeValue") return gaugeReadingState(item, reading, now, preview);
     if (["vision.switchState", "vision.valveState"].includes(item.metric) && !preview) {

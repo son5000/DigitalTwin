@@ -108,7 +108,7 @@ JSON 위치: `sensorBindings[]`, `observationConfig.sensorBindings[]`.
 | `sourceType` | string | sensorType |
 | `mountMode` | string | device.mountMode ?? "WORLD" |
 | `markerDiameter` | number | getSensorMarkerDiameter(device) |
-| `appearance` | string | getSensorAppearance(device) |
+| `appearance` | string | getSensorAppearance(device, capabilities) |
 | `heatmap` | object | normalizeHeatmap(device.heatmap) |
 | `position` | object | { x: 2, y: 2, z: 2, ...device.position } |
 | `position.x` | number | 2 |
@@ -163,6 +163,7 @@ JSON 위치: `sensorBindings[].textureProjection`, `observationConfig.sensorBind
 |---|---|---|
 | `enabled` | boolean | source.enabled === true |
 | `kind` | string | source.kind === "THERMAL" ? "THERMAL" : "VISION" |
+| `*` | JSON (확장/병합) | source.kind !== "THERMAL" && source.visionMapping === "CAMERA" && { visionMapping: "CAMERA" } |
 | `target` | string | ["ACTUAL", "PROXY", "BOTH"].includes(source.target) ? source.target : "PROXY" |
 | `equipmentId` | string&#124;null | typeof source.equipmentId === "string" ? source.equipmentId : null |
 | `surfaceId` | string | typeof source.surfaceId === "string" ? source.surfaceId : "" |
@@ -330,7 +331,7 @@ JSON 위치: `observationPoints[].imageAnalysis`, `observationConfig.observation
 |---|---|---|
 | `schemaVersion` | number | 2 |
 | `sensorBindingId` | string | sensor.id |
-| `serverSensorId` | string&#124;null | sensor.serverSensorId ?? null |
+| `serverSensorId` | string&#124;null | connectionFor(sensor, "VISION").serverSensorId ?? null |
 | `originalImage` | object&#124;null | original ?? null |
 | `imageTransform` | object | imageAnalysisTransform(sensor, original) |
 | `target` | object | { equipmentId: equipment.id, representation: p.target, surfaceId: p.surfaceId, meshPath:p.meshPath, surface } |
@@ -360,8 +361,8 @@ JSON 위치: `observationPoints[].thermalBinding`, `observationConfig.observatio
 | `schemaVersion` | number | 1 |
 | `kind` | string | "THERMAL" |
 | `sensorId` | string | sensor.id |
-| `serverSensorId` | string&#124;null | sensor.serverSensorId ?? null |
-| `serialNumber` | string | sensor.serialNumber ?? "" |
+| `serverSensorId` | string&#124;null | connectionFor(sensor, "THERMAL").serverSensorId ?? null |
+| `serialNumber` | string | connectionFor(sensor, "THERMAL").serialNumber ?? "" |
 | `calibrationKey` | string | thermalCalibrationKey(sensor, equipment) |
 | `anchorPosition` | object | { x: position.x, y: position.y, z: position.z } |
 | `anchorPosition.x` | number | position.x |
@@ -511,6 +512,7 @@ JSON 위치: `$calibration`, `sensorBindings[].calibration.payload`, `observatio
 | `equipmentId` | string | equipment.id |
 | `sensorId` | string | sensor.serverSensorId |
 | `coordinateFrame` | object | coordinateFrame |
+| `*` | JSON (확장/병합) | sensor.capabilityConnections && { capabilityConnections: sensor.capabilityConnections } |
 | `serialNumber` | string | sensor.serialNumber |
 | `bindingId` | string | sensor.id |
 | `capabilities` | array | getSensorCapabilities(sensor) |
@@ -566,20 +568,15 @@ JSON 위치: `$imageProcessing`, `$calibration.imageProcessing`, `sensorBindings
 |---|---|---|
 | `schemaVersion` | number | 4 |
 | `projectId` | string | projectId |
-| `sensorId` | string&#124;null | sensor.serverSensorId ?? null |
+| `sensorId` | string&#124;null | vision.serverSensorId ?? null |
 | `bindingId` | string | sensor.id |
-| `serialNumber` | string | sensor.serialNumber ?? "" |
+| `serialNumber` | string | vision.serialNumber ?? "" |
 | `imageTransform` | object | imageAnalysisTransform(sensor) |
-| `target` | object | { equipmentId: p.equipmentId ?? equipment.id, model: modelReference(equipment, assets), representation: p.target, surfaceId: p.surfaceId, meshPath: p.meshPath, meshName: p.meshName, mapping: "OBJECT_SURFACE_PLANAR", surface: resolveImageSurface(equipment, p), targetRegion: p.targetRegion, layerOrder: p.layerOrder, enabled: p.enabled, opacity: p.opacity } |
+| `target` | object | { equipmentId: p.equipmentId ?? equipment.id, model: modelReference(equipment, assets), representation: p.target, ...mapping, layerOrder: p.layerOrder, enabled: p.enabled, opacity: p.opacity } |
 | `target.equipmentId` | string | p.equipmentId ?? equipment.id |
 | `target.model` | object | modelReference(equipment, assets) |
 | `target.representation` | string | p.target |
-| `target.surfaceId` | string | p.surfaceId |
-| `target.meshPath` | string | p.meshPath |
-| `target.meshName` | string | p.meshName |
-| `target.mapping` | string | "OBJECT_SURFACE_PLANAR" |
-| `target.surface` | object | resolveImageSurface(equipment, p) |
-| `target.targetRegion` | JSON (식 참조) | p.targetRegion |
+| `target.*` | JSON (확장/병합) | mapping |
 | `target.layerOrder` | JSON (식 참조) | p.layerOrder |
 | `target.enabled` | boolean | p.enabled |
 | `target.opacity` | number | p.opacity |
@@ -641,8 +638,8 @@ JSON 위치: `serverBindings[]`, `observationConfig.serverBindings[]`.
 | `unit` | string | unit |
 | `sourceDeviceId` | string | sourceDeviceId |
 | `sourceType` | string | device?.sensorType ?? "SENSOR" |
-| `serverKey` | string | device?.serverKey ?? "" |
-| `protocol` | string | device?.sensorType === "CAMERA" ? "RTSP" : "MQTT" |
+| `serverKey` | string | connection?.serverKey ?? "" |
+| `protocol` | string | kind !== "ULTRASONIC" && device?.sensorType === "CAMERA" ? "RTSP" : "MQTT" |
 | `endpoint` | string | "" |
 | `topicOrPath` | string | "" |
 | `valuePath` | string | "$.value" |
@@ -695,15 +692,15 @@ JSON 위치: `observationPoints[].imageBinding.originalImage`, `observationConfi
 
 | 하위 필드 | 자료형 | 생성·정규화·허용값 근거 |
 |---|---|---|
-| `textureAssetId` | string | id |
-| `name` | string | name |
-| `width` | number | width |
-| `height` | number | height |
+| `textureAssetId` | string | asset.id |
+| `name` | string | asset.name |
+| `width` | number | asset.width |
+| `height` | number | asset.height |
 | `sensorBindingId` | string | sensor.id |
-| `serverSensorId` | string&#124;null | sensor.serverSensorId ?? null |
-| `serialNumber` | string | sensor.serialNumber ?? "" |
-| `sourceUrl` | string | source.url |
-| `measuredAt` | string | source.measuredAt |
+| `serverSensorId` | string&#124;null | vision.serverSensorId ?? null |
+| `serialNumber` | string | vision.serialNumber ?? "" |
+| `sourceUrl` | null | null |
+| `measuredAt` | null | null |
 | `capturedAt` | string | new Date().toISOString() |
 | `kind` | string | "UNPROCESSED_CAMERA_FRAME" |
 
@@ -951,7 +948,7 @@ JSON 위치: `sensorBindings[]`, `observationConfig.sensorBindings[]`.
 | `reportedCapabilities[]` | string | 서버 조회 응답 기능 목록 |
 | `calibration` | object&#124;null | SavedCalibration |
 | `projectionSample.enabled` | boolean | 비전 샘플 활성화 |
-| `projectionSample.url` | string | 선택한 /samples/sample_숫자[_영문·숫자구분자].JPG·JPEG·PNG·WebP 경로; 예: sample_1_A.jpg; 기존 cabinet-vision.jpg 호환 |
+| `projectionSample.url` | string | 비전 카메라 샘플의 /vision_camera/ 아래 JPG·JPEG·PNG 파일 경로. 기존 /samples/ 참조도 지원 |
 | `projectionSample.width` | number | px |
 | `projectionSample.height` | number | px |
 | `projectionSample.loadedAt` | string | ISO 시각 |

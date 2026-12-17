@@ -31,3 +31,13 @@ test("a fresh observation is not shown as normal before its view is configured",
   snapshot.view.status = "READY";
   assert.equal(summarizeEnclosure("pump-1", [snapshot], []).equipment.status, "NORMAL");
 });
+
+test("a split sensor reports one placement with the worst connection state", () => {
+  const bindings = [{ id: "multi", equipmentIds: ["pump-1"], capabilities: ["ULTRASONIC", "VISION"],
+    capabilityConnections: { ULTRASONIC: { serverSensorId: "1" }, VISION: { serverSensorId: "2" } } }];
+  const snapshot = { slots: [{ sensor_id: 1, status: "ONLINE" }], observations: [], alarms: [] };
+  const status = () => summarizeEnclosure("pump-1", [snapshot], bindings).sensors.map((row) => row.connectionStatus);
+  assert.deepEqual(status(), ["UNKNOWN"]);
+  snapshot.slots.push({ sensor_id: 2, status: "FAULT" });
+  assert.deepEqual(status(), ["FAULT"]);
+});

@@ -137,7 +137,7 @@ const fragmentShader = `
 
 // Project raw sensor frames; UV-mapped server textures remain in monitoringLayers.
 // Overlays share geometry, never modify/dispose scan geometry or its base material.
-export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers, getOptions, getSensors, onError = () => {} }) {
+export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers, getOptions, getSensors, onError = () => {}, previewLayer, onTextureReady }) {
   const states = new Map();
   let disposed = false, lastError = "";
   function clearTargets(state) {
@@ -171,14 +171,25 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
     }
   }
   return {
-    update({ forceThermal = false } = {}) {
+    withoutSensor(sensorId, draw) {
+      const targets = states.get(sensorId)?.targets ?? [];
+      const visible = targets.filter(({ overlay }) => overlay.visible);
+      try {
+        for (const { overlay } of visible) overlay.visible = false;
+        draw();
+      } finally {
+        for (const { overlay } of visible) overlay.visible = true;
+      }
+    },
+    update({ forceThermal = false, sourceOffset = 0 } = {}) {
       const options = getOptions() ?? {}, sensors = getSensors() ?? [];
       const projectionMode = forceThermal ? "THERMAL" : options.mode;
       const active = sensors.filter((sensor) => sensor.textureProjection?.enabled);
       const activeIds = new Set(active.map((sensor) => sensor.id));
       const errors = [];
       for (const [id, state] of states) if (!activeIds.has(id)) { clearState(state); states.delete(id); }
-      for (const [sourceIndex, sensor] of active.entries()) {
+      for (const [index, sensor] of active.entries()) {
+        const sourceIndex = sourceOffset + index;
         const p = normalizeSensorProjection(sensor.textureProjection), marker = markers.get(sensor.id);
         const vision = p.kind === "VISION", surfaceMapped = vision && !usesVisionCamera(sensor);
         const entry = renderedEquipment.get(p.equipmentId ?? sensor.equipmentIds?.[0]);
@@ -253,6 +264,7 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
               // Keep dense meshes continuous; sprites test only their centres and leave gaps.
               const overlay = object.isPoints ? new THREE.Points(object.geometry, material) : new THREE.Mesh(object.geometry, material);
               overlay.userData.monitoringOverlay = true; overlay.userData.thermalProjection = !vision;
+              if (previewLayer !== undefined) overlay.layers.set(previewLayer);
               if (!vision) overlay.userData.thermalSensorId = sensor.id;
               overlay.raycast = () => {}; overlay.visible = false;
               object.add(overlay); state.targets.push({ overlay, object, kind });
@@ -267,6 +279,7 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
             state.texture?.dispose(); state.texture = texture; state.ready = true; state.error = ""; state.displayedFrame = frame;
             texture.colorSpace = THREE.SRGBColorSpace;
             state.targets.forEach(({ overlay }) => { overlay.material.uniforms.imageMap.value = texture; });
+            onTextureReady?.();
           };
           if (!frame || state.displayedFrame?.kind !== frame.kind || Boolean(state.displayedFrame?.sample) !== Boolean(frame.sample)) state.ready = false;
           if (frame?.temperatureGrid) {
@@ -275,7 +288,7 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
             if (pixels) { const texture = new THREE.DataTexture(pixels, frame.temperatureGrid.width, frame.temperatureGrid.height); texture.needsUpdate = true; accept(texture); }
             else { state.ready = false; state.error = "수신한 온도 분포의 유효한 픽셀을 확인하세요."; }
           } else if (frame) {
-            const url = mediaUrl(frame.url, options.demo || sensor.dataSource === "DEMO");
+            const url = frame.dataSource === "UPLOAD" && frame.sample ? frame.url : mediaUrl(frame.url, options.demo || sensor.dataSource === "DEMO");
             new THREE.TextureLoader().load(url, accept, undefined, () => { if (!disposed && generation === state.generation) { state.error = "영상을 불러오지 못했습니다. 이미지 주소와 접근 권한을 확인하세요."; reportCommunicationError({}, { media: true }); } });
           }
         }

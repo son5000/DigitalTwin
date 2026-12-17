@@ -1,3 +1,4 @@
+import { connectionFor } from "../model/sensorConnections.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { observationReadings, observationStatus } from "../model/observationReadings.js";
 import { isObservationRoi, roiToObservationPoint } from "../model/roiMonitoring.js";
@@ -33,7 +34,7 @@ export default function useViewerSimulation({ allowed, equipment, equipmentId, m
   const thermalCameras = useMemo(() => projectionSensors.filter((sensor) => getSensorCapabilities(sensor).includes("THERMAL")
     && (sensor.textureProjection?.equipmentId ?? sensor.equipmentIds?.[0]) === equipmentId)
     .map((sensor, index, all) => ({ id: sensor.id, name: sensor.name?.trim() || `열화상 카메라 ${index + 1}`,
-      identifier: sensor.serialNumber || sensor.serverSensorId || sensor.id,
+      identifier: connectionFor(sensor, "THERMAL").serialNumber || connectionFor(sensor, "THERMAL").serverSensorId || sensor.id,
       projectionEnabled: sensor.textureProjection?.enabled && sensor.textureProjection.kind === "THERMAL",
       averageTemperature: cameraTemperatures[sensor.id] ?? 48 + (index - (all.length - 1) / 2) * 6,
       index })), [projectionSensors, equipmentId, cameraTemperatures]);

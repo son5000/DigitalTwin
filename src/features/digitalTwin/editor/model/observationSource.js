@@ -1,3 +1,4 @@
+import { connectionFor } from "../model/sensorConnections.js";
 import { getSensorMountPose } from "./equipmentEnclosure.js";
 import { normalizeSensorProjection } from "./sensorImageTransform.js";
 import { imageAnalysisTransform } from "./imageAnalysisContract.js";
@@ -7,7 +8,7 @@ export const observationTextureKind = (measurements = []) => measurements.some((
 
 export function thermalCalibrationKey(sensor, equipment) {
   const pose = getSensorMountPose(sensor, equipment) ?? sensor;
-  return JSON.stringify([sensor.serverSensorId, pose.position, pose.rotation, sensor.mountMode,
+  return JSON.stringify([connectionFor(sensor, "THERMAL").serverSensorId, pose.position, pose.rotation, sensor.mountMode,
     sensor.fieldOfView, sensor.aspectRatio, sensor.near, sensor.far, normalizeSensorProjection(sensor.textureProjection)]);
 }
 
@@ -30,8 +31,8 @@ export function createThermalObservationBinding(hit, equipment, position) {
   const { sensor, frame } = hit;
   const resolution = frame?.temperatureGrid ?? frame?.resolution ?? sensor.resolution;
   const width = resolution?.width ?? null, height = resolution?.height ?? null;
-  return { schemaVersion: 1, kind: "THERMAL", sensorId: sensor.id, serverSensorId: sensor.serverSensorId ?? null,
-    serialNumber: sensor.serialNumber ?? "", calibrationKey: thermalCalibrationKey(sensor, equipment),
+  return { schemaVersion: 1, kind: "THERMAL", sensorId: sensor.id, serverSensorId: connectionFor(sensor, "THERMAL").serverSensorId ?? null,
+    serialNumber: connectionFor(sensor, "THERMAL").serialNumber ?? "", calibrationKey: thermalCalibrationKey(sensor, equipment),
     anchorPosition: { x: position.x, y: position.y, z: position.z }, coordinateSpace: "EQUIPMENT_MODEL_LOCAL",
     representation: hit.representation, source: { origin: "TOP_LEFT", width, height, uv: hit.sourceUv,
       pixel: width && height ? [hit.sourceUv[0] * width, hit.sourceUv[1] * height] : null, measuredAt: frame?.measuredAt ?? null },

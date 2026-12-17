@@ -1,4 +1,4 @@
-export const THERMAL_SAMPLE_URL = "/samples/thermal_sample.csv";
+export const THERMAL_SAMPLE_URL = "/vision_camera/thermal_sample.csv";
 export const MAX_THERMAL_CSV_BYTES = 16 * 1024 * 1024;
 export const THERMAL_PALETTES = Object.freeze({ JET: "JET · 파랑 → 빨강", IRON: "검정 → 주황 → 흰색", GRAY: "흑백" });
 const stops = {
@@ -9,7 +9,9 @@ const jetStops = [[0, [0, 0, 128]], [.125, [0, 0, 255]], [.375, [0, 255, 255]], 
 
 export function activeThermalSample(sensor) {
   const sample = sensor?.thermalSample;
-  return sample?.enabled === true && sample.url === THERMAL_SAMPLE_URL ? sample : null;
+  if (sample?.enabled !== true) return null;
+  if (sample.url === "/samples/thermal_sample.csv") return { ...sample, url: THERMAL_SAMPLE_URL };
+  return sample.url === THERMAL_SAMPLE_URL ? sample : null;
 }
 
 export function validTemperatureGrid(grid) {

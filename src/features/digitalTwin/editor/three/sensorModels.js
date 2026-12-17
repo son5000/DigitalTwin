@@ -2,10 +2,11 @@ import * as THREE from "three";
 
 // Models are authored facing +Z, then oriented to the existing sensor -Y axis.
 // Their longest dimension is one unit; markerDiameter remains the display size.
-export function createSensorModel(appearance, selected = false) {
+export function createSensorModel(appearance, selected = false, thermal = false) {
   const model = new THREE.Group();
+  const bodyColor = thermal ? (selected ? 0xffdf56 : 0xffc400) : (selected ? 0xe5b74d : 0xc7d3d9);
   const materials = {
-    body: new THREE.MeshStandardMaterial({ color: selected ? 0xe5b74d : 0xc7d3d9, metalness: .55, roughness: .32 }),
+    body: new THREE.MeshStandardMaterial({ color: bodyColor, metalness: .55, roughness: .32 }),
     dark: new THREE.MeshStandardMaterial({ color: 0x263441, metalness: .5, roughness: .36 }),
     steel: new THREE.MeshStandardMaterial({ color: 0x8e9ea9, metalness: .85, roughness: .24 }),
     glass: new THREE.MeshStandardMaterial({ color: 0x123a55, metalness: .65, roughness: .12, emissive: 0x073047, emissiveIntensity: .35 }),
@@ -40,7 +41,7 @@ export function createSensorModel(appearance, selected = false) {
   }
   if (appearance === "BULLET_CAMERA") {
     box(.46, .32, .55, "body");
-    box(.51, .035, .66, "steel", 0, .185, .035);
+    box(.51, .035, .66, thermal ? "body" : "steel", 0, .185, .035);
     box(.03, .10, .66, "body", -.245, .15, .035);
     box(.03, .10, .66, "body", .245, .15, .035);
     box(.43, .29, .025, "dark", 0, 0, .287);

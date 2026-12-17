@@ -1,3 +1,4 @@
+import { connectionFor } from "../model/sensorConnections.js";
 import { gaugeAngleForValue, LED_COLORS, statePair } from "./observationProfiles.js";
 import { getSensorCapabilities } from "./equipmentDetailModel.js";
 import { getEnclosure, getEnclosureDoorLabel, getEnclosureScanSlot } from "./equipmentEnclosure.js";
@@ -120,17 +121,19 @@ export function createSimulationSnapshot({ equipmentId, modelVersion, rois, sele
         { ...base, metric: "ultrasound.db", value: receivedDb, averageDb: receivedDb, aggregation: "SPATIAL_MEAN",
           ...signalFor(receivedDb) },
       ];
-      if (item.metric === "vision.gaugeValue") return [{ ...base, metric: item.metric, sensorId: sensors.find((sensor) => sensor.id === item.sensorId)?.serverSensorId,
+      const binding = sensors.find((sensor) => sensor.id === item.sensorId);
+      const sensorId = connectionFor(binding, item.metric === "TEMPERATURE" ? "THERMAL" : "VISION")?.serverSensorId;
+      if (item.metric === "vision.gaugeValue") return [{ ...base, metric: item.metric, sensorId,
         value: gaugeValue, needleAngleDeg: gaugeAngleForValue(item.analysisConfig?.scale, gaugeValue) }];
       if (["vision.switchState", "vision.valveState"].includes(item.metric)) {
         const pair = statePair(item.analysisConfig?.pairId ?? (item.metric === "vision.valveState" ? "OPEN_CLOSED" : "POWER"));
         const reference = item.analysisConfig?.referenceState;
         const stateCode = alternateState ? pair.slice(1).find((code) => code !== reference) : reference;
-        return [{ ...base, metric: item.metric, sensorId: sensors.find((sensor) => sensor.id === item.sensorId)?.serverSensorId, stateCode, value: alternateState ? 1 : 0 }];
+        return [{ ...base, metric: item.metric, sensorId, stateCode, value: alternateState ? 1 : 0 }];
       }
-      if (item.metric === "vision.ledState") return [{ ...base, metric: item.metric, sensorId: sensors.find((sensor) => sensor.id === item.sensorId)?.serverSensorId,
+      if (item.metric === "vision.ledState") return [{ ...base, metric: item.metric, sensorId,
         colorKey: LED_COLORS.some((color) => color.id === ledColor) ? ledColor : "GREEN", value: 1 }];
-      if (item.metric === "TEMPERATURE") return [{ ...base, metric: item.metric, sensorId: sensors.find((sensor) => sensor.id === item.sensorId)?.serverSensorId,
+      if (item.metric === "TEMPERATURE") return [{ ...base, metric: item.metric, sensorId,
         value: summary.average, temperatureScope: "ROI", temperatureSummary: summary }];
       return [];
     });
@@ -150,7 +153,7 @@ export function createSimulationSnapshot({ equipmentId, modelVersion, rois, sele
   })));
   const frames = sensors.filter((sensor) => getSensorCapabilities(sensor).includes("THERMAL")
     && (sensor.textureProjection?.equipmentId ?? sensor.equipmentIds?.[0]) === equipmentId).map((sensor) => ({
-      bindingId: sensor.id, sensorId: sensor.serverSensorId, kind: "THERMAL",
+      bindingId: sensor.id, sensorId: connectionFor(sensor, "THERMAL").serverSensorId, kind: "THERMAL",
       measuredAt, staleAfterMs: 60000, quality: "GOOD", dataSource: "SIMULATION",
       temperatureGrid: thermalGrids[sensor.id] ?? grid,
     }));

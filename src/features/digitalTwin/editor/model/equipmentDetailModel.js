@@ -14,16 +14,12 @@ export const SENSOR_CAPABILITIES = Object.freeze({
   ULTRASONIC: "초음파", THERMAL: "열화상", VISION: "비전 카메라", GAUGE: "게이지 감지", SWITCH: "스위치 감지",
 });
 export const SENSOR_DEVICE_CAPABILITIES = Object.freeze({ ULTRASONIC: "초음파", THERMAL: "열화상", VISION: "비전 카메라" });
-export const SENSOR_APPEARANCES = Object.freeze([
-  { id: "BULLET_CAMERA", label: "산업용 카메라", description: "차광 후드 · 렌즈 · 장착 브래킷" },
-  { id: "DOME_CAMERA", label: "돔 카메라", description: "원형 베이스 · 회전 헤드 · 적외선 링" },
-  { id: "BOX_SENSOR", label: "직사각 센서", description: "금속 하우징 · 표시창 · 커넥터" },
-  { id: "CYLINDER_SENSOR", label: "원통 센서", description: "나사산 · 고정 너트 · 감지 헤드" },
-  { id: "RADAR", label: "레이더", description: "접시 안테나 · 피드 혼 · 지지대" },
-]);
-export function getSensorAppearance(sensor = {}) {
-  return SENSOR_APPEARANCES.some(({ id }) => id === sensor.appearance) ? sensor.appearance
-    : sensorHasImaging(sensor) || sensor.sensorType === "CAMERA" || sensor.sourceType === "CAMERA" ? "BULLET_CAMERA" : "BOX_SENSOR";
+export function getSensorAppearance(sensor = {}, capabilities = getSensorCapabilities(sensor)) {
+  if (capabilities.includes("VISION") || capabilities.includes("THERMAL")) return "BULLET_CAMERA";
+  if (capabilities.includes("ULTRASONIC")) return "BOX_SENSOR";
+  // Preserve legacy models for bindings without a supported device capability.
+  if (["BULLET_CAMERA", "DOME_CAMERA", "BOX_SENSOR", "CYLINDER_SENSOR", "RADAR"].includes(sensor.appearance)) return sensor.appearance;
+  return sensor.sensorType === "CAMERA" || sensor.sourceType === "CAMERA" ? "BULLET_CAMERA" : "BOX_SENSOR";
 }
 export function getSensorCapabilities(sensor = {}) {
   const values = Array.isArray(sensor.capabilities) ? sensor.capabilities : [sensor.deviceKind ?? ((sensor.sensorType ?? sensor.sourceType) === "CAMERA" ? "VISION" : "GENERIC")];
@@ -130,16 +126,6 @@ export function normalizeObservationPoint(point = {}) {
   };
 }
 
-// Keep ROI geometry, thresholds and other sensors intact when a placed device is removed.
-export function detachObservationSensor(point, sensorId) {
-  if (!sensorId || !(point.sensorIds?.includes(sensorId) || point.sourceDeviceId === sensorId || point.measurements?.some((item) => item.sensorId === sensorId))) return point;
-  return normalizeObservationPoint({ ...point, revision: (point.revision ?? 0) + 1,
-    sensorIds: (point.sensorIds ?? []).filter((id) => id !== sensorId),
-    sourceDeviceId: point.sourceDeviceId === sensorId ? null : point.sourceDeviceId,
-    measurements: point.measurements?.map((item) => item.sensorId === sensorId ? { ...item, sensorId: "", previewValue: undefined } : item),
-  });
-}
-
 export function normalizeSensorBinding(device = {}) {
   const equipmentIds = device.equipmentIds ?? (device.equipmentId ? [device.equipmentId] : []);
   const capabilities = device.placementMode === "IMAGE_ONLY" ? ["VISION"] : getSensorCapabilities(device);
@@ -158,7 +144,7 @@ export function normalizeSensorBinding(device = {}) {
     sourceType: sensorType,
     mountMode: device.mountMode ?? "WORLD",
     markerDiameter: getSensorMarkerDiameter(device),
-    appearance: getSensorAppearance(device),
+    appearance: getSensorAppearance(device, capabilities),
     heatmap: normalizeHeatmap(device.heatmap),
     position: { x: 2, y: 2, z: 2, ...device.position },
     rotation: { x: 0, y: 0, z: 0, ...device.rotation },

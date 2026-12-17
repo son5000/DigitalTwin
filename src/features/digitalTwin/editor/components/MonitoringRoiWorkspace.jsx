@@ -1,3 +1,4 @@
+import { connectionFor } from "../model/sensorConnections.js";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import EquipmentObservationScene from "../three/EquipmentObservationScene";
 import useSensorProjectionFrames from "../store/useSensorProjectionFrames";
@@ -91,7 +92,7 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, activePa
   const backendProject = Boolean(projectApiBase) && (!storedProject || storedProject.storageMode === "SERVER");
   const liveTelemetry = useEquipmentTelemetry(projectId, equipmentId, compatibleRois, editorMode || simulation.active || backendProject);
   const telemetry = simulation.telemetry ?? liveTelemetry;
-  const projectionFrames = useSensorProjectionFrames(projectionSensors, false, { live: !editorMode && !simulation.active });
+  const projectionFrames = useSensorProjectionFrames(projectionSensors, false, { live: !editorMode && !simulation.active, uploads: !editorMode });
   const editorFrames = useContext(EditorVisionFrames);
   const localCamera = useRef(null);
   const viewerCamera = editorMode && sceneProps.cameraController ? sceneProps.cameraController : localCamera;
@@ -260,11 +261,12 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, activePa
   const cameraThermalReadouts = useMemo(() => projectionSensors.filter((sensor) => getSensorCapabilities(sensor).includes("THERMAL")
     && (sensor.textureProjection?.equipmentId ?? sensor.equipmentIds?.[0]) === equipmentId)
     .map((sensor, index) => {
-      const frame = sensorProjectionFrame(sensor, textures, telemetry.now, telemetry.demo);
+      const connection = connectionFor(sensor, "THERMAL");
+      const frame = sensor.textureProjection?.kind === "THERMAL" ? sensorProjectionFrame(sensor, textures, telemetry.now, telemetry.demo) : null;
       return { id: sensor.id, name: sensor.name?.trim() || `열화상 카메라 ${index + 1}`,
-        identifier: sensor.serialNumber || sensor.serverSensorId || sensor.id,
+        identifier: connection.serialNumber || connection.serverSensorId || sensor.id,
         projectionEnabled: sensor.textureProjection?.enabled && sensor.textureProjection.kind === "THERMAL",
-        connectionStatus: frame ? frame.sample ? "표시 가능" : "수신 중" : sensor.serverSensorId ? "수신 대기" : "연결 대기",
+        connectionStatus: frame ? frame.sample ? "표시 가능" : "수신 중" : connection.serverSensorId ? "수신 대기" : "연결 대기",
         measuredAt: frame?.measuredAt ?? frame?.loadedAt ?? null,
         summary: thermalFrameSummary(frame?.temperatureGrid), grid: frame?.temperatureGrid ?? null, history: thermalFrameHistory(frame) };
     }),

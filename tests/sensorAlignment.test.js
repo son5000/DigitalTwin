@@ -5,7 +5,9 @@ import { runInNewContext } from "node:vm";
 import * as THREE from "three";
 import { planSensorAlignment, SENSOR_LAYOUTS, sensorPlacementSnapshot } from "../src/features/digitalTwin/editor/model/sensorAlignment.js";
 import { getSensorMountPose, getSensorMountSurfaces, sensorRotationTowardEquipment } from "../src/features/digitalTwin/editor/model/equipmentEnclosure.js";
-import { normalizeSensorBinding, createId } from "../src/features/digitalTwin/editor/model/equipmentDetailModel.js";
+import { normalizeEquipmentDetailSnapshot, normalizeSensorBinding, createId, SENSOR_DEVICE_CAPABILITIES } from "../src/features/digitalTwin/editor/model/equipmentDetailModel.js";
+import { planMonitoringRemoval } from "../src/features/digitalTwin/editor/model/monitoringRelations.js";
+import { resolveImageObservation } from "../src/features/digitalTwin/editor/model/imageObservation.js";
 
 const equipment = { id: "E", dimensions: { width: 1.2, height: 1, depth: .6 }, enclosure: { enabled: false } };
 const sensors = Array.from({ length: 3 }, (_, i) => normalizeSensorBinding({ id: `S${i}`, equipmentIds: ["E"], name: `센서 ${i}`,
@@ -17,8 +19,9 @@ function plan(options = {}, selected = sensors, host = equipment, surface = "bod
   assert.equal(result.error, ""); return result;
 }
 
-test("실제 상태 훅에서 복수 센서 생성·일괄 변경·되돌리기는 위치와 광학값을 복원한다", () => {
+function createMonitoringHarness(initialPreset = {}) {
   const slots = []; let cursor = 0, updates = 0;
+  let viewerPreset = initialPreset;
   const source = readFileSync(new URL("../src/features/digitalTwin/editor/store/useMonitoringState.js", import.meta.url), "utf8")
     .replace(/^import[\s\S]*?;\r?\n/gm, "").replace("export default function", "function");
   const hook = runInNewContext(`${source}\nuseMonitoringState`, {
@@ -29,13 +32,40 @@ test("실제 상태 훅에서 복수 센서 생성·일괄 변경·되돌리기�
     },
     useCallback: (fn) => fn, useMemo: (fn) => fn(), useEffect() {},
     readProjects: () => ({ activeId: "test" }),
-    normalizeSensorBinding, createId, getSensorMountSurfaces, sensorRotationTowardEquipment,
+    normalizeEquipmentDetailSnapshot, planMonitoringRemoval, resolveImageObservation,
+    normalizeSensorBinding, createId, SENSOR_DEVICE_CAPABILITIES, getSensorMountSurfaces, sensorRotationTowardEquipment,
   });
-  const render = () => { cursor = 0; return hook({ equipment: [equipment] }); };
+  const render = () => { cursor = 0; return hook({ equipment: [equipment], viewerPreset, setViewerPreset: (fn) => { viewerPreset = fn(viewerPreset); } }); };
+  return { render, updates: () => updates, preset: () => viewerPreset };
+}
+
+test("상태 훅에서 삭제 취소는 원본을 유지하고 승인 시 선택 상태와 카메라까지 한 번에 정리한다", () => {
+  const { render, preset } = createMonitoringHarness({ virtualCameras: { E: [{ id: "camera", name: "앞" }] } });
+  const snapshot = { sensorBindings: [sensors[0]], observationPoints: [
+    { id: "roi", equipmentId: "E", virtualCameraRegion: { cameraId: "camera" }, thermalBinding: { sensorId: "S0" } },
+  ], serverBindings: [{ id: "link", equipmentId: "E", sourceDeviceId: "S0", observationPointId: "roi" }] };
+  render().actions.hydrateMonitoringState(snapshot);
+  const { actions } = render();
+  actions.selectObservationPoint("roi");
+  actions.selectMonitoringDevice("S0");
+  actions.selectMonitoringBinding("link");
+  assert.equal(actions.removeMonitoringItems({ sensorId: "S0" }, () => false), false);
+  assert.equal(render().selectedObservationPoint.id, "roi");
+  assert.equal(preset().virtualCameras.E.length, 1);
+  assert.equal(actions.removeMonitoringItems({ sensorId: "S0" }, (plan) => plan.pointCount === 1), true);
+  const next = render();
+  assert.equal(preset().virtualCameras.E.length, 0);
+  for (const key of ["selectedObservationPoint", "selectedSensorBinding", "selectedServerBinding"]) assert.equal(next[key], null);
+  for (const key of ["sensorBindings", "serverBindings", "observationPoints"]) assert.equal(next[key].length, 0);
+});
+
+test("실제 상태 훅에서 복수 센서 생성·일괄 변경·되돌리기는 위치와 광학값을 복원한다", () => {
+  const { render, updates } = createMonitoringHarness();
   let state = render();
-  state.actions.addMonitoringDevice(equipment.id, "CAMERA", 3);
+  state.actions.addMonitoringDevice(equipment.id, "VISION", 3);
   state = render();
   assert.equal(state.sensorBindings.length, 3);
+  assert.ok(state.sensorBindings.every((sensor) => sensor.deviceKind === "VISION" && sensor.placementMode === "PLACED"));
   const original = state.sensorBindings.map((sensor) => structuredClone(sensorPlacementSnapshot(sensor)));
   state.sensorBindings.forEach((sensor) => {
     const pose = getSensorMountPose(sensor, equipment);
@@ -46,14 +76,17 @@ test("실제 상태 훅에서 복수 센서 생성·일괄 변경·되돌리기�
   });
   assert.equal(result.error, "");
   const expected = result.patches.map(({ changes }, i) => sensorPlacementSnapshot({ ...state.sensorBindings[i], ...changes }));
-  const beforeUpdates = updates;
+  const beforeUpdates = updates();
   state.actions.updateMonitoringDevices(result.patches);
-  assert.equal(updates - beforeUpdates, 1, "선택한 센서를 한 번의 상태 갱신으로 변경");
+  assert.equal(updates() - beforeUpdates, 1, "선택한 센서를 한 번의 상태 갱신으로 변경");
   state = render();
   state.sensorBindings.forEach((sensor, i) => assert.equal(JSON.stringify(sensorPlacementSnapshot(sensor)), JSON.stringify(expected[i]), "되돌리기 활성 조건"));
   state.actions.updateMonitoringDevices(state.sensorBindings.map((sensor, i) => ({ id: sensor.id, changes: original[i] })));
   state = render();
   state.sensorBindings.forEach((sensor, i) => assert.equal(JSON.stringify(sensorPlacementSnapshot(sensor)), JSON.stringify(original[i])));
+  state.actions.addMonitoringDevice(equipment.id, "ULTRASONIC");
+  state.actions.addMonitoringDevice(equipment.id, "THERMAL");
+  assert.deepEqual(Array.from(render().sensorBindings.slice(-2), (s) => s.deviceKind), ["ULTRASONIC", "THERMAL"]);
 });
 
 test("한 면의 9개 기준 위치에 단일 센서를 배치한다", () => {

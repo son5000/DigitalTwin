@@ -11,7 +11,7 @@ import { canShareVisionSource, isImageOnlyBinding } from "../model/visionSurface
 import { getSensorCapabilities } from "../model/equipmentDetailModel.js";
 import SensorResponseDetails from "./SensorResponseDetails";
 
-export default function SensorConnectionFields({ sensor, equipment, sensors, assets, onChange, section = "all" }) {
+export default function SensorConnectionFields({ sensor, equipment, sensors, assets, onChange, section = "all", label = "센서" }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [testFrame, setTestFrame] = useState(null);
@@ -79,7 +79,7 @@ export default function SensorConnectionFields({ sensor, equipment, sensors, ass
   }
   return <div className={styles.content}>
     {section !== "calibration" && <>
-    <label className={styles.field} data-setup-field="sensor-serial"><span>센서 시리얼 번호 · 필수</span><input required value={sensor.serialNumber ?? ""} disabled={busy} onChange={(event) => {
+    <label className={styles.field} data-setup-field="sensor-serial"><span>{label} 시리얼 번호{isImageOnlyBinding(sensor) ? " · 서버 영상 사용 시" : " · 필수"}</span><input required={!isImageOnlyBinding(sensor)} value={sensor.serialNumber ?? ""} disabled={busy} onChange={(event) => {
       const value = event.target.value.trim();
       if (value !== sensor.serialNumber) { setMessage(""); setTestFrame(null); setLookup(null); setResponse(null); onChange(sensor.id, sensorSerialChanges(value)); }
     }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void connect(); } }} /></label>

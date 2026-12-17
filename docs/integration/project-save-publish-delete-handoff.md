@@ -2,7 +2,7 @@
 
 작성일: **2026-11-19** · 대상: DigitalTwin 프론트와 `/api/v1` 백엔드 개발자
 
-최근 보완 **2026-12-15**. 19절에 에디터와 뷰어의 최신 저장본 조회 기준과 서버 확인 사항을 정리했다. 17절의 원본 자산 전송과 18절의 면별 이미지 복원 규칙은 그대로 적용한다.
+최근 보완 **2026-12-17**. 20절에 기능별 시리얼 연결, 비전 샘플과 업로드 파일 구분 및 복원 조건을 정리했다. 17~19절의 원본 자산 전송·면별 이미지·최신 저장본 조회 규칙은 유지한다.
 
 이 문서는 **백엔드 전달용 단일 문서**다. 아래 주소, 요청·응답, 저장 규칙, 파일 계약, 삭제 정책, 오류 처리와 인수 조건을 함께 구현하면 현재 프론트의 프로젝트 생명주기와 연결된다. 다른 문서의 링크는 참고 자료이며, 연결에 필요한 핵심 계약은 이 문서 안에 포함했다.
 
@@ -509,3 +509,55 @@ npm run build
 **연동 범위** — 기존 전체 저장·조회 계약을 지원하면 추가 API·DB 컬럼이나 서버 자동 게시가 필요 없다. 조회 모드 변경으로 공유 링크에서도 최신 미완성 구성이 보이므로 프로젝트 읽기 권한과 반환 가능한 필드를 확인한다. 초음파 차트와 대표 이미지 대체 아이콘은 화면 표시 변경이다.
 
 **확인 범위** — 운영 프로젝트의 미게시 revision 1을 읽어 설비 1대와 센서 12개의 구성을 확인했다. 센서 12개 중 1개만 연결한 구성의 두 번째 저장과 재조회는 모의 서버에서 확인했다. 실제 서버 쓰기, 새 브라우저의 파일 복원 및 측정값 수신은 추가 인수 대상이다.
+
+## 20. 2026-12-17 센서 연결·비전 이미지 저장과 복원
+
+**우선 확인할 사항** — 기존 `PUT /api/v1/projects/{id}/draft`와 `GET /api/v1/projects/{id}?mode=editor`에서 아래 선택 필드와 동일 revision의 `assetManifest`를 보존한다. 프로젝트의 `layout`을 그대로 저장하고 원본 파일을 `NATIVE_BUNDLE`로 복원할 수 있으면 신규 테이블·컬럼·API 추가는 요구하지 않는다. 필드별 DTO나 별도 센서 분석 서비스가 있다면 아래 항목을 확인한다. 센서 삭제 시 연결된 가상 카메라와 그 안의 ROI가 함께 제거된다. 서버 재조회와 검증 방법은 [센서·카메라·ROI 별도 전달서](sensor-camera-roi-handoff-2026-12-17.md)에 정리했다.
+
+### 20.1. 한 배치의 여러 기능과 시리얼 번호
+
+| 구분 | FE 저장값 | BE 확인 사항 |
+|---|---|---|
+| 공통 번호 | `layout.sensorBindings[].capabilities[]`와 기존 `serialNumber`, `serverSensorId`, `serverKey`, `dataSource` | `capabilityConnections`가 없거나 null이면 기존 필드 사용 |
+| 기능별 번호 | 같은 배치에 `capabilityConnections.{ULTRASONIC,THERMAL,VISION}` 중 선택한 기능만 저장 | 기능별 객체 안의 번호와 ID를 우선한다. 배치 ID와 위치·회전은 하나이며 루트 ID는 첫 기능을 위한 호환값이다. |
+| 연결 대기 | 빈 시리얼, null 서버 ID 또는 미확정 기능 | 미완성 상태도 저장·조회 가능해야 한다. 다른 기능의 서버 ID를 대입하거나 장치를 생성하지 않는다. |
+
+예를 들어 한 배치에 초음파와 비전 기능을 따로 연결하면 다음과 같다. 식별자는 예시다.
+
+```json
+{
+  "id": "SENSOR_BINDING_example",
+  "capabilities": ["ULTRASONIC", "VISION"],
+  "serialNumber": "US-example",
+  "serverSensorId": "101",
+  "serverKey": "101",
+  "dataSource": "SERVER",
+  "capabilityConnections": {
+    "ULTRASONIC": { "serialNumber": "US-example", "serverSensorId": "101", "serverKey": "101", "dataSource": "SERVER" },
+    "VISION": { "serialNumber": "CAM-example", "serverSensorId": "102", "serverKey": "102", "dataSource": "SERVER" }
+  }
+}
+```
+
+- 기존 `GET /api/fe/v1/sensors/by-serial?serialNumber=…&equipmentId=…`로 개별 조회한다. `sensor.id`, `serialNumber`, `equipmentId`로 대상 일치 여부를 검사한다. 조회 시 표시하는 `status`, `edgeNodeId`, `slotId`는 선택 응답값이다.
+- 영상 조회는 `GET /api/fe/v1/sensors/{sensorId}/frame?kind=VISION` 또는 `kind=THERMAL`을 사용한다. 위 예시의 비전 요청 ID는 `102`이다. ROI의 `imageBinding.sensorId`는 프로젝트 내 배치 ID이고, 프레임 요청에는 연결된 서버 센서 ID를 사용한다. 서버에서 배치별 연결을 한 건만 저장하는 경우 기능별 연결 유실 여부를 확인한다.
+
+### 20.2. 이미지 출처와 배치
+
+| 설정 | 구성 JSON | 원본과 복원 기준 |
+|---|---|---|
+| 도형 기본 이미지 | 설비의 `metadata.faceTextures.{surfaceId}.textureAssetId` | 18절과 동일하다. `public/vision_texture` 샘플과 업로드 파일 모두 서버 원본 묶음의 `assets.textures[].id` → `blob.$file`로 복원한다. |
+| 비전 카메라 샘플 | `projectionSample.{enabled,url,width,height,loadedAt}` | `/vision_camera/…`는 FE 정적 URL이다. 한글·괄호·공백의 URL 인코딩과 원래 파일명을 유지한다. 이 선택만으로 샘플 파일이 서버 묶음에 추가되지는 않는다. |
+| 비전 카메라 직접 업로드 | `projectionSample.{enabled,textureAssetId,name,width,height,loadedAt}` | 기존 원본 묶음에 파일을 포함한다. 이 경우 URL 없이도 유효하다. 보정 정보의 `source.type`은 `UPLOAD`, `source.url`은 null이며 `source.textureAssetId`로 연결한다. `blob:` 주소는 저장하지 않는다. |
+| 실시간 비전 | 서버 센서 ID와 `textureProjection` | 정적 이미지 사용 중 해당 비전 프레임 폴링을 중지한다. 이미지 해제 후 유효한 서버 연결과 활성화된 투영 설정이 있으면 재개한다. 정적 이미지를 측정값으로 해석하지 않는다. |
+| 열화상 샘플 | `thermalSample.url` | 현재 `/vision_camera/thermal_sample.csv`이며 기존 `/samples/thermal_sample.csv`도 읽는다. |
+
+- `placementMode: "IMAGE_ONLY"`는 비전 단독 배치에서 실측 위치·화각·수동 보정 확인을 생략한다. 정적 이미지 사용 시 시리얼과 서버 ID가 없어도 유효하다. `PLACED`는 월드 배치를 유지한다.
+- `textureProjection.visionMapping: "CAMERA"`는 카메라 투영이다. 비전에서 이 값이 없거나 영상만 연결한 경우 면 기준으로 해석한다. `targetRegion`, `surfaceId`, `surfaceMapping`, `meshPath`, `layerOrder`, `opacity`, 잘라내기·원근 보정의 원본과 결과 네 점을 유지한다. 보정값을 서버에서 재계산해 덮어쓰지 않는다. 분석용 `imageProcessing` v4는 좌상단 원점이며, 투영 설정의 내부 UV와 좌표계가 다르다.
+- 샘플 목록의 표시 이름, 월드 센서 모형, 편집 창과 PNG 다운로드는 FE에서 처리한다. PNG 다운로드가 프로젝트 원본이나 서버 저장본을 변경하지 않는다.
+
+### 20.3. 인수 기준
+
+1. 기존 단일 번호와 기능별 번호를 각각 저장한 뒤 빈 캐시에서 재조회한다. 배치 수와 기능별 시리얼·ID를 비교하고 미연결 기능이 있는 경우도 포함한다.
+2. 같은 설비에서 도형 기본 이미지, 카메라 샘플 URL, 카메라 업로드 자산을 구분한다. 업로드만으로 구성한 `IMAGE_ONLY`와 실제 연결 배치 각각에 대해 저장 후 URL 또는 파일 ID가 원래 출처와 일치하는지 확인한다.
+3. 원본 묶음의 ID는 가져오기 전 로컬 ID와 다를 수 있다. 반드시 **같은 서버 revision의 layout과 원본 묶음**을 비교한다. 실장비 연결과 신규 필드의 운영 쓰기·재조회는 이번 읽기 전용 점검 범위에 포함되지 않았다.

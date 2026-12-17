@@ -4,8 +4,11 @@ import * as THREE from "three";
 import { createServer } from "vite";
 import { fileURLToPath } from "node:url";
 import { normalizeSensorBinding } from "../src/features/digitalTwin/editor/model/equipmentDetailModel.js";
-import { normalizeSensorProjection } from "../src/features/digitalTwin/editor/model/sensorImageTransform.js";
-import { resolveImageSurface } from "../src/features/digitalTwin/editor/model/textureSurfaceMapping.js";
+import { normalizeSensorProjection, sensorImageTransform, VISION_SAMPLE_URL } from "../src/features/digitalTwin/editor/model/sensorImageTransform.js";
+import { cameraPlacementChanges, capabilityChanges, connectionChanges, connectionFor, connectionModeChanges, connectionRows } from "../src/features/digitalTwin/editor/model/sensorConnections.js";
+import { collectAssetReferences } from "../src/features/portal/projects/projectAssetRestore.js";
+import { imageProcessingPayload } from "../src/features/digitalTwin/editor/model/monitoringContract.js";
+import { imageSurfaceMatrix, resolveImageSurface } from "../src/features/digitalTwin/editor/model/textureSurfaceMapping.js";
 import { getSetupStepValidation } from "../src/features/digitalTwin/editor/model/equipmentSetup.js";
 import { createEquipmentCoordinateFrame } from "../src/features/digitalTwin/editor/model/equipmentCoordinateFrame.js";
 import { fetchProjectionFrames } from "../src/features/digitalTwin/editor/model/sensorFramePolling.js";
@@ -13,6 +16,8 @@ import { sensorProjectionFrame } from "../src/features/digitalTwin/editor/model/
 import { canShareVisionSource, visionProjectionSettings, usesVisionCamera } from "../src/features/digitalTwin/editor/model/visionSurfaceBinding.js";
 import { sensorLookupChanges } from "../src/features/digitalTwin/editor/model/sensorLookup.js";
 import { imagePointUv } from "../src/features/digitalTwin/editor/model/imageObservation.js";
+import { boundQuad, cutoutFromCrop, moveRegionCorner, placeCutout, sourceCorners } from "../src/features/digitalTwin/editor/model/visionCutout.js";
+import { UNIT_QUAD } from "../src/features/digitalTwin/editor/model/imageHomography.js";
 import { encodeProjectZip, decodeProjectFile, projectBundleName } from "../src/features/portal/projects/projectBundleFiles.js";
 import { readProjectArchive, writeProjectArchive } from "../src/features/portal/projects/projectArchive.js";
 
@@ -79,7 +84,48 @@ test("server vision uses a hidden camera pose, depth and FOV, then switches to a
   }
 });
 
-test("image-only connections need identity but no pose, optics or physical calibration", () => {
+test("a placed camera can switch to a still image without a server identity or a world pose", () => {
+  const camera = normalizeSensorBinding({ id: "cam", equipmentIds: ["E1"], name: "cam", capabilities: ["VISION"] });
+  const sensor = { ...camera, ...cameraPlacementChanges(camera, equipment, true) };
+  const validate = (item) => getSetupStepValidation("SENSOR", { equipment, sensors: [item] });
+  assert.equal(validate(sensor).target, "sensor-serial");
+  assert.equal(validate({ ...sensor, projectionSample: { enabled: true, url: VISION_SAMPLE_URL } }), null);
+  const still = { ...sensor, projectionSample: { enabled: true, textureAssetId: "photo" } };
+  assert.equal(validate(still), null);
+  assert.deepEqual([...collectAssetReferences({ sensorBindings: [still] }).textureIds], ["photo"]);
+  const upload = { bindingId: sensor.id, textureAssetId: "photo", dataSource: "UPLOAD", sample: true, url: "blob:preview" };
+  assert.equal(sensorProjectionFrame(still, [{ ...upload, textureAssetId: "other" }]), null);
+  assert.equal(sensorProjectionFrame(still, [upload]), upload);
+  const { source } = sensorImageTransform({ ...still, frameUrl: upload.url });
+  assert.equal(source.type, "UPLOAD");
+  assert.equal(source.url, null);
+  assert.equal(usesVisionCamera({ ...still, ...cameraPlacementChanges(still, equipment, false) }), true);
+});
+
+test("three functions share one placement and retain independent identities across reload and removal", () => {
+  let sensor = normalizeSensorBinding({ id: "multi", equipmentIds: ["E1"], name: "multi",
+    capabilities: ["ULTRASONIC", "THERMAL", "VISION"], serialNumber: "us", serverSensorId: "1" });
+  assert.equal(connectionFor(sensor, "VISION").serverSensorId, "1");
+  sensor = { ...sensor, ...connectionModeChanges(sensor, true) };
+  assert.equal(getSetupStepValidation("SENSOR", { equipment, sensors: [sensor] }).target, "sensor-serial");
+  for (const [kind, id] of [["VISION", "3"], ["THERMAL", "2"]]) {
+    const row = connectionRows(sensor).find((item) => item.deviceKind === kind);
+    sensor = { ...sensor, ...connectionChanges(sensor, kind, sensorLookupChanges({ id, serialNumber: kind }, row, "E1")) };
+  }
+  sensor = normalizeSensorBinding(JSON.parse(JSON.stringify(sensor)));
+  assert.deepEqual(connectionRows(sensor).map((row) => [row.id, row.serialNumber, row.serverSensorId]),
+    [["multi", "us", "1"], ["multi", "THERMAL", "2"], ["multi", "VISION", "3"]]);
+  assert.equal(imageProcessingPayload("project", equipment, sensor).sensorId, "3");
+  const thermal = { ...sensor, textureProjection: { kind: "THERMAL", enabled: true } };
+  const frame = { bindingId: sensor.id, sensorId: "2", measuredAt: new Date().toISOString(), quality: "GOOD", kind: "THERMAL", url: "https://example.com/ir.jpg" };
+  assert.equal(sensorProjectionFrame(thermal, [{ ...frame, sensorId: "3" }]), null);
+  assert.equal(sensorProjectionFrame(thermal, [frame]), frame);
+  const remaining = { ...sensor, ...capabilityChanges(sensor, ["VISION"]) };
+  assert.equal(remaining.serverSensorId, "3");
+  assert.equal(remaining.capabilityConnections, null);
+});
+
+test("live image-only connections need identity but no pose, optics or physical calibration", () => {
   const sensor = imageConnection("image");
   delete sensor.position; delete sensor.rotation; delete sensor.fieldOfView;
   assert.equal(getSetupStepValidation("SENSOR", { equipment, sensors: [sensor] }), null);
@@ -100,6 +146,81 @@ test("partial regions map the whole image into the chosen face rectangle and kee
   assert.deepEqual(imagePointUv({ x: 0, y: 1, z: .5 }, equipment, sensor), [.5, .5]);
   assert.equal(imagePointUv({ x: -.75, y: 1, z: .5 }, equipment, sensor), null);
   assert.deepEqual(resolveImageSurface(equipment, { ...sensor.textureProjection, kind: "THERMAL" }), full);
+});
+
+test("a top-aligned vision region reaches the rendered cabinet even when the template is shorter", async () => {
+  const cabinet = { ...equipment, dimensions: { width: .8, height: 2, depth: .6 },
+    enclosure: { enabled: true, width: 1.3, height: 2.35, depth: 2, thickness: .02, doorCount: 0, walls: { front: true } } };
+  const targetRegion = { x: .56, y: .9, width: .26, height: .1 };
+  const sensor = imageConnection("top", { target: "PROXY", imagePlane: "FRONT", targetRegion });
+  const p = sensor.textureProjection;
+  const top = new THREE.Vector3((.56 + .13 - .5) * 1.3, 2.35, 1);
+  const uv = imagePointUv(top, cabinet, sensor);
+  assert.ok(uv && Math.abs(uv[0] - .5) < 1e-6 && Math.abs(uv[1] - 1) < 1e-6);
+  assert.equal(imagePointUv(top.clone().setY(2), cabinet, sensor), null);
+  assert.equal(resolveImageSurface(cabinet, { ...p, target: "ACTUAL", targetRegion: null }).height, 2);
+
+  const server = await createServer({ configFile: false, envDir: false, server: { middlewareMode: true, hmr: false, ws: false, watch: null },
+    optimizeDeps: { noDiscovery: true, include: [] }, resolve: { alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) } } });
+  try {
+    const { generateEnclosure } = await server.ssrLoadModule("/src/features/digitalTwin/editor/generators/EnclosureGenerator.js");
+    for (const doorCount of [0, 1]) {
+      const item = { ...cabinet, enclosure: { ...cabinet.enclosure, doorCount } };
+      const model = generateEnclosure(item, { edgeColor: "#555555" });
+      model.updateMatrixWorld(true);
+      model.traverse((mesh) => {
+        const panel = mesh.userData.enclosurePanel;
+        if (!panel) return;
+        const surfaceId = panel + "-outside";
+        const matrix = imageSurfaceMatrix(resolveImageSurface(item, { ...p, surfaceId }));
+        const bounds = new THREE.Box3().setFromBufferAttribute(mesh.geometry.attributes.position)
+          .applyMatrix4(mesh.matrixWorld).applyMatrix4(matrix);
+        assert.ok(Math.abs(bounds.max.y - 1) < 1e-5, surfaceId + " top edge");
+        assert.ok(Math.abs(bounds.min.x + targetRegion.x / targetRegion.width) < 1e-5, surfaceId + " left edge");
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+      });
+    }
+  } finally { await server.close(); }
+});
+
+test("a cropped instrument keeps its pixel proportions in a partial cabinet placement, without a second zoom", () => {
+  const face = { width: 1, height: 2.4 };
+  const base = { zoom: 3, offsetY: -.3, targetRegion: { x: .25, y: .25, width: .5, height: .5 } };
+  const rect = { cropX: .25, cropY: .2, cropWidth: .25, cropHeight: .5 };
+  const partial = cutoutFromCrop(rect, UNIT_QUAD, base, face, 1.5);
+  const r = partial.targetRegion;
+  assert.equal(partial.zoom, 1);
+  assert.equal(partial.offsetY, 0);
+  assert.equal(r.x + r.width / 2, .5);
+  assert.equal(r.y + r.height / 2, .5);
+  assert.ok(Math.abs((r.width * face.width) / (r.height * face.height) - .75) < 1e-8);
+});
+
+test("free crop masks outside pixels, a single placement corner moves independently, full mode fills the face", () => {
+  const points = [[.2, .9], [.75, .8], [.8, .1], [.3, .2]];
+  const { box, quad } = boundQuad(points, [.001, .001]);
+  const partial = cutoutFromCrop({ cropX: box.x, cropY: box.y, cropWidth: box.width, cropHeight: box.height },
+    quad, { targetRegion: { x: .25, y: .25, width: .5, height: .5 } }, equipment.dimensions, 4 / 3);
+  const sensor = imageConnection("cutout", partial);
+  const uvAt = (s, x, y) => imagePointUv({ x: x * 2 - 1, y: y * 2, z: .5 }, equipment, s);
+  const verify = (s, corners) => corners.forEach(([u,v], i) => {
+    const r = s.textureProjection.targetRegion ?? { x: 0, y: 0, width: 1, height: 1 };
+    const actual = uvAt(s, r.x + r.width * u, r.y + r.height * v);
+    assert.ok(actual && actual.every((n, axis) => Math.abs(n - points[i][axis]) < 1e-6));
+  });
+  verify(sensor, quad);
+  assert.equal(uvAt(sensor, .26, .26), null);
+  const moved = moveRegionCorner(sensor.textureProjection, 0, [.15, .85]);
+  const saved = JSON.parse(JSON.stringify({ ...sensor.textureProjection, ...moved }));
+  verify(imageConnection("moved", saved), moved.perspective.target);
+  for (const i of [1, 2, 3]) {
+    const [x,y] = quad[i];
+    const actual = uvAt(imageConnection("moved", saved), .25 + x * .5, .25 + y * .5);
+    assert.ok(actual.every((n, axis) => Math.abs(n - points[i][axis]) < 1e-6));
+  }
+  assert.equal(moveRegionCorner(sensor.textureProjection, 0, [.8, .1]), null);
+  verify(imageConnection("full", { ...partial, ...placeCutout(sourceCorners(saved), null) }), UNIT_QUAD);
 });
 
 test("shared cameras fetch once per cycle without changing source timestamp or freshness", async () => {
@@ -132,6 +253,70 @@ test("named ZIP folders round trip surface settings, legacy ZIPs still load, and
   assert.equal(projectBundleName({ layout: { name: "전기/설비:1" } }), "전기_설비_1");
   const ambiguous = await writeProjectArchive(["one/project.json", "two/project.json"].map((path) => ({ path, blob: new Blob(["{}"] ) })));
   await assert.rejects(decodeProjectFile(ambiguous, () => {}), /하나만/);
+});
+
+test("3D edit preview isolates the draft from the world, skips unchanged frames and releases its overlay", async () => {
+  const server = await createServer({ configFile: false, envDir: false, server: { middlewareMode: true, hmr: false, ws: false, watch: null },
+    optimizeDeps: { noDiscovery: true, include: [] }, resolve: { alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) } } });
+  const load = THREE.TextureLoader.prototype.load;
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  const scan = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 1), new THREE.MeshBasicMaterial());
+  scene.add(scan);
+  const sensor = imageConnection("preview", { opacity: .8 });
+  const now = Date.now();
+  const options = { now, continuousVision: true, textures: [{ bindingId: sensor.id, kind: "VISION",
+    quality: "GOOD", measuredAt: new Date(now).toISOString(), url: "https://example.com/vision.jpg" }] };
+  let projectionLayer, preview, target = null, draws = 0, released = false;
+  try {
+    const { bindSensorProjectionLayer } = await server.ssrLoadModule("/src/features/digitalTwin/editor/three/sensorProjectionLayer.js");
+    const { createProjectionEditPreview } = await server.ssrLoadModule("/src/features/digitalTwin/editor/three/projectionEditPreview.js");
+    THREE.TextureLoader.prototype.load = (url, accept) => accept(new THREE.Texture());
+    const renderer = {
+      getRenderTarget: () => target,
+      setRenderTarget: (next) => { target = next; },
+      render(world, view) {
+        assert.ok(target?.isWebGLRenderTarget);
+        assert.notEqual(view, camera);
+        assert.equal(world, scene);
+        assert.equal(scan.children[0].visible, false);
+        assert.ok(view.layers.test(scan.children[1].layers));
+        assert.ok(!camera.layers.test(scan.children[1].layers));
+        assert.equal(scan.children[1].material.uniforms.opacity.value, .25);
+        target.addEventListener("dispose", () => { released = true; });
+        draws++;
+      },
+      readRenderTargetPixels() {},
+    };
+    const context = { renderer, scene, camera, markers: new Map(), getSensors: () => [sensor], getOptions: () => options,
+      renderedEquipment: new Map([[equipment.id, { object: scene, actual: scan, item: equipment }]]) };
+    projectionLayer = bindSensorProjectionLayer(context);
+    projectionLayer.update();
+    const original = scan.children[0];
+    preview = createProjectionEditPreview({ ...context, projectionLayer });
+    const canvas = { parentElement: { clientWidth: 240 }, getContext: () => ({
+      createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() {},
+    }) };
+    const request = { canvas, equipmentId: equipment.id, sensorId: sensor.id, direction: "front",
+      projection: { ...sensor.textureProjection, opacity: .25 }, ready() {} };
+    preview.draw(request, 0);
+    preview.draw(request, 200);
+    assert.equal(draws, 1);
+    preview.draw({ ...request, direction: "back" }, 400);
+    assert.equal(draws, 2);
+    assert.equal(target, null);
+    assert.equal(original.visible, true);
+    assert.equal(original.material.uniforms.opacity.value, .8);
+    assert.equal(sensor.textureProjection.opacity, .8);
+    assert.deepEqual(camera.position.toArray(), [0, 0, 0]);
+    preview.dispose();
+    preview = null;
+    assert.equal(released, true);
+    assert.equal(scan.children.length, 1);
+    assert.equal(scan.children[0], original);
+  } finally {
+    preview?.dispose(); projectionLayer?.dispose(); scan.geometry.dispose(); scan.material.dispose();
+    THREE.TextureLoader.prototype.load = load; await server.close();
+  }
 });
 
 test("multiple vision layers render and pick without any camera marker; region and priority survive reload", async () => {

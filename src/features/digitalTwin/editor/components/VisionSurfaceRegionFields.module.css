@@ -1,3 +1,26 @@
-.region { display: block; width: 100%; max-height: 260px; border-radius: 6px; overflow: hidden; touch-action: none; cursor: crosshair; border: 1px solid var(--color-border); }
-.face { fill: var(--color-input); }
-.selection { fill: rgb(var(--color-accent-rgb) / 25%); stroke: var(--color-accent-strong); stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.region {
+  position: relative;
+  width: min(100cqw, calc(100cqh * var(--face-ratio)));
+  aspect-ratio: var(--face-ratio);
+  background: repeating-conic-gradient(#414d5b 0% 25%, #495666 0% 50%) 0 0 / 18px 18px;
+  outline: 1px solid #9daec2;
+  user-select: none;
+}
+.area { position: absolute; }
+.region[data-editable="true"] { touch-action: none; cursor: crosshair; }
+.region[data-editable="true"] .area { cursor: move; outline: 2px solid #68bcff; }
+.grid {
+  position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(to right, #ffffff38 1px, transparent 1px), linear-gradient(#ffffff38 1px, transparent 1px);
+  background-size: 25% 25%;
+}
+.region .area button.handle {
+  position: absolute; width: 28px; height: 28px; min-height: 0; min-width: 0;
+  display: grid; place-items: center; transform: translate(-50%, 50%);
+  padding: 0; border: 0; background: transparent; cursor: nwse-resize;
+}
+.region .area button.handle:is([data-corner="1"], [data-corner="3"]) { cursor: nesw-resize; }
+.handle::before { content: ""; width: 10px; height: 10px; background: white; border: 2px solid #0863c1; }
+@media (pointer: coarse) {
+  .region .area button.handle { width: 44px; height: 44px; }
+}

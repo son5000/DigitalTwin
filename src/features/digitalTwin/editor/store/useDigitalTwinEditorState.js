@@ -560,7 +560,7 @@ export default function useDigitalTwinEditorState() {
     activeRoomId: hierarchy.activeRoomId, roomEquipment: equipmentInstances, siteObjects,
     hierarchy: hierarchy.nodes, templates: UNIFIED_EQUIPMENT_TEMPLATE_MAP,
   }), [equipmentInstances, floorEquipmentEditor.allFloorEquipment, hierarchy.activeRoomId, hierarchy.nodes, roomScenes, siteObjects]);
-  const monitoringEditor = useMonitoringState({ equipment: allMonitoringEquipment });
+  const monitoringEditor = useMonitoringState({ equipment: allMonitoringEquipment, viewerPreset, setViewerPreset });
   const observationBuildingHasEdits = useMemo(() => {
     if (observationWorkflow.scopeType !== OBSERVATION_SCOPE_TYPES.BUILDING) return false;
     const userBuildings = buildings.filter((building) => !building.systemHost);

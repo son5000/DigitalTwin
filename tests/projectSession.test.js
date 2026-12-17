@@ -1,7 +1,7 @@
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { readFile } from "node:fs/promises";
+import { Buffer } from "node:buffer";
 import { createServer } from "vite";
 import { createHash } from "node:crypto";
 import { readProjectArchive } from "../src/features/portal/projects/projectArchive.js";
@@ -282,8 +282,9 @@ test("face images travel inside the exported project and relink on offline impor
   try {
     const project = session.getSessionProject(f.id, f.storage);
     projects.openProject(f.id, f.storage);
-    const source = await readFile(new URL("../public/samples/sample_1_A.jpg", import.meta.url));
-    const sample = { id: "picked", name: "sample_1_A.jpg", type: "image/jpeg", blob: new Blob([source], { type: "image/jpeg" }) };
+    // Keep this round-trip independent of the operator's editable sample folders.
+    const source = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+    const sample = { id: "picked", name: "sample_cabinet.png", type: "image/png", blob: new Blob([source], { type: "image/png" }) };
     await textures.put(sample);
     const faceTextures = { FRONT: { textureAssetId: sample.id }, BACK: project.layout.texture, LEFT: { textureAssetId: sample.id } };
     const layout = { ...project.layout, equipmentByFloorId: { floor: [{ id: "cab", metadata: { faceTextures } }] } };

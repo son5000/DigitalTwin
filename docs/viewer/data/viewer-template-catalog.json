@@ -40134,33 +40134,6 @@
         "THERMAL": "열화상",
         "VISION": "비전 카메라"
       },
-      "SENSOR_APPEARANCES": [
-        {
-          "id": "BULLET_CAMERA",
-          "label": "산업용 카메라",
-          "description": "차광 후드 · 렌즈 · 장착 브래킷"
-        },
-        {
-          "id": "DOME_CAMERA",
-          "label": "돔 카메라",
-          "description": "원형 베이스 · 회전 헤드 · 적외선 링"
-        },
-        {
-          "id": "BOX_SENSOR",
-          "label": "직사각 센서",
-          "description": "금속 하우징 · 표시창 · 커넥터"
-        },
-        {
-          "id": "CYLINDER_SENSOR",
-          "label": "원통 센서",
-          "description": "나사산 · 고정 너트 · 감지 헤드"
-        },
-        {
-          "id": "RADAR",
-          "label": "레이더",
-          "description": "접시 안테나 · 피드 혼 · 지지대"
-        }
-      ],
       "CABINET_SAMPLE_ASSETS": [
         {
           "assetId": "CABINET_SCAN_OBJ",
@@ -40250,7 +40223,7 @@
       }
     },
     "src/features/digitalTwin/editor/model/thermalFrame.js": {
-      "THERMAL_SAMPLE_URL": "/samples/thermal_sample.csv",
+      "THERMAL_SAMPLE_URL": "/vision_camera/thermal_sample.csv",
       "MAX_THERMAL_CSV_BYTES": 16777216,
       "THERMAL_PALETTES": {
         "JET": "JET · 파랑 → 빨강",
@@ -42001,7 +41974,7 @@
     },
     {
       "file": "src/features/digitalTwin/editor/model/equipmentDetailModel.js",
-      "sha256": "85fcdc21298dfeba9abb0e446b4bd73602a01cc92c2d91a38f88cccf533c7d8c"
+      "sha256": "e819de40a033f377be57b75460a3b14eecb122dfb0f9946be99116a4833fa343"
     },
     {
       "file": "src/features/digitalTwin/editor/model/floorSpatialModel.js",
@@ -42037,7 +42010,7 @@
     },
     {
       "file": "src/features/digitalTwin/editor/model/thermalFrame.js",
-      "sha256": "60e28788161729d62c68f1a1e5fab248865480c68a51979e373ff063a897a617"
+      "sha256": "97a875ec279aa8e4e5bf8db6f2ae446341fb46f70c660ba171e7e17ff044bac2"
     },
     {
       "file": "src/features/digitalTwin/editor/model/undergroundModel.js",

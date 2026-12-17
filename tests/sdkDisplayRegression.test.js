@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import { setImmediate } from "node:timers/promises";
 import { fetchProjectionFrames, sensorFramePollMs, nextSensorFrameDelay } from "../src/features/digitalTwin/editor/model/sensorFramePolling.js";
 import { observationReadings } from "../src/features/digitalTwin/editor/model/observationReadings.js";
+import { connectionFor } from "../src/features/digitalTwin/editor/model/sensorConnections.js";
 
 const now = Date.parse("2026-12-01T00:00:00Z");
 const point = { id: "point", equipmentId: "equipment", revision: 4, measurements: [{
@@ -64,17 +65,19 @@ test("영상 조회가 끝난 뒤에만 다음 요청을 예약하고 취소 후
   let time = 0, calls = 0, cleanup, resolve, state;
   const timers = new Map();
   const hook = runInNewContext(`${source}\nuseSensorProjectionFrames`, {
+    connectionFor, useMemo: (calculate) => calculate(),
     testEnv: {}, performance: { now: () => time }, AbortController, sensorFramePollMs, nextSensorFrameDelay, fetchProjectionFrames,
     loadThermalSample: () => assert.fail("A live vision frame must not load a thermal sample"),
     reportCommunicationError: (error) => assert.fail(error.message),
     useState: () => [{ key: "", frames: [] }, (next) => { state = next; }],
     useEffect: (effect) => { cleanup = effect(); },
     monitoringApiBase: "/api/fe/v1", activeVisionSample: () => null, activeThermalSample: () => null,
-    getSensorFrame: () => { calls++; return new Promise((done) => { resolve = done; }); },
+    getSensorFrame: (id) => { assert.equal(id, "sensor"); calls++; return new Promise((done) => { resolve = done; }); },
     setTimeout: (callback, delay) => { timers.set(1, { callback, delay }); return 1; },
     clearTimeout: (id) => timers.delete(id),
   });
-  hook([{ id: "binding", serverSensorId: "sensor", textureProjection: { enabled: true, kind: "VISION" } }]);
+  hook([{ id: "binding", serverSensorId: "ultrasound", capabilityConnections: { VISION: { serverSensorId: "sensor" } },
+    textureProjection: { enabled: true, kind: "VISION" } }]);
   assert.equal(calls, 1);
   assert.equal(timers.size, 0);
   time = 300;

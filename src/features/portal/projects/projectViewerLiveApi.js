@@ -1,4 +1,5 @@
 import { assertProjectId, isRecord, projectApiBase, projectRequest } from "./projectConfigurationApi.js";
+import { connectionRows } from "../../digitalTwin/editor/model/sensorConnections.js";
 
 export function equipmentMappingPath(projectId, equipmentId) {
   assertProjectId(projectId);
@@ -59,11 +60,14 @@ export function summarizeEnclosure(equipmentId, snapshots, sensorBindings) {
     quality: status === "NO_DATA" ? "NO_DATA" : "GOOD", staleAfterMs: 60000 };
   const sensors = sensorBindings.flatMap((binding) => {
     if (!binding.equipmentIds?.includes(equipmentId)) return [];
-    const slot = slots.find((item) => String(item.sensor_id) === String(binding.serverSensorId)
-      && binding.serverSensorId != null);
+    const matches = connectionRows(binding).map(({ serverSensorId }) => serverSensorId == null
+      ? undefined : slots.find((item) => String(item.sensor_id) === String(serverSensorId)));
+    const priority = ["FAULT", "OFFLINE", "UNREGISTERED", "UNKNOWN", "ONLINE"];
+    const statuses = matches.map((slot) => priority.includes(slot?.status) ? slot.status : "UNKNOWN");
+    const reported = matches.some(Boolean);
     return [{ bindingId: binding.id, equipmentId,
-      connectionStatus: ["ONLINE", "OFFLINE", "UNREGISTERED", "FAULT"].includes(slot?.status) ? slot.status : "UNKNOWN",
-      measuredAt: slot ? serverTime : null, quality: slot ? "GOOD" : "NO_DATA", staleAfterMs: 60000 }];
+      connectionStatus: priority.find((status) => statuses.includes(status)) ?? "UNKNOWN",
+      measuredAt: reported ? serverTime : null, quality: reported ? "GOOD" : "NO_DATA", staleAfterMs: 60000 }];
   });
   return { equipment, sensors };
 }
