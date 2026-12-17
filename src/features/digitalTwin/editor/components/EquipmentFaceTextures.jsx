@@ -20,7 +20,7 @@ function TexturePreview({ assetId }) {
   if (!preview) return <span role="status">이미지 확인 중…</span>;
   if (preview.error) return <span role="alert">이미지를 불러올 수 없습니다. 다시 선택해 주세요.</span>;
   return <div className={styles.facePreview}>
-    <img src={preview.url} alt="현재 면에 적용한 기본 이미지" />
+    <img src={preview.url} alt="현재 면에 적용한 텍스처" />
     <div>{visionSampleLabel(preview.name) || preview.name}{preview.width && <small>{preview.width} × {preview.height} px</small>}</div>
   </div>;
 }
@@ -76,7 +76,7 @@ function FaceImagePicker({ equipment, face, onUpdateEquipment, onPendingChange }
       <button type="button" disabled={busy} onClick={() => input.current?.click()}>이미지 업로드</button>
       {assetId && <button type="button" disabled={busy} onClick={() => {
         setError(""); onUpdateEquipment(setFaceTexture(equipment, face, null));
-      }}>기본 이미지 해제</button>}
+      }}>텍스처 해제</button>}
     </div>
     <div className={styles.faceSample}>
       <label className={styles.field}><span>텍스처 샘플</span>
@@ -104,10 +104,10 @@ export default function EquipmentFaceTextures({ equipment, onUpdateEquipment, on
   const inactive = Object.keys(bindings).filter((id) => !faces.some((item) => item.id === id));
   if (!face && !inactive.length) return null;
   return <fieldset className={styles.faceTextures}>
-    <legend>면별 기본 이미지</legend>
-    <p className={styles.help}>실시간 영상이 들어오면 해당 영역에 겹쳐 표시됩니다.</p>
+    <legend>외관 텍스처</legend>
+    <p className={styles.help}>선택한 면에 이미지를 입힙니다. 실시간 영상은 이미지 위에 표시됩니다.</p>
     {face && <>
-      <label className={styles.field}><span>이미지 적용면</span>
+      <label className={styles.field}><span>적용할 면</span>
         <select value={face.id} onChange={(event) => setChoice(event.target.value)}>
           {faces.map(({ id, label }) => <option key={id} value={id}>{label}{bindings[id]?.textureAssetId ? " · 적용됨" : ""}</option>)}
         </select>

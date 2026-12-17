@@ -2,7 +2,7 @@ import { ENCLOSURE_WALLS, getEnclosure, getEnclosureBodyAppearance, getEnclosure
 import { EQUIPMENT_MATERIAL_PRESET_IDS } from "../constants/materialPresets";
 import MaterialAppearanceEditor from "./MaterialAppearanceEditor";
 import NumericField from "./NumericField";
-import { getEquipmentModelMode, invalidateEquipmentModelSetup } from "../model/equipmentSetup.js";
+import { invalidateEquipmentModelSetup } from "../model/equipmentSetup.js";
 import styles from "./MonitoringSettingsPanel.module.css";
 
 
@@ -44,10 +44,8 @@ function DoorSetFields({ equipment, side, onChange, onSizeChange }) {
   </fieldset>;
 }
 
-export default function EquipmentEnclosureFields({ equipment, bindings = [], onUpdateEquipment, onUpdateAsset, onEquipmentRepresentationChange }) {
+export default function EquipmentEnclosureFields({ equipment, mode, onUpdateEquipment }) {
   const c = getEnclosure(equipment);
-  const mode = getEquipmentModelMode(equipment, bindings);
-  const initialModelPending = equipment.metadata?.initialModelPending === true;
   function update(changes) { onUpdateEquipment({ enclosure: { ...equipment.enclosure, ...changes }, metadata: { detailSetup: invalidateEquipmentModelSetup(equipment, { scan: mode === "BOTH" }) } }); }
   function updateMaterial(changes) {
     const appearance = { ...getEnclosureBodyAppearance(equipment), color: c.color, opacity: c.opacity, ...changes };
@@ -59,36 +57,29 @@ export default function EquipmentEnclosureFields({ equipment, bindings = [], onU
     const changes = resizeEnclosureDoor(equipment, side, index, value);
     if (changes) update(changes);
   }
-  function composition(value) {
-    for (const item of bindings) onUpdateAsset(item.id, { displayMode: value === "SHAPE" ? "PROXY" : value === "BOTH" ? "COMPARE" : "ACTUAL", includeProxy: value === "BOTH" });
-    onUpdateEquipment({ metadata: { modelComposition: value, initialModelPending: false,
-      detailSetup: invalidateEquipmentModelSetup(equipment, { scan: true }) } });
-    onEquipmentRepresentationChange(equipment.id, value === "SHAPE" ? "SIMPLIFIED" : "DETAILED");
-  }
-  return <fieldset className={styles.settingsGroup} data-setup-field="model-size">
-    <legend>표시할 모델</legend>
-    <label className={styles.field}><span>모델 구성</span><select value={initialModelPending ? "" : mode} onChange={(event) => composition(event.target.value)}>
-      {initialModelPending && <option value="" disabled>관측 방식 선택</option>}
-      <option value="SCAN">스캔</option><option value="SHAPE">외관 도형</option><option value="BOTH">스캔 + 외관 도형</option>
-    </select></label>
-    <p className={styles.help}>{initialModelPending ? "관측 방식을 먼저 선택한 뒤 설비 도형 또는 스캔 파일을 등록하세요." : mode === "BOTH" ? "외관 도형을 선택하고 필요한 경우 문을 설정한 뒤 다음 단계에서 스캔을 연결하세요." : mode === "SCAN" ? "이 단계에서 스캔 파일의 크기와 위치를 맞추세요." : "외관 도형을 선택하세요. 캐비닛을 선택하면 벽과 문을 설정할 수 있습니다."}</p>
-    {!initialModelPending && ["BOTH", "SHAPE"].includes(mode) && c.enabled && <>
-        <h4 className={styles.subsectionTitle}>캐비닛 구조와 크기</h4>
-        <label className={styles.field}><span>캐비닛 구조</span><select value={c.bodyLayout} onChange={(event) => update({ bodyLayout: event.target.value,
-          ...(event.target.value === "BACK_TO_BACK" && !c.rear.doorCount ? { rear: { ...equipment.enclosure?.rear, doorCount: 1 } } : {}) })}><option value="SINGLE">한 공간 · 앞뒤 연결</option><option value="BACK_TO_BACK">앞뒤 두 공간 · 가운데 칸막이</option></select></label>
-        {c.bodyLayout === "BACK_TO_BACK" && <label className={styles.field}><span>앞쪽 공간 깊이 · {Math.round(c.frontDepthRatio * 100)}%</span><input type="range" min=".05" max=".95" step=".05" value={c.frontDepthRatio} onChange={(event) => update({ frontDepthRatio: Number(event.target.value) })} /></label>}
-        <h4 className={styles.subsectionTitle}>외관 크기</h4>
-        <div className={styles.axisGrid}>{[["width", "가로 X"], ["height", "높이 Y"], ["depth", "깊이 Z"]].map(([key, label]) => <NumericField displayPrecision={1} key={key} label={label} unit="cm" value={c[key] * 100} min={5} step={.1} onChange={(value) => update({ [key]: Math.max(.05, value / 100) })} />)}</div>
-        <NumericField displayPrecision={2} label="판 두께" unit="cm" value={c.thickness * 100} min={.1} step={.1} onChange={(value) => update({ thickness: Math.max(.001, value / 100) })} />
-        <div className={styles.checkGrid}>{Object.entries(ENCLOSURE_WALLS).filter(([id]) => !(id === "front" && c.doorCount) && !(id === "back" && c.rear.doorCount)).map(([id, label]) => <label className={styles.check} key={id}><input type="checkbox" checked={c.walls[id]} onChange={(event) => update({ walls: { ...c.walls, [id]: event.target.checked } })} />{label}</label>)}</div>
-        <h4 className={styles.subsectionTitle}>문 구성</h4>
-        <DoorSetFields equipment={equipment} side="FRONT" onChange={update} onSizeChange={resizeDoor} />
-        <DoorSetFields equipment={equipment} side="REAR" onChange={(changes) => update({ rear: { ...equipment.enclosure?.rear, ...changes } })} onSizeChange={resizeDoor} />
-        <h4 className={styles.subsectionTitle}>외관 재질</h4>
-        <p className={styles.help}>캐비닛의 벽·문·내부 칸막이에 적용됩니다. 재질을 선택한 뒤 색상과 표면 질감을 조절하세요.</p>
-        <MaterialAppearanceEditor compact showEdges presetIds={EQUIPMENT_MATERIAL_PRESET_IDS}
-          appearance={{ ...getEnclosureBodyAppearance(equipment), color: c.color, opacity: c.opacity }} onChange={updateMaterial} />
-        {(c.doorCount > 0 || c.rear.doorCount > 0) && <><label className={styles.check}><input type="checkbox" checked={c.interactive} onChange={(event) => update({ interactive: event.target.checked })} />화면에서 문 열기·닫기 허용</label><p className={styles.help}>설정한 상태로 시작합니다. 문을 숨겨도 센서는 열린 문을 따라갑니다.</p></>}
-    </>}
-  </fieldset>;
+  return <>
+    <fieldset className={styles.settingsGroup} data-setup-field="model-size">
+      <legend>캐비닛 구조·크기</legend>
+      <label className={styles.field}><span>캐비닛 구조</span><select value={c.bodyLayout} onChange={(event) => update({ bodyLayout: event.target.value,
+        ...(event.target.value === "BACK_TO_BACK" && !c.rear.doorCount ? { rear: { ...equipment.enclosure?.rear, doorCount: 1 } } : {}) })}><option value="SINGLE">한 공간 · 앞뒤 연결</option><option value="BACK_TO_BACK">앞뒤 두 공간 · 가운데 칸막이</option></select></label>
+      {c.bodyLayout === "BACK_TO_BACK" && <label className={styles.field}><span>앞쪽 공간 깊이 · {Math.round(c.frontDepthRatio * 100)}%</span><input type="range" min=".05" max=".95" step=".05" value={c.frontDepthRatio} onChange={(event) => update({ frontDepthRatio: Number(event.target.value) })} /></label>}
+      <h4 className={styles.subsectionTitle}>외관 크기</h4>
+      <div className={styles.axisGrid}>{[["width", "가로 X"], ["height", "높이 Y"], ["depth", "깊이 Z"]].map(([key, label]) => <NumericField displayPrecision={1} key={key} label={label} unit="cm" value={c[key] * 100} min={5} step={.1} onChange={(value) => update({ [key]: Math.max(.05, value / 100) })} />)}</div>
+      <NumericField displayPrecision={2} label="판 두께" unit="cm" value={c.thickness * 100} min={.1} step={.1} onChange={(value) => update({ thickness: Math.max(.001, value / 100) })} />
+    </fieldset>
+    <fieldset className={styles.settingsGroup}>
+      <legend>문·벽 구성</legend>
+      <DoorSetFields equipment={equipment} side="FRONT" onChange={update} onSizeChange={resizeDoor} />
+      <DoorSetFields equipment={equipment} side="REAR" onChange={(changes) => update({ rear: { ...equipment.enclosure?.rear, ...changes } })} onSizeChange={resizeDoor} />
+      {(c.doorCount > 0 || c.rear.doorCount > 0) && <><label className={styles.check}><input type="checkbox" checked={c.interactive} onChange={(event) => update({ interactive: event.target.checked })} />화면에서 문 열기·닫기 허용</label><p className={styles.help}>설정한 상태로 시작합니다. 문을 숨겨도 센서는 열린 문을 따라갑니다.</p></>}
+      <h4 className={styles.subsectionTitle}>벽면 선택</h4>
+      <div className={styles.checkGrid}>{Object.entries(ENCLOSURE_WALLS).filter(([id]) => !(id === "front" && c.doorCount) && !(id === "back" && c.rear.doorCount)).map(([id, label]) => <label className={styles.check} key={id}><input type="checkbox" checked={c.walls[id]} onChange={(event) => update({ walls: { ...c.walls, [id]: event.target.checked } })} />{label}</label>)}</div>
+    </fieldset>
+    <fieldset className={styles.settingsGroup}>
+      <legend>외관 재질</legend>
+      <p className={styles.help}>캐비닛의 벽·문·내부 칸막이에 적용됩니다. 재질을 선택한 뒤 색상과 표면 질감을 조절하세요.</p>
+      <MaterialAppearanceEditor compact showEdges presetIds={EQUIPMENT_MATERIAL_PRESET_IDS}
+        appearance={{ ...getEnclosureBodyAppearance(equipment), color: c.color, opacity: c.opacity }} onChange={updateMaterial} />
+    </fieldset>
+  </>;
 }

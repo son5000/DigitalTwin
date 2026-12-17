@@ -24,7 +24,9 @@ export default function EquipmentModelSetupPanel({ phase = "ASSET", equipment, b
   const scans = bindings.filter((item) => ["OBJ", "PLY", "GLTF", "GLB"].includes(item.assetType));
   const mode = getEquipmentModelMode(equipment, scans);
   const wholeScan = scans.filter((item) => !item.scanSlot).at(-1);
-  const showScanSettings = phase === "SCAN" || mode === "SCAN";
+  const initialModelPending = equipment.metadata?.initialModelPending === true;
+  const showExterior = phase === "ASSET" && !initialModelPending && mode !== "SCAN";
+  const showScanSettings = !initialModelPending && (phase === "SCAN" || mode === "SCAN");
   const activeBinding = scans.find((item) => item.id === selectedBindingId) ?? binding;
   const alignment = activeBinding?.alignmentTransform;
   const scanAppearance = normalizeScanAppearance(activeBinding?.scanAppearance);
@@ -43,6 +45,12 @@ export default function EquipmentModelSetupPanel({ phase = "ASSET", equipment, b
       ?? `${activeBinding.scanSlot.side === "REAR" ? "뒤" : "앞"} · ${activeBinding.scanSlot.index + 1}번 공간`
     : "설비 전체";
   const lighting = normalizeScanLighting(viewerPreset?.lighting);
+  function composition(value) {
+    for (const item of scans) onUpdateAsset(item.id, { displayMode: value === "SHAPE" ? "PROXY" : value === "BOTH" ? "COMPARE" : "ACTUAL", includeProxy: value === "BOTH" });
+    onUpdateEquipment({ metadata: { modelComposition: value, initialModelPending: false,
+      detailSetup: invalidateEquipmentModelSetup(equipment, { scan: true }) } });
+    onEquipmentRepresentationChange(equipment.id, value === "SHAPE" ? "SIMPLIFIED" : "DETAILED");
+  }
   function align(changes) { if (activeBinding) onUpdateAsset(activeBinding.id, { alignmentTransform: changes }); }
   async function connectFiles(files, scanSlot, existingBinding, primaryFilePath) {
     const key = scanSlotKey(scanSlot);
@@ -76,9 +84,17 @@ export default function EquipmentModelSetupPanel({ phase = "ASSET", equipment, b
   return <>
 
     <section className={styles.modelSetupGroup} aria-labelledby="model-shape-settings-title">
-    <h3 id="model-shape-settings-title">{equipment.metadata?.initialModelPending ? "모델 구성" : showScanSettings ? "스캔 파일·정합" : "외관 도형"}</h3>
-    {phase === "ASSET" && <EquipmentEnclosureFields equipment={equipment} bindings={scans} onUpdateEquipment={onUpdateEquipment} onUpdateAsset={onUpdateAsset} onEquipmentRepresentationChange={onEquipmentRepresentationChange} />}
-    {phase === "ASSET" && !equipment.metadata?.initialModelPending && mode !== "SCAN" && <section className={styles.modelCatalog} data-setup-field="exterior-catalog" aria-labelledby="exterior-catalog-title">
+    <h3 id="model-shape-settings-title">{phase === "ASSET" ? "모델 구성" : "스캔 파일·정합"}</h3>
+    {phase === "ASSET" && <label className={styles.field} data-setup-field={initialModelPending ? "model-size" : undefined}>
+      <span>표시할 모델</span>
+      <select value={initialModelPending ? "" : mode} onChange={(event) => composition(event.target.value)}>
+        {initialModelPending && <option value="" disabled>모델 구성 선택</option>}
+        <option value="SCAN">스캔</option>
+        <option value="SHAPE">외관 도형</option>
+        <option value="BOTH">스캔 + 외관 도형</option>
+      </select>
+    </label>}
+    {showExterior && <section className={styles.modelCatalog} data-setup-field="exterior-catalog" aria-labelledby="exterior-catalog-title">
       <h4 id="exterior-catalog-title">외관 도형 선택 · {selectedExteriorId === "CABINET_SINGLE" ? "캐비닛" : selectedExteriorId ? UNIFIED_EQUIPMENT_TEMPLATE_MAP[selectedExteriorId]?.nameKo ?? "선택 필요" : "선택 필요"}</h4>
       <FloorWorkspaceCatalog mode="EQUIPMENT" equipmentOnly selectionMode showFloorControls={false}
         featuredEquipmentTemplates={[{ id: "CABINET_SINGLE", nameKo: "캐비닛 · 문 설정", catalogDetail: "벽과 문을 구성할 수 있는 외관" }]}
@@ -94,8 +110,10 @@ export default function EquipmentModelSetupPanel({ phase = "ASSET", equipment, b
               : { ...equipment.enclosure, enabled: false } });
         }} />
     </section>}
-    {phase === "ASSET" && !equipment.metadata?.initialModelPending && mode !== "SCAN" && selectedExteriorId &&
-      <EquipmentFaceTextures key={equipment.id} equipment={equipment} onUpdateEquipment={onUpdateEquipment} onPendingChange={onTexturePendingChange} />}
+    {showExterior && selectedExteriorId && <>
+      {cabinet.enabled && <EquipmentEnclosureFields equipment={equipment} mode={mode} onUpdateEquipment={onUpdateEquipment} />}
+      <EquipmentFaceTextures key={equipment.id} equipment={equipment} onUpdateEquipment={onUpdateEquipment} onPendingChange={onTexturePendingChange} />
+    </>}
     {showScanSettings && <>
     <p className={styles.help}>파일 연결 → 방향·크기 → 설치 위치 → 기준좌표 순서로 확인하세요.</p>
     <fieldset className={styles.settingsGroup} data-setup-field="model-files"><legend>설비 스캔 파일</legend>
@@ -132,15 +150,6 @@ export default function EquipmentModelSetupPanel({ phase = "ASSET", equipment, b
       <span>조정 중</span><strong>{activeSlotLabel}</strong><small title={activeBinding.name}>{activeBinding.name}</small>
       {activeSlot && <small className={styles.scanEditingOrigin}>기준 (0, 0, 0) · 캐비넷 X {activeSlot.origin.x.toFixed(2)} / Y {activeSlot.origin.y.toFixed(2)} / Z {activeSlot.origin.z.toFixed(2)} m</small>}
     </div>}
-    {activeBinding && <fieldset className={styles.settingsGroup}><legend>스캔 화면 보정</legend>
-      <p className={styles.help}>선택한 스캔에만 적용됩니다. 어두우면 밝기와 어두운 부분 보정을 높여보세요.</p>
-      {[["brightness", "밝기", 25, 300], ["shadowLift", "어두운 부분 보정", 0, 100], ["contrast", "대비", 0, 200], ["saturation", "채도", 0, 200]].map(([key, label, min, max]) =>
-        <label className={styles.field} key={key}><span>{label} · {Math.round(scanAppearance[key] * 100)}%</span>
-          <input type="range" aria-label={`스캔 ${label}`} min={min} max={max} step="1" value={Math.round(scanAppearance[key] * 100)} disabled={Boolean(uploadingSlot)} onChange={(event) => onUpdateAsset(activeBinding.id, { scanAppearance: { ...scanAppearance, [key]: Number(event.target.value) / 100 } })} />
-        </label>)}
-      <button type="button" disabled={Boolean(uploadingSlot)} onClick={() => onUpdateAsset(activeBinding.id, { scanAppearance: { ...DEFAULT_SCAN_APPEARANCE } })}>화면 보정 초기화</button>
-      <p className={styles.help}>원본 색상·텍스처와 정합 위치는 유지됩니다. 저장하면 뷰어에도 같은 보정이 적용됩니다.</p>
-    </fieldset>}
     {activeBinding && <details className={styles.scanAdvanced}><summary>모델·재질·텍스처 파일</summary>
       <EquipmentAssetFilesPanel key={activeBinding.id} binding={activeBinding} onUpdateAsset={onUpdateAsset} uploading={Boolean(uploadingSlot)} showUpload={false} />
     </details>}
@@ -176,17 +185,28 @@ export default function EquipmentModelSetupPanel({ phase = "ASSET", equipment, b
         {!activeBinding?.scanSlot && <button type="button" onClick={() => cameraAction("floor")}>현재 방향으로 바닥에 놓기</button>}
     </fieldset>}
     </>}
-    {!equipment.metadata?.initialModelPending && (showScanSettings || mode === "SHAPE") && <EquipmentCoordinateFrameFields key={`${equipment.id}:${equipment.metadata?.coordinateFrame?.version ?? 0}`} equipment={equipment} binding={binding} cameraController={cameraController} onUpdateEquipment={onUpdateEquipment} onPendingChange={onCoordinateFramePendingChange} />}
+    {!initialModelPending && (showScanSettings || mode === "SHAPE") && <EquipmentCoordinateFrameFields key={`${equipment.id}:${equipment.metadata?.coordinateFrame?.version ?? 0}`} equipment={equipment} binding={binding} cameraController={cameraController} onUpdateEquipment={onUpdateEquipment} onPendingChange={onCoordinateFramePendingChange} />}
+    {showScanSettings && activeBinding && <fieldset className={styles.settingsGroup}><legend>스캔 화면 보정</legend>
+      <p className={styles.help}>선택한 스캔에만 적용됩니다. 어두우면 밝기와 어두운 부분 보정을 높여보세요.</p>
+      {[["brightness", "밝기", 25, 300], ["shadowLift", "어두운 부분 보정", 0, 100], ["contrast", "대비", 0, 200], ["saturation", "채도", 0, 200]].map(([key, label, min, max]) =>
+        <label className={styles.field} key={key}><span>{label} · {Math.round(scanAppearance[key] * 100)}%</span>
+          <input type="range" aria-label={`스캔 ${label}`} min={min} max={max} step="1" value={Math.round(scanAppearance[key] * 100)} disabled={Boolean(uploadingSlot)} onChange={(event) => onUpdateAsset(activeBinding.id, { scanAppearance: { ...scanAppearance, [key]: Number(event.target.value) / 100 } })} />
+        </label>)}
+      <button type="button" disabled={Boolean(uploadingSlot)} onClick={() => onUpdateAsset(activeBinding.id, { scanAppearance: { ...DEFAULT_SCAN_APPEARANCE } })}>화면 보정 초기화</button>
+      <p className={styles.help}>원본 색상·텍스처와 정합 위치는 유지됩니다. 저장하면 뷰어에도 같은 보정이 적용됩니다.</p>
+    </fieldset>}
     </section>
 
-    {phase === "ASSET" && !equipment.metadata?.initialModelPending && <details className={`${styles.modelSetupGroup} ${styles.optionalModelSettings}`}>
+    {phase === "ASSET" && !initialModelPending && <details className={`${styles.modelSetupGroup} ${styles.optionalModelSettings}`}>
     <summary>관제 화면 표시·배경 설정</summary>
-    <fieldset className={styles.settingsGroup}><legend>모델 표시·조명</legend>
+    <fieldset className={styles.settingsGroup}><legend>모델 표시</legend>
       <p className={styles.help}>관제 화면의 기본 표시와 설비별 표시를 선택하세요.</p>
       <label className={styles.field}><span>고객 뷰어 공통 기본 표시</span><select value={viewerPreset?.equipmentRepresentation?.globalMode ?? "AUTO"} onChange={(event) => onViewerPresetChange({ equipmentRepresentation: { globalMode: event.target.value } })}><option value="SIMPLIFIED">기준 도형</option><option value="REALISTIC">스캔 모델</option><option value="AUTO">선택·거리별 자동</option><option value="CUSTOM">설비별 지정 우선</option></select></label>
       <label className={styles.field}><span>고객에게 보여줄 현재 설비 모델</span><select value={viewerPreset?.equipmentRepresentation?.overrides?.[equipment.id] ?? "AUTO"} onChange={(event) => onEquipmentRepresentationChange(equipment.id, event.target.value)}><option value="AUTO">공통 기본 표시 따름</option><option value="DETAILED">스캔 모델</option><option value="SIMPLIFIED">기준 도형</option><option value="DISTANCE">거리별 자동 전환</option></select></label>
       <p className={styles.help}>설비별 선택이 공통 설정보다 우선합니다. 자동 전환 시 가까이에서 스캔 모델이 보입니다.</p>
       <NumericField displayPrecision={2} label="자동 상세 전환 거리 · 공통" unit="m" min={1} value={viewerPreset?.equipmentRepresentation?.autoDetailDistance ?? 12} onChange={(value) => onViewerPresetChange({ equipmentRepresentation: { autoDetailDistance: Math.max(1, value) } })} />
+    </fieldset>
+    <fieldset className={styles.settingsGroup}><legend>조명</legend>
       <p className={styles.help}>모든 설비의 밝기를 함께 조절합니다. 점군 모델의 색상은 유지됩니다.</p>
       {[["ambient", "주변광"], ["key", "주 조명"], ["fill", "그림자 보정광"]].map(([key, label]) => <label className={styles.field} key={key}><span>{label} · {lighting[key].toFixed(2)}</span><input type="range" min="0" max="6" step="0.1" value={lighting[key]} onChange={(event) => onViewerPresetChange({ lighting: { ...lighting, [key]: Number(event.target.value) } })} /></label>)}
       <button type="button" onClick={() => onViewerPresetChange({ lighting: { ...DEFAULT_SCAN_LIGHTING } })}>조명 기본값</button>
