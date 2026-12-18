@@ -1,25 +1,28 @@
-import { useSyncExternalStore } from "react";
-import { getScanLoadState, subscribeScanLoadState } from "../../digitalTwin/editor/three/scanLoadState";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import styles from "./ViewerLoadingScreen.module.css";
 
-export default function ViewerLoadingScreen({ equipmentId, projectName, projectLoading = false }) {
-  const scanStatus = useSyncExternalStore(subscribeScanLoadState, () => getScanLoadState(equipmentId));
-  const counts = /스캔 (\d+)\/(\d+)개/.exec(scanStatus);
-  const loaded = counts ? Number(counts[1]) : 0;
-  const total = counts ? Number(counts[2]) : 0;
-  const scanning = Boolean(scanStatus && (scanStatus.includes("불러오는 중") || scanStatus.includes("표시 중")));
-  const progress = scanning && total > 0 ? Math.round(loaded / total * 100) : null;
+export default function ViewerLoadingScreen({ loading, projectName, projectLoading = false }) {
+  const progress = useSyncExternalStore(loading.subscribe, loading.read, loading.read);
   const detail = projectLoading ? "프로젝트 화면을 준비하고 있습니다." : "잠시만 기다려 주세요.";
+  const [dismissed, setDismissed] = useState(null);
+  useEffect(() => {
+    if (progress !== 100) return;
+    // Paint the completed bar once without delaying the actual world snapshot.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setDismissed(loading));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [loading, progress]);
+  if (dismissed === loading) return null;
 
-  return <div className={`${styles.backdrop} ${projectLoading ? styles.fullPage : ""}`} role="status" aria-live="polite" aria-busy="true">
+  return <div className={styles.backdrop} role="status" aria-live="polite" aria-busy="true">
     <div className={styles.panel} data-viewer-popup>
       {projectName && <p className={styles.project}>{projectName}</p>}
       <h1>관제 화면 준비 중</h1>
       <p className={styles.detail}>{detail}</p>
       <div className={styles.track} role="progressbar" aria-label={detail}
-        aria-valuemin={progress === null ? undefined : 0} aria-valuemax={progress === null ? undefined : 100}
-        aria-valuenow={progress ?? undefined}>
-        <span className={progress === null ? styles.indeterminate : styles.determinate} style={progress === null ? undefined : { width: `${progress}%` }} />
+        aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
+        <span className={styles.determinate} style={{ width: `${progress}%` }} />
       </div>
     </div>
   </div>;

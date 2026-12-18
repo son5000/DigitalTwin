@@ -687,6 +687,7 @@ export default function SiteOverviewScene({
   const containerRef = useRef(null);
   const observationLabelsRef = useRef(null);
   const runtimeRef = useRef(null);
+  const onRenderedRef = useRef(null);
   const lastFocusedSelectionKeyRef = useRef(null);
   const gridSettingsRef = useRef(gridSettings);
   const gridScopeIdRef = useRef(gridScopeId);
@@ -1606,6 +1607,7 @@ export default function SiteOverviewScene({
       }
       runtime.buildingObservation.updateLabels();
       renderer.render(scene, runtime.activeCamera);
+      onRenderedRef.current?.();
       const frameMs = performance.now() - frameStartedAt;
       runtime.movementStats.frameCount += 1;
       runtime.movementStats.totalFrameMs += frameMs;
@@ -2168,6 +2170,10 @@ export default function SiteOverviewScene({
 
   useEffect(() => scheduleWorldSnapshot({
     request: snapshotRequest, onSnapshot,
+    subscribeFrame: (check) => {
+      onRenderedRef.current = check;
+      return () => { onRenderedRef.current = null; };
+    },
     getSource: () => {
       const runtime = runtimeRef.current;
       if (!runtime) return null;

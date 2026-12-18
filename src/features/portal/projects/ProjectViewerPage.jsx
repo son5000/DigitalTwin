@@ -1,5 +1,3 @@
-import ViewerCommunicationToast from "../viewer/ViewerCommunicationToast.jsx";
-import ViewerButtonFeedback from "../viewer/ViewerButtonFeedback.jsx";
 import monitoringStyles from "../../digitalTwin/editor/components/MonitoringRoiWorkspace.module.css";
 import { isDeveloperViewer } from "../portalSession.js";
 import { ViewerSimulationLauncher } from "../../digitalTwin/editor/components/ViewerSimulationPanel.jsx";
@@ -7,11 +5,11 @@ import ModelLayerControls from "../../digitalTwin/editor/components/ModelLayerCo
 import { ViewerOverlayContext } from "../../digitalTwin/editor/components/viewerOverlayContext";
 import { sensorCapabilityLabel } from "@/features/digitalTwin/editor/model/equipmentDetailModel";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { LAYOUT_STORAGE_KEY } from "@/features/digitalTwin/editor/model/layoutInitialization";
 import { ChevronRightIcon, CloseIcon } from "@/components/icons/actionIcons";
-import { getRuntimeCustomAsset, setRuntimeCustomAssets } from "@/features/customAssets/core/customAssetRegistry";
+import { getRuntimeCustomAsset } from "@/features/customAssets/core/customAssetRegistry";
 import WorldTreePanel from "../viewer/WorldTreePanel";
 import ViewerLoadingScreen from "../viewer/ViewerLoadingScreen";
+import { createViewerLoadingProgress } from "../viewer/viewerLoadingProgress";
 import { createEquipmentRoiTree, createWorldTree, getTreeAncestors, getViewerEquipmentContext, worldNodeKey } from "../viewer/worldTreeModel";
 import { getBuildingObservationData } from "../viewer/buildingObservationData";
 import { normalizeFloorDisplayGap, resolveFloorSelectionGap } from "@/features/digitalTwin/editor/model/floorDisplay";
@@ -37,10 +35,7 @@ import { DISABLED_TRANSFORM_TOOLS } from "@/features/digitalTwin/editor/constant
 import { VIEW_MODES } from "@/features/digitalTwin/editor/constants/equipmentShapeTemplates";
 import { SITE_INTERACTION_MODES } from "@/features/digitalTwin/editor/constants/siteEnvironmentTemplates";
 import { MOVEMENT_PLAYBACK_STATES } from "@/features/digitalTwin/editor/model/movementPath";
-import { getProjectDetails, PROJECT_STORAGE_KEY } from "./projectRepository";
-import { findLocalViewerProject, loadProjectForViewer, localViewerProject } from "./projectViewerLoader";
-import ProjectOpenFailure from "./ProjectOpenFailure";
-import { receiveViewerSession } from "./projectSession.js";
+import { getProjectName } from "../../digitalTwin/editor/model/projectMetadata.js";
 import useViewerLiveStatus from "./useViewerLiveStatus";
 import styles from "./ProjectsPage.module.css";
 import viewerStyles from "./ProjectViewerPage.module.css";
@@ -51,62 +46,7 @@ const VIEWER_MOVEMENT_PLAYBACK = { status: MOVEMENT_PLAYBACK_STATES.PLAYING, cur
 const VIEWER_MOVEMENT_PAUSED = { status: MOVEMENT_PLAYBACK_STATES.PAUSED, currentTime: 0, revision: 0 };
 const METRIC_LABELS = { TEMPERATURE: "온도", PRESSURE: "압력", VIBRATION: "진동", NOISE: "소음", POWER: "전력", FLOW: "유량", VIDEO: "영상" };
 const LIVE_STATUS_LABELS = { NORMAL: "정상", WARNING: "주의", DANGER: "위험", NO_DATA: "데이터 없음" };
-export default function ProjectViewerPage(props) {
-  return <ViewerButtonFeedback key={props.projectId}><ViewerCommunicationToast /><ProjectViewerContent {...props} /></ViewerButtonFeedback>;
-}
-function ProjectViewerContent({ projectId, requestedEquipmentId = null, operationsSection = null, operationsRecord = null }) {
-  const sessionParam = new URLSearchParams(window.location.search).get("session");
-  const viewerSession = sessionParam?.startsWith("viewer-session:") ? sessionParam : null;
-  const [result, setResult] = useState({ loading: true });
-  const [attempt, setAttempt] = useState(0);
-  const localImport = result.project?.storageMode === "LOCAL";
-  useEffect(() => {
-    const controller = new AbortController();
-    async function load() {
-      if (!viewerSession) return loadProjectForViewer(projectId, controller.signal);
-      // Only explicit temporary previews may use the editor's in-memory snapshot.
-      const preview = findLocalViewerProject(projectId);
-      if (preview?.sessionOnly) return localViewerProject(preview);
-      const { project, assets } = await receiveViewerSession(viewerSession, projectId, controller.signal);
-      if (assets.custom.length) setRuntimeCustomAssets(assets.custom, { merge: true });
-      return localViewerProject(project);
-    }
-    load()
-      .then((project) => { if (!controller.signal.aborted) setResult({ project }); })
-      .catch((error) => { if (!controller.signal.aborted) setResult({ error }); });
-    return () => controller.abort();
-  }, [projectId, viewerSession, attempt]);
-  useEffect(() => {
-    if (!localImport) return;
-    let timer;
-    function refresh(event) {
-      if (event.type === "digital-twin-roi-change") {
-        if (event.detail?.projectId !== findLocalViewerProject(projectId)?.id) return;
-      } else if (![LAYOUT_STORAGE_KEY, PROJECT_STORAGE_KEY].includes(event.key)) return;
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        try {
-          const project = findLocalViewerProject(projectId);
-          if (project) setResult((current) => {
-            const next = { ...project, storageMode: "LOCAL" };
-            return JSON.stringify(current.project) === JSON.stringify(next) ? current : { project: next };
-          });
-        } catch { /* Preserve the displayed world if another tab is still saving. */ }
-      }, 350);
-    }
-    window.addEventListener("storage", refresh);
-    window.addEventListener("digital-twin-roi-change", refresh);
-    return () => { clearTimeout(timer); window.removeEventListener("storage", refresh); window.removeEventListener("digital-twin-roi-change", refresh); };
-  }, [projectId, localImport]);
-  if (result.loading) return <ViewerLoadingScreen projectLoading />;
-  if (result.error) return <ProjectOpenFailure error={result.error} onRetry={() => {
-    setResult({ loading: true });
-    setAttempt((value) => value + 1);
-  }} />;
-  return <SavedWorldViewer project={result.project} requestedEquipmentId={requestedEquipmentId} operationsSection={operationsSection} operationsRecord={operationsRecord} />;
-}
-
-function SavedWorldViewer({ project, requestedEquipmentId, operationsSection, operationsRecord }) {
+export default function SavedWorldViewer({ project, requestedEquipmentId, operationsSection, operationsRecord }) {
   const { layout } = project;
   const [preferences] = useState(() => readViewerPreferences(project.id));
   const tree = useMemo(() => createWorldTree(layout, getRuntimeCustomAsset), [layout]);
@@ -119,7 +59,7 @@ function SavedWorldViewer({ project, requestedEquipmentId, operationsSection, op
   const [linkNotice, setLinkNotice] = useState("");
   const [copiedLink, setCopiedLink] = useState("");
   const directory = useMemo(() => getOperationsDirectory(tree), [tree]);
-  const details = getProjectDetails({ ...project, layout: { ...layout, hierarchy: { nodes: tree.hierarchy }, equipmentByFloorId: { viewer: tree.equipment }, observationWorkflow: { ...layout.observationWorkflow, scopeType: tree.scope } } });
+  const projectName = getProjectName({ ...layout, hierarchy: { nodes: tree.hierarchy }, equipmentByFloorId: { viewer: tree.equipment }, observationWorkflow: { ...layout.observationWorkflow, scopeType: tree.scope } });
   const [selectedBuildingId, setSelectedBuildingId] = useState(tree.scope === "BUILDING" ? tree.root?.id : layout.observationWorkflow?.viewerSettings?.focusBuildingId ?? null);
   const [selectedSiteObjectId, setSelectedSiteObjectId] = useState(null);
   const [selectedFloorId, setSelectedFloorId] = useState(null);
@@ -138,7 +78,6 @@ function SavedWorldViewer({ project, requestedEquipmentId, operationsSection, op
   const [theme, setTheme] = useState(preferences.theme === "light" ? "light" : "dark");
   const snapshotScope = isolatedEquipmentView ? "SINGLE_EQUIPMENT" : tree.scope;
   const snapshotTargetId = isolatedEquipmentView ? equipmentId : tree.root?.id;
-  const snapshotRequest = useMemo(() => ({ scope: snapshotScope, targetId: snapshotTargetId, theme, layout }), [snapshotScope, snapshotTargetId, theme, layout]);
   const [viewerCameraMemory] = useState(() => new Map());
   const [snapshot, setSnapshot] = useState(null);
   const [menuCollapsed, setMenuCollapsed] = useState(false);
@@ -222,6 +161,11 @@ function SavedWorldViewer({ project, requestedEquipmentId, operationsSection, op
   const sidebarEquipmentId = tree.scope === "SINGLE_EQUIPMENT" ? tree.root?.id : equipmentDetail ? activeEquipment?.id : null;
   const sidebarTree = useMemo(() => sidebarEquipmentId ? createEquipmentRoiTree(tree, sidebarEquipmentId, monitoring.rois) : tree, [tree, sidebarEquipmentId, monitoring.rois]);
   const representativeImage = sidebarEquipmentId ? sidebarTree.root?.item?.metadata?.representativeImage : layout.representativeImage;
+  const skipThumbnail = Boolean(representativeImage);
+  const snapshotRequest = useMemo(() => ({
+    scope: snapshotScope, targetId: snapshotTargetId, theme, layout, skipThumbnail,
+    loading: createViewerLoadingProgress({ projectReady: true }),
+  }), [snapshotScope, snapshotTargetId, theme, layout, skipThumbnail]);
   const sidebarRoiKey = roiTarget && rightPanel === "ROI" ? worldNodeKey("ROI", roiTarget.id, roiTarget.equipmentId) : null;
   const sidebarSelectedKey = sidebarTree.nodes.has(sidebarRoiKey) ? sidebarRoiKey : treeSelection.key;
   const detailEquipment = useMemo(() => {
@@ -392,17 +336,17 @@ function SavedWorldViewer({ project, requestedEquipmentId, operationsSection, op
           <button type="button" className={portalStyles.collapseButton} onClick={toggleSidebar} aria-label="좌측 패널 접기" title="좌측 패널 접기" aria-expanded={sidebarVisible}>
             <ChevronRightIcon size={16} />
           </button>
-          <strong>{details.name}</strong><small>{sidebarTree.config.label}</small>
+          <strong>{projectName}</strong><small>{sidebarTree.config.label}</small>
         </div>
         {(isolatedEquipmentView || (!equipmentScope && equipmentContext)) && <nav className={viewerStyles.parentNavigation} aria-label="설비 관측 탐색">
           <button type="button" data-parent={isolatedEquipmentView} onClick={isolatedEquipmentView ? showParentSpace : () => { setEquipmentDetail(true); setSidebarCollapsed(true); setRightPanel(null); }}><ChevronRightIcon size={14} />{isolatedEquipmentView ? tree.scope === "MULTI_EQUIPMENT" ? "전체 설비 보기" : "상위 공간 보기" : "설비 상세 보기"}</button>
         </nav>}
         {(showEquipment || equipmentDetail) && !detailEquipment.length && <p className={viewerStyles.empty} role="status">등록된 설비가 없습니다. 프로젝트 목록에서 편집하기로 설비를 추가하세요.</p>}
-        <WorldTreePanel tree={sidebarTree} projectName={getProjectDetails(project).name} snapshot={snapshot?.request === snapshotRequest ? snapshot : null} representativeImage={representativeImage} selectedKey={sidebarSelectedKey} selectionVersion={treeSelection.version} liveStatuses={liveEquipmentStatuses} onSelect={selectTreeNode} />
+        <WorldTreePanel tree={sidebarTree} projectName={getProjectName(layout)} snapshot={snapshot?.request === snapshotRequest ? snapshot : null} representativeImage={representativeImage} selectedKey={sidebarSelectedKey} selectionVersion={treeSelection.version} liveStatuses={liveEquipmentStatuses} onSelect={selectTreeNode} />
 
         <div className={portalStyles.sidebarFooter}><button type="button" onClick={goHome}>프로젝트 목록으로</button></div>
       </aside>
-      <main className={viewerStyles.world} data-scene-area aria-label={`${details.name} 관측 뷰어`}>
+      <main className={viewerStyles.world} data-scene-area aria-label={`${projectName} 관측 뷰어`}>
         <div ref={setToolsHost} className={viewerStyles.sceneTools} />
         <div className={viewerStyles.scene}>
           {equipmentOverview ? <EquipmentObservationScene key="equipment-overview" overview equipmentList={overviewEquipment} terrainEnvironment={terrainEnvironment} gridSettings={layout.gridSettings ?? DEFAULT_GRID_SETTINGS}
@@ -423,8 +367,8 @@ function SavedWorldViewer({ project, requestedEquipmentId, operationsSection, op
             if (!node || !getViewerEquipmentContext(tree, node)) return;
             selectTreeNode(node); setEquipmentDetail(true); setSidebarCollapsed(true); setRightPanel(null);
           }} />}
-          {(!equipmentScope || equipmentOverview || ((showEquipment || equipmentDetail) && detailEquipment.length > 0)) && snapshot?.request !== snapshotRequest
-            && <ViewerLoadingScreen equipmentId={equipmentId} projectName={details.name} />}
+          {(!equipmentScope || equipmentOverview || ((showEquipment || equipmentDetail) && detailEquipment.length > 0)) && !(snapshot?.request === snapshotRequest && snapshot.failed)
+            && <ViewerLoadingScreen loading={snapshotRequest.loading} projectName={projectName} />}
         </div>
 
         {!showEquipment && !equipmentDetail && activeEquipment && (layout.equipmentAssetBindings ?? []).some((binding) => binding.equipmentId === activeEquipment.id && ["OBJ", "PLY"].includes(binding.assetType)) && <ModelLayerControls hasScan shapeLabel={activeEquipment.enclosure?.enabled ? "외관" : "설비 외형"} value={worldModelLayers[activeEquipment.id]} onChange={(value) => setWorldModelLayers((current) => ({ ...current, [activeEquipment.id]: value }))} />}
@@ -436,7 +380,7 @@ function SavedWorldViewer({ project, requestedEquipmentId, operationsSection, op
       <div ref={setPanelHost} className={viewerStyles.panelHost}>
       {detailOpen && <aside className={`${portalStyles.detailPanel} ${portalStyles.detailPanelOpen} ${monitoringStyles.viewerPanel}`} data-camera-safe-ui={detailOpen ? "right" : undefined} aria-label={buildingDetails ? "건축물 상세 정보" : "관측 지표"} inert={!detailOpen}>
         <div className={portalStyles.detailHeader}>
-          <div>{!(equipmentContext || showEquipment) && <span>{buildingDetails ? "건축물 상세 관측" : "월드 관측"}</span>}<h2>{buildingDetails?.building.name || selectedItem?.name || details.name}</h2>{!(equipmentContext || showEquipment) && <p>{buildingDetails ? "저장된 도면과 층별 설비" : "프로젝트 전체 관측 현황"}</p>}</div>
+          <div>{!(equipmentContext || showEquipment) && <span>{buildingDetails ? "건축물 상세 관측" : "월드 관측"}</span>}<h2>{buildingDetails?.building.name || selectedItem?.name || projectName}</h2>{!(equipmentContext || showEquipment) && <p>{buildingDetails ? "저장된 도면과 층별 설비" : "프로젝트 전체 관측 현황"}</p>}</div>
           <button type="button" className={portalStyles.panelCloseButton} onClick={() => setDetailOpen(false)} aria-label="상세 패널 닫기" title="상세 패널 닫기"><CloseIcon size={16} /></button>
         </div>
         {buildingDetails ? <>
@@ -507,7 +451,7 @@ function SavedWorldViewer({ project, requestedEquipmentId, operationsSection, op
     </div>
     </ViewerOverlayContext>
     </div>
-    <ViewerServicePanel active={activeService} initialRecord={operationsRecord} onNavigate={navigateViewerService} onClose={() => setActiveService(null)} operations={operations} directory={directory} onLocate={(key) => { const node = tree.nodes.get(key); if (node) selectTreeNode(node); }} projectName={details.name}
+    <ViewerServicePanel active={activeService} initialRecord={operationsRecord} onNavigate={navigateViewerService} onClose={() => setActiveService(null)} operations={operations} directory={directory} onLocate={(key) => { const node = tree.nodes.get(key); if (node) selectTreeNode(node); }} projectName={projectName}
       editorHref={`/editor?project=${encodeURIComponent(project.id)}`}
       viewerLinks={<>        <section className={viewerStyles.linkTools} aria-label="관제 화면 링크 공유"><button type="button" onClick={() => copyViewerLink()}>공간 링크 복사</button>
           {activeEquipment && <button type="button" onClick={() => copyViewerLink(activeEquipment.id)}>설비 링크 복사</button>}

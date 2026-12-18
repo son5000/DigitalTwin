@@ -1,9 +1,11 @@
 // Reuse the ZIP implementation shipped with the installed Three.js build.
 import { Zip, ZipPassThrough, Inflate } from "three/addons/libs/fflate.module.js";
+import { createCRC32 } from "hash-wasm";
 
 export const MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024;
 export const MAX_CONFIG_BYTES = 64 * 1024 * 1024;
 const CHUNK_BYTES = 256 * 1024;
+const SCAN_READ_BYTES = 2 * 1024 * 1024;
 const MAX_ENTRIES = 10000;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -13,7 +15,7 @@ const crcTable = Uint32Array.from({ length: 256 }, (_, index) => {
   return crc >>> 0;
 });
 function updateCrc(crc, bytes) {
-  for (const byte of bytes) crc = crcTable[(crc ^ byte) & 255] ^ (crc >>> 8);
+  for (let i = 0; i < bytes.length; i++) crc = crcTable[(crc ^ bytes[i]) & 255] ^ (crc >>> 8);
   return crc;
 }
 function validPath(path) {
@@ -98,7 +100,8 @@ export async function readProjectArchive(blob) {
   if (offset !== directorySize || ![...entries.keys()].some((path) => /^(?:[^/]+\/)?project\.json$/.test(path))) invalid();
   return {
     entries,
-    async read(path, type = "application/octet-stream") {
+    async read(path, type = "application/octet-stream", signal) {
+      signal?.throwIfAborted();
       const entry = entries.get(path);
       if (!entry) throw new Error(`압축파일에 필요한 파일이 없습니다: ${path}`);
       const header = new DataView(await blob.slice(entry.start, entry.start + 30).arrayBuffer());
@@ -110,13 +113,20 @@ export async function readProjectArchive(blob) {
       if (entry.method === 0) {
         // Exported scans use STORE. Validate them in bounded chunks, then keep
         // a slice of the original ZIP instead of copying every scan into RAM.
-        let crc = -1;
-        for (let offset = 0; offset < entry.size; offset += CHUNK_BYTES) {
-          const bytes = new Uint8Array(await blob.slice(start + offset, Math.min(start + offset + CHUNK_BYTES, start + entry.size)).arrayBuffer());
-          crc = updateCrc(crc, bytes);
+        const file = blob.slice(start, start + entry.size, type);
+        let checksum;
+        if (file.size <= CHUNK_BYTES) {
+          checksum = (updateCrc(-1, new Uint8Array(await file.arrayBuffer())) ^ -1) >>> 0;
+        } else {
+          const crc = await createCRC32();
+          for (let offset = 0; offset < file.size; offset += SCAN_READ_BYTES) {
+            signal?.throwIfAborted();
+            crc.update(new Uint8Array(await file.slice(offset, offset + SCAN_READ_BYTES).arrayBuffer()));
+          }
+          checksum = Number.parseInt(crc.digest("hex"), 16);
         }
-        if (((crc ^ -1) >>> 0) !== entry.crc) throw new Error(`파일 무결성 확인에 실패했습니다: ${path}`);
-        return blob.slice(start, start + entry.size, type);
+        if (checksum !== entry.crc) throw new Error(`파일 무결성 확인에 실패했습니다: ${path}`);
+        return file;
       }
       const parts = [];
       let size = 0, crc = -1;
@@ -128,6 +138,7 @@ export async function readProjectArchive(blob) {
       };
       const inflater = entry.method === 8 ? new Inflate(receive) : null;
       for (let offset = 0; offset < entry.compressed; offset += CHUNK_BYTES) {
+        signal?.throwIfAborted();
         const bytes = new Uint8Array(await blob.slice(start + offset, start + Math.min(offset + CHUNK_BYTES, entry.compressed)).arrayBuffer());
         if (inflater) inflater.push(bytes, offset + bytes.length === entry.compressed);
         else receive(bytes);

@@ -52,7 +52,11 @@ test("native download counts unannounced chunks, verifies while receiving and re
       controller.close();
     },
   }));
-  const downloaded = await readAssetDownload(stream, "/file", undefined, { native: true, maxBytes: 3 });
+  const received = [];
+  const downloaded = await readAssetDownload(stream, "/file", undefined, {
+    native: true, maxBytes: 3, onBytes: (bytes, total) => received.push([bytes, total]),
+  });
+  assert.deepEqual(received, [[2, 0], [3, 0]]);
   assert.equal(reads, 4);
   downloaded.slice = () => assert.fail("download must not be read again for its hash");
   assert.equal(await sha256(downloaded), createHash("sha256").update(new Uint8Array([1, 2, 3])).digest("hex"));
@@ -65,14 +69,16 @@ test("native downloads cross multiple storage parts without spooling a streamed 
   data.fill(111, 4194303, 8388608);
   data.fill(67, 8388608);
   t.mock.method(Response.prototype, "blob", () => assert.fail("native files should not use Response.blob()"));
+  const received = [];
   const blob = await readAssetDownload(async (_url, options) => {
     assert.equal(options.cache, "no-store");
     return new Response(new ReadableStream({ start(c) {
       c.enqueue(data.subarray(0, 13));
       c.enqueue(data.subarray(13));
       c.close();
-    } }), { headers: { "Content-Type": "application/zip" } });
-  }, "/file", undefined, { native: true, maxBytes: data.length });
+    } }), { headers: { "Content-Type": "application/zip", "Content-Length": String(data.length) } });
+  }, "/file", undefined, { native: true, maxBytes: data.length, onBytes: (bytes, total) => received.push([bytes, total]) });
+  assert.deepEqual(received, [[13, data.length], [data.length, data.length]]);
   assert.equal(blob.type, "application/zip");
   assert.deepEqual(new Uint8Array(await blob.arrayBuffer()), data);
   assert.equal(await sha256(blob), createHash("sha256").update(data).digest("hex"));

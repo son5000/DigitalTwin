@@ -4,7 +4,22 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 import { encodeProjectZip, decodeProjectFile } from "../src/features/portal/projects/projectBundleFiles.js";
+import { readProjectArchive, writeProjectArchive } from "../src/features/portal/projects/projectArchive.js";
 import { normalizeSensorBinding } from "../src/features/digitalTwin/editor/model/equipmentDetailModel.js";
+
+test("large stored scans retain CRC validation across read boundaries", async () => {
+  const scan = new Uint8Array(2 * 1024 * 1024 + 51).fill(42);
+  const zip = await writeProjectArchive([
+    { path: "project.json", blob: new Blob(["{}"]) },
+    { path: "files/scan.obj", blob: new Blob([scan]) },
+  ]);
+  const archive = await readProjectArchive(zip);
+  assert.equal((await archive.read("files/scan.obj")).size, scan.length);
+  const bytes = new Uint8Array(await zip.arrayBuffer());
+  bytes[archive.entries.get("files/scan.obj").start + 30 + "files/scan.obj".length + scan.length - 1] ^= 1;
+  const corrupted = await readProjectArchive(new Blob([bytes]));
+  await assert.rejects(corrupted.read("files/scan.obj"), /무결성/);
+});
 
 test("여러 스캔과 설정·대표 이미지가 ZIP 왕복 후 그대로 복원되고 손상된 파일은 거부된다", async () => {
   const previousReader = globalThis.FileReader;

@@ -88,6 +88,10 @@ export function collectProjectAssetIds(layout) {
 // Use the same archive format for server-side asset storage without copying
 // the project's configuration or requiring the ROI service during Save.
 export async function createProjectAssetArchive(projectId, layout, preparedImages) {
+  return encodeProjectAssets(projectId, await collectProjectAssets(layout, preparedImages));
+}
+
+export async function collectProjectAssets(layout, preparedImages) {
   const { prepareRepresentativeImages } = await import("./projectRepresentativeImages.js");
   const images = preparedImages ?? await prepareRepresentativeImages(layout);
   const { equipmentIds, textureIds, customIds } = collectProjectAssetIds(layout);
@@ -112,6 +116,10 @@ export async function createProjectAssetArchive(projectId, layout, preparedImage
     if (!(asset?.blob instanceof Blob)) throw new Error(`등록된 텍스처를 찾을 수 없습니다: ${id}`);
     assets.textures.push(asset);
   }
+  return assets;
+}
+
+export function encodeProjectAssets(projectId, assets) {
   if (Object.values(assets).every((items) => items.length === 0)) return null;
   return encodeProjectZip({ format: "digital-twin-assets", version: 2, projectId, assets });
 }

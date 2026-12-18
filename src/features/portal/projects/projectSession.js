@@ -12,7 +12,7 @@ let listeningWindow = null;
 export const projectStorageBase = (storage) => bases.get(storage) ?? storage;
 function session(storage) {
   const base = projectStorageBase(storage);
-  if (!sessions.has(base)) sessions.set(base, { projects: new Map(), values: new Map(), uploads: new Map(), activeId: null });
+  if (!sessions.has(base)) sessions.set(base, { projects: new Map(), values: new Map(), uploads: new Map(), serverBundles: new Map(), activeId: null });
   return sessions.get(base);
 }
 export function isTemporaryProject(project) {
@@ -38,6 +38,7 @@ export function listSessionProjects(storage = window.localStorage) { return [...
 
 // Keep the original Blob out of JSON checkpoints, diagnostics and viewer snapshots.
 export function getPendingUpload(id, storage) { return session(storage).uploads.get(id); }
+export function getServerBundle(id, storage) { return session(storage).serverBundles.get(id); }
 export function setPendingUpload(id, upload, storage) {
   const { uploads } = session(storage);
   if (upload) uploads.set(id, upload);
@@ -105,6 +106,10 @@ export function updateSessionProject(id, changes, storage = window.localStorage)
 }
 export function registerSessionProject(project, assets, storage = window.localStorage) {
   const state = session(storage);
+  // Only verified downloads can supply a reusable manifest. Never export it with a project.
+  state.serverBundles.delete(project.id);
+  if (assets.serverBundle && assets.serverBundle.projectId === project.serverProjectId
+    && assets.serverBundle.revision === project.savedRevision) state.serverBundles.set(project.id, assets.serverBundle);
   state.projects.set(project.id, { ...project, sessionOnly: true, storageMode: project.storageMode ?? "LOCAL" });
   state.values.set(`${ROI_PREFIX}${project.id}`, JSON.stringify(project.layout?.importedRois ?? []));
   state.values.delete(`${ROI_PREFIX}${project.id}:local`);
@@ -116,6 +121,7 @@ export function registerSessionProject(project, assets, storage = window.localSt
 export function removeSessionProject(id, storage = window.localStorage) {
   const state = session(storage);
   state.uploads.delete(id);
+  state.serverBundles.delete(id);
   if (!state.projects.delete(id)) return false;
   for (const key of state.values.keys()) if (key === `${ROI_PREFIX}${id}` || key.startsWith(`${ROI_PREFIX}${id}:`)) state.values.delete(key);
   for (const records of Object.values(files)) for (const [key, value] of records) if (value.owner === id) records.delete(key);
@@ -141,9 +147,14 @@ export function putSessionAsset(kind, asset) {
   const owner = files[kind].get(asset.id)?.owner ?? assetOwner;
   if (!owner) return false;
   files[kind].set(asset.id, { owner, asset });
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("project-session-asset-change"));
   return true;
 }
-export function removeSessionAsset(kind, id) { return files[kind].delete(id); }
+export function removeSessionAsset(kind, id) {
+  const removed = files[kind].delete(id);
+  if (removed && typeof window !== "undefined") window.dispatchEvent(new Event("project-session-asset-change"));
+  return removed;
+}
 
 // Only the active editor document and imported-project ROI keys are redirected.
 // Existing persistent projects, user preferences and unrelated storage stay intact.

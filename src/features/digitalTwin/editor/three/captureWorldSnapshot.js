@@ -10,18 +10,23 @@ export function invalidateWorldSnapshot(request) {
   if (request) completed.delete(request);
 }
 
-function hasPendingTextures(roots) {
-  let pending = false;
+function hasPendingTextures(roots, loading) {
+  let pending = 0, total = 0;
   roots.forEach((root) => root?.traverse((object) => {
-    if (object.userData.userTexturePending || object.userData.faceTexturePending) pending = true;
+    if (object.userData.userTexturePending || object.userData.faceTexturePending) {
+      pending++;
+      total++;
+    }
     const materials = Array.isArray(object.material) ? object.material : [object.material];
     materials.filter(Boolean).forEach((material) => Object.values(material).forEach((value) => {
       if (!value?.isTexture || value.isRenderTargetTexture) return;
       const image = value.source?.data;
-      if (!image || image.complete === false) pending = true;
+      total++;
+      if (!image || image.complete === false) pending++;
     }));
   }));
-  return pending;
+  loading?.textures(total ? (total - pending) / total : 1);
+  return pending > 0;
 }
 
 // Clone only render objects. Geometry/textures are borrowed; mutable materials are owned.
@@ -223,29 +228,55 @@ export function captureWorldSnapshot({ renderer, camera: sourceCamera, includeTh
 }
 
 // The request is stable across selection/zoom changes and replaced for world/model changes.
-export function scheduleWorldSnapshot({ request, getSource, isReady = () => true, onSnapshot }) {
+export function scheduleWorldSnapshot({ request, getSource, isReady = () => true, isLoadingModel, onSnapshot, subscribeFrame }) {
   if (!request || !onSnapshot) return () => {};
-  let timer;
-  let cancelled = false;
-  const started = Date.now();
+  request.loading?.scene();
+  let timer, frame, unsubscribe;
+  let nextCheck = 0;
+  function stop() {
+    unsubscribe?.();
+    unsubscribe = null;
+    clearTimeout(timer);
+    if (frame != null) cancelAnimationFrame(frame);
+  }
+  function fail(error) {
+    stop();
+    console.warn("[월드 스냅샷] 장면을 촬영하지 못했습니다.", error);
+    onSnapshot({ request, url: null, failed: true });
+  }
   function capture() {
-    if (cancelled) return;
-    if (completed.has(request)) { onSnapshot({ request, url: completed.get(request) }); return; }
     try {
       const source = getSource();
-      if (!source || !isReady() || hasPendingTextures(source.roots)) {
-        if (Date.now() - started > 30000) throw new Error("SNAPSHOT_LOAD_TIMEOUT");
-        timer = setTimeout(capture, 250);
-        return;
-      }
+      if (!source) throw new Error("SNAPSHOT_SCENE_UNAVAILABLE");
       const url = captureWorldSnapshot(source);
       completed.set(request, url);
       onSnapshot({ request, url });
-    } catch (error) {
-      console.warn("[월드 스냅샷] 장면을 촬영하지 못했습니다.", error);
-      onSnapshot({ request, url: null, failed: true });
-    }
+    } catch (error) { fail(error); }
   }
-  timer = setTimeout(capture, 350);
-  return () => { cancelled = true; clearTimeout(timer); };
+  function checkFrame() {
+    try {
+      if (performance.now() < nextCheck || !isReady()) return;
+      const source = getSource();
+      if (!source || hasPendingTextures(source.roots, request.loading)) {
+        nextCheck = performance.now() + 100;
+        return;
+      }
+      stop();
+      request.loading?.complete();
+      // The sidebar thumbnail is independent of the first usable frame.
+      if (request.skipThumbnail) return;
+      if (completed.has(request)) return onSnapshot({ request, url: completed.get(request) });
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(capture);
+      });
+    } catch (error) { fail(error); }
+  }
+  unsubscribe = subscribeFrame(checkFrame);
+  function checkTimeout() {
+    // A large scan may still be parsing, and background tabs suspend rendering.
+    if (isLoadingModel?.() || globalThis.document?.hidden) timer = setTimeout(checkTimeout, 30000);
+    else fail(new Error("SNAPSHOT_LOAD_TIMEOUT"));
+  }
+  timer = setTimeout(checkTimeout, 30000);
+  return stop;
 }

@@ -4,7 +4,7 @@ import { uploadProjectAssets } from "./projectAssetApi.js";
 import { listProjectConfigurations } from "./projectListApi.js";
 import { prepareRepresentativeImages } from "./projectRepresentativeImages.js";
 import { beginProtectedSave } from "../../../navigationGuard.js";
-import { getPendingUpload, setPendingUpload } from "./projectSession.js";
+import { getPendingUpload, getServerBundle, setPendingUpload } from "./projectSession.js";
 
 export const projectPersistenceDeps = { ...repository, ...configuration, uploadProjectAssets, listProjectConfigurations };
 
@@ -55,7 +55,11 @@ export async function persistImportedProject(localId, deps = projectPersistenceD
     // Persist intent before each HTTP mutation, including uncertain outcomes.
     remember();
     if (checkpoint.assetManifest === null) {
-      onProgress("대표 이미지·모델·텍스처를 서버에 저장하는 중입니다.");
+      const bundle = checkpoint.serverProjectId && getServerBundle(localId, storage);
+      const canReuse = bundle && bundle.projectId === checkpoint.serverProjectId && bundle.revision === checkpoint.expectedRevision;
+      const uploading = () => onProgress("대표 이미지·모델·텍스처를 서버에 저장하는 중입니다.");
+      if (canReuse) onProgress("변경된 파일을 확인하고 있습니다.");
+      else uploading();
       const retry = checkpoint.nativeUpload && getPendingUpload(localId, storage);
       if (checkpoint.nativeUpload && !sameProjectValue(retry?.metadata, checkpoint.nativeUpload)) {
         throw new Error("최초 전송 파일을 찾을 수 없습니다. 저장을 시작한 탭에서 다시 시도해 주세요.");
@@ -65,7 +69,7 @@ export async function persistImportedProject(localId, deps = projectPersistenceD
         remember();
       }
       checkpoint.assetManifest = await deps.uploadProjectAssets(checkpoint.serverProjectId ?? localId, checkpoint.layout, signal, {
-        images, retry,
+        images, retry, serverBundle: canReuse ? bundle : null, onUpload: canReuse ? uploading : undefined,
         onPrepared(upload) {
           checkpoint.nativeUpload = upload.metadata;
           setPendingUpload(localId, upload, storage);

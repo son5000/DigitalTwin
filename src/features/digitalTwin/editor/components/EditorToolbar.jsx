@@ -245,7 +245,7 @@ function OverflowActions({
         ) : null}
         <ToolbarButton menuItem iconKey="reset" label="초기화" onClick={onReset} />
         <ToolbarButton menuItem iconKey="import" label="불러오기" onClick={onLoad} />
-        <ToolbarButton menuItem iconKey="save" label="저장" onClick={onSave} />
+        {onSave && <ToolbarButton menuItem iconKey="save" label="서버에 저장" onClick={onSave} />}
       </div>
     </details>
   );

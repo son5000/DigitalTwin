@@ -17,7 +17,7 @@ function hasUnsavedChanges(project) {
   return project && (project.pendingSave || project.layout.savedAt !== project.serverSavedAt);
 }
 
-export async function loadProjectForViewer(projectId, signal, storage = window.localStorage) {
+export async function loadProjectForViewer(projectId, signal, storage = window.localStorage, loading) {
   const local = findLocalViewerProject(projectId, storage);
   if (!projectApiBase || (local && local.storageMode !== "SERVER")) {
     if (!local) throw new Error("프로젝트를 찾을 수 없습니다. 임시 프로젝트였다면 압축파일을 다시 가져와 주세요.");
@@ -36,8 +36,10 @@ export async function loadProjectForViewer(projectId, signal, storage = window.l
     throw error;
   }
   // After receiving a revision, never substitute another version if its assets fail.
+  signal?.throwIfAborted();
+  loading?.configuration(result.layout);
   const sessionAssets = await loadViewerProjectAssets(serverId, result.revision, result.layout, signal, result.assetManifest,
-    { sessionOnly: !hasUnsavedChanges(local) });
+    { sessionOnly: !hasUnsavedChanges(local), onProgress: loading?.assets });
   signal?.throwIfAborted();
   const project = { id: local?.id ?? serverId, serverProjectId: serverId, externalProjectId: result.externalProjectId,
     layout: result.layout, revision: result.revision, savedRevision: result.revision,

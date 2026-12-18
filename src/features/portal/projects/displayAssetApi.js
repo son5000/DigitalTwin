@@ -38,14 +38,20 @@ export function parseDisplayAsset(result, reference) {
   return result;
 }
 
-export async function loadDisplayAsset(reference, signal, { request = projectRequest, download = downloadAssetFile } = {}) {
+export async function loadDisplayAsset(reference, signal, { request = projectRequest, download = downloadAssetFile, onProgress } = {}) {
   const path = `/display-assets/${encodeURIComponent(assertAssetReference(reference).asset_id)}`;
   const result = parseDisplayAsset(await request(path, { signal }), reference);
   const files = [];
+  const total = result.members.reduce((sum, member) => sum + member.size_bytes, 0);
+  let verified = 0;
   for (const member of result.members) {
     signal?.throwIfAborted();
-    const blob = await download(`${path}/files/${encodeURIComponent(member.member_id)}`, signal);
+    const blob = await download(`${path}/files/${encodeURIComponent(member.member_id)}`, signal, {
+      onBytes: onProgress && ((bytes) => onProgress((verified + Math.min(bytes, member.size_bytes)) / total)),
+    });
     await verifyAssetBlob(blob, member.sha256, member.size_bytes);
+    verified += member.size_bytes;
+    onProgress?.(verified / total);
     files.push({ name: member.member_id, path: member.member_id, blob, size: blob.size, type: blob.type });
   }
   const primary = files.find((file) => file.name === result.manifest.model_member);

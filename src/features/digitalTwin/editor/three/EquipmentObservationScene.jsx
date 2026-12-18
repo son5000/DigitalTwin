@@ -223,7 +223,7 @@ export default function EquipmentObservationScene({
     const cameraKey = JSON.stringify([cameraScope, sceneFocusId, scenePartId, cameraResetVersion, entries.map((item) => item.id).sort()]);
     const savedCamera = cameraMemory.get(cameraKey);
     let allowDetailedFit = !savedCamera && !sensorViewRef.current;
-    let frameId;
+    let frameId, onRendered;
     let dragging = false;
     let disposed = false;
     const focusEquipment = overview ? null : entries.find((item) => item.id === sceneFocusId) ?? (entries.length === 1 ? entries[0] : null);
@@ -444,10 +444,15 @@ export default function EquipmentObservationScene({
         const scans = new Map();
         actual.userData.releaseAssetSources = () => scans.forEach((scan) => scan.revoke());
         let firstError = null;
-        for (const binding of scanBindings) {
+        for (const [index, binding] of scanBindings.entries()) {
           if (disposed || controller.signal.aborted) return;
           try {
-            const loaded = await loadBindingObject(binding, { signal: controller.signal });
+            const loaded = await loadBindingObject(binding, {
+              signal: controller.signal,
+              onProgress: (fraction) => {
+                if (!disposed && !controller.signal.aborted) snapshotRequest?.loading?.models((index + fraction) / scanBindings.length);
+              },
+            });
             if (disposed || controller.signal.aborted) { disposeObject3D(loaded.object); loaded.revoke(); return; }
             const aligned = new THREE.Group();
             aligned.userData.scanSlot = binding.scanSlot ?? null;
@@ -466,6 +471,7 @@ export default function EquipmentObservationScene({
             scans.set(binding.id, { aligned, object: loaded.object, vertices: scanVertexCount(loaded.object), revoke: loaded.revoke, sourceSignature: scanSourceSignature(binding) });
             entry.scanAlignmentKeys.set(binding.id, scanAlignmentSignature(binding, entry.item));
             setScanLoadState(entry.item.id, `스캔 ${scans.size}/${scanBindings.length}개 표시 중…`);
+            snapshotRequest?.loading?.models((index + 1) / scanBindings.length);
             // Show the first scan immediately; the remaining worker jobs stay sequential.
             if (scans.size === 1) {
               worldBounds.copy(new THREE.Box3().setFromObject(root)).union(new THREE.Box3().setFromObject(floor));
@@ -1347,6 +1353,7 @@ export default function EquipmentObservationScene({
       sensorLayer.updateObservationLabels(camera, renderer, pointOptionsRef.current?.selectedId, hoveredPointId, Boolean(sensorViewRef.current), modelLayersRef.current, monitoringOptionsRef.current?.highlightRoiId);
       syncViewerShadows();
       renderer.render(scene, camera);
+      onRendered?.();
       sampleFrames++;
       const elapsed = performance.now() - sampleStart;
       if (elapsed >= 1000) { if (!document.hidden) monitoringOptionsRef.current?.onFps?.(Math.round(sampleFrames * 1000 / elapsed)); sampleStart = performance.now(); sampleFrames = 0; }
@@ -1361,16 +1368,21 @@ export default function EquipmentObservationScene({
     function requestSnapshot() {
       cancelSnapshot();
       cancelSnapshot = scheduleWorldSnapshot({
-      request: snapshotRequest, onSnapshot,
-      isReady: () => ![...renderedEquipment.values()].some((entry) => entry.loading || entry.pendingScans.size)
-        && projectionLayer.isReady(),
-      getSource: () => {
-        const roots = snapshotRequest.scope === "SINGLE_EQUIPMENT"
-          ? [renderedEquipment.get(snapshotRequest.targetId)?.object]
-          : [equipmentRoot, floor];
-        if (roots.some((object) => !object)) return null;
-        return { renderer, scene, roots, selectionColors: [SCENE_THEMES[theme].selection, "#ffc14d"] };
-      },
+        request: snapshotRequest, onSnapshot,
+        subscribeFrame: (check) => {
+          onRendered = check;
+          return () => { onRendered = null; };
+        },
+        isLoadingModel: isDetailedLoading,
+        isReady: () => ![...renderedEquipment.values()].some((entry) => entry.loading || entry.pendingScans.size)
+          && projectionLayer.isReady(),
+        getSource: () => {
+          const roots = snapshotRequest.scope === "SINGLE_EQUIPMENT"
+            ? [renderedEquipment.get(snapshotRequest.targetId)?.object]
+            : [equipmentRoot, floor];
+          if (roots.some((object) => !object)) return null;
+          return { renderer, scene, roots, selectionColors: [SCENE_THEMES[theme].selection, "#ffc14d"] };
+        },
       });
     }
     requestSnapshot();

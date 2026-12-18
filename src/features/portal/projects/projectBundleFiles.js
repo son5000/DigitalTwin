@@ -76,11 +76,15 @@ export async function decodeProjectFile(file, onProgress) {
     }
     return decode(source);
   }
-  const archive = await readProjectArchive(file);
+  return decodeProjectArchive(await readProjectArchive(file), { onProgress });
+}
+
+export async function decodeProjectArchive(archive, { onProgress, onFileRead, verifiedManifest, signal } = {}) {
   const roots = [...archive.entries.keys()].filter((path) => /^(?:[^/]+\/)?project\.json$/.test(path));
   if (roots.length !== 1) throw new Error("압축파일에서 프로젝트 설정을 하나만 찾을 수 있어야 합니다.");
   const prefix = roots[0].slice(0, -"project.json".length);
-  const source = JSON.parse(await (await archive.read(roots[0], "application/json")).text());
+  const json = verifiedManifest ?? await archive.read(roots[0], "application/json", signal);
+  const source = JSON.parse(await json.text());
   if (source.version !== 2 || !Array.isArray(source.files)) throw new Error("지원하는 압축파일 구성 버전이 아닙니다.");
   const manifest = new Map(), cache = new Map();
   for (const item of source.files) {
@@ -89,8 +93,9 @@ export async function decodeProjectFile(file, onProgress) {
   }
   if (archive.entries.size !== manifest.size + 1) throw new Error("압축파일 목록과 설정 JSON의 첨부 목록이 다릅니다.");
   for (const item of manifest.values()) {
-    onProgress(`첨부 파일 검사 중 · ${item.name}`);
-    cache.set(item.path, await archive.read(prefix + item.path, item.type));
+    onProgress?.(`첨부 파일 검사 중 · ${item.name}`);
+    cache.set(item.path, await archive.read(prefix + item.path, item.type, signal));
+    onFileRead?.(cache.size, manifest.size);
   }
   const inlineCache = new Map();
   async function decode(value) {

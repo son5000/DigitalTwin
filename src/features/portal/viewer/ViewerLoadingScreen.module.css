@@ -1,16 +1,18 @@
 .backdrop {
   position: absolute;
-  z-index: 35;
+  z-index: 24;
   inset: 0;
   display: grid;
   place-items: center;
   padding: 20px;
-  background: color-mix(in srgb, var(--portal-bg, #07101f) 88%, transparent);
+  background: color-mix(in srgb, var(--portal-bg, #07101f) 70%, transparent);
   color: var(--portal-text, #e7f0fb);
   cursor: wait;
 }
 
-.fullPage { position: fixed; z-index: 100; background: var(--portal-bg, #07101f); }
+@media (max-width: 760px) {
+  .backdrop { z-index: 35; }
+}
 
 .panel {
   width: min(360px, 100%);
@@ -49,25 +51,22 @@
 }
 
 .track {
-  height: 3px;
+  height: 5px;
   overflow: hidden;
   border-radius: 3px;
-  background: var(--portal-surface, #11233d);
+  background: color-mix(in srgb, var(--portal-blue, #3475e8) 18%, var(--portal-surface, #11233d));
 }
 
 .track span {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--portal-blue, #3475e8);
+  background: linear-gradient(90deg, var(--portal-blue, #3475e8), #42b4ff);
 }
 
-.determinate { transition: width 250ms ease; }
-.indeterminate { width: 36%; animation: travel 1.35s ease-in-out infinite; }
-
-@keyframes travel { from { transform: translateX(-100%); } to { transform: translateX(280%); } }
+.determinate { transition: width 120ms linear; }
+.track[aria-valuenow="100"] .determinate { transition: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .indeterminate { animation: none; }
   .determinate { transition: none; }
 }

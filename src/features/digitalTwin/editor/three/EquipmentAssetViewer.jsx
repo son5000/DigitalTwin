@@ -64,24 +64,18 @@ async function resolveBindingSources(binding) {
     return local;
   });
   const primaryUrl = findObjectUrl(asset.primaryFilePath ?? asset.primaryFileName) ?? findObjectUrl(binding.sourceKey);
-  let resources;
-  try {
-    const primary = objectUrls.find((entry) => entry.url === primaryUrl);
-    if (primary && ["OBJ", "PLY"].includes(binding.assetType)) resources = await inspectScanResources(objectUrls, primary, { materialReference: binding.relatedSourceKey, textureReference: binding.textureSourceKey });
-  } catch (error) {
-    objectUrls.forEach((entry) => URL.revokeObjectURL(entry.url)); throw error;
-  }
+  const primary = objectUrls.find((entry) => entry.url === primaryUrl);
   return {
     // Pass the stored Blob directly: parsing must not depend on a temporary URL
     // surviving a scene change, reload, or the worker's fetch context.
-    source: objectUrls.find((entry) => entry.url === primaryUrl)?.blob,
+    source: primary?.blob,
     relatedSource: findObjectUrl(binding.relatedSourceKey),
     textureSource: findObjectUrl(binding.textureSourceKey),
     manager,
-    materialSources: resources?.materials,
-    hasUv: resources?.hasUv,
+    inspectObj: (objInfo) => inspectScanResources(objectUrls, primary, {
+      materialReference: binding.relatedSourceKey, textureReference: binding.textureSourceKey, objInfo,
+    }),
     resolveLocalUrl: findObjectUrl,
-    warnings: resources?.warnings ?? [],
     displayMaterials: asset.displayMaterials ?? [],
     memberNames: objectUrls.flatMap((entry) => [entry.name, entry.path]),
     revoke: () => objectUrls.forEach((entry) => URL.revokeObjectURL(entry.url)),
@@ -101,12 +95,13 @@ export function loadBindingObject(binding, options = {}) {
 
 let assetLoadQueue = Promise.resolve();
 
-async function loadBindingObjectNow(binding, { signal } = {}) {
+async function loadBindingObjectNow(binding, { signal, onProgress } = {}) {
   const sources = await resolveBindingSources(binding);
   sources.manager ??= new THREE.LoadingManager();
   const { source, relatedSource, textureSource, manager, revoke } = sources;
   if (!source) { revoke(); throw new Error("MISSING_LOCAL_FILE"); }
   try {
+    onProgress?.(.1);
     if ([ASSET_TYPES.GLTF, ASSET_TYPES.GLB].includes(binding.assetType)) {
       const { loadStoredGltf } = await import("./loadStoredGltf.js");
       const object = await loadStoredGltf(source, manager, sources.displayMaterials, signal, sources.memberNames);
@@ -114,9 +109,14 @@ async function loadBindingObjectNow(binding, { signal } = {}) {
     }
     if (binding.assetType === ASSET_TYPES.OBJ) {
       const waitForTextures = trackScanTextureLoading(manager);
-      const parsed = await parseScanInWorker(source, "OBJ", signal);
+      const { geometries: parsed, objInfo } = await parseScanInWorker(source, "OBJ", signal);
+      onProgress?.(.6);
+      const resources = await sources.inspectObj?.(objInfo);
+      signal?.throwIfAborted();
+      sources.materialSources = resources?.materials;
+      sources.hasUv = resources?.hasUv;
       let materialCreators = [];
-      let fallbackMaterial = Boolean(sources.warnings?.length);
+      let fallbackMaterial = Boolean(resources?.warnings?.length);
       if (relatedSource || sources.materialSources?.length) {
         try {
           materialCreators = await loadScanMaterialCreators(sources);
@@ -163,13 +163,15 @@ async function loadBindingObjectNow(binding, { signal } = {}) {
         }
       });
       if (!meshCount) throw new Error("EMPTY_MODEL");
+      onProgress?.(.8);
       await waitForTextures(signal);
       if (await settleScanTextures(object, signal)) fallbackMaterial = true;
       for (const creator of materialCreators) Object.values(creator.materials).forEach((material) => material.dispose());
       return { object, revoke, fallbackMaterial };
     }
     if (binding.assetType === ASSET_TYPES.PLY) {
-      const [data] = await parseScanInWorker(source, "PLY", signal);
+      const { geometries: [data] } = await parseScanInWorker(source, "PLY", signal);
+      onProgress?.(.6);
       const geometry = restoreScanGeometry(data);
       if (!geometry.getAttribute("position")?.count) throw new Error("EMPTY_MODEL");
       const hasFaces = data.kind === "Mesh";

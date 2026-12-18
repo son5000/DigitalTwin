@@ -2,7 +2,8 @@ import EditorExitDialog from "./components/EditorExitDialog.jsx";
 import { captureEditorSnapshot, restoreEditorSnapshot } from "@/features/portal/projects/editorExitSnapshot.js";
 import FloorTerrainPanel from "./components/FloorTerrainPanel";
 import { getFloorTerrainEnvironment } from "./terrain/floorTerrain";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import EditorLoadingLayout, { DeferredEditorWorld, EditorBrand } from "./components/EditorLoadingLayout";
 
 import { ArrowRightIcon, FloorGapIcon, FloorSelectIcon, MoonIcon, SaveIcon, SunIcon } from "@/components/icons";
 import { navigateTo as navigateToAppRoute } from "@/features/customAssets/core/customAssetNavigation";
@@ -52,8 +53,8 @@ import { WORLD_PANEL_IDS } from "@/features/digitalTwin/editor/constants/worldPa
 import { getWizardStepIndex, WORLD_WIZARD_STEP_IDS, WORLD_WIZARD_STEPS } from "@/features/digitalTwin/editor/constants/worldWizard";
 import { EDITOR_MODES, WORLD_STRUCTURE_TEMPLATES } from "@/features/digitalTwin/editor/constants/worldStructureTemplates";
 import useDigitalTwinEditorState from "@/features/digitalTwin/editor/store/useDigitalTwinEditorState";
+import useProjectSaveVisibility from "./store/useProjectSaveVisibility.js";
 import useEditorPreferences from "@/features/digitalTwin/editor/store/useEditorPreferences";
-import useEditorTheme from "@/features/digitalTwin/editor/store/useEditorTheme";
 import FloorPlan3DScene from "@/features/digitalTwin/editor/three/FloorPlan3DScene";
 import EquipmentObservationScene from "@/features/digitalTwin/editor/three/EquipmentObservationScene";
 import MonitoringRoiWorkspace from "@/features/digitalTwin/editor/components/MonitoringRoiWorkspace";
@@ -147,9 +148,12 @@ function getStepTransitionPrompt({ currentStepId, targetStepId, scopeType, build
   return null;
 }
 
-export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
+function initialPanelForStep(stepId) {
+  return stepId === WORLD_WIZARD_STEP_IDS.MONITORING ? WORLD_PANEL_IDS.DETAILS : WORLD_PANEL_IDS.OBJECTS;
+}
+
+export default function DigitalTwinEditorPage({ customAssetRevision = "", initialProjectName, theme, toggleTheme }) {
   const editor = useDigitalTwinEditorState();
-  const { theme, toggleTheme } = useEditorTheme();
   const { editorPreferences, setShadowEnabled } = useEditorPreferences();
   const [wizardStepId, setWizardStepId] = useState(WORLD_WIZARD_STEP_IDS.COMPOSITION);
   const [layoutInitialization, setLayoutInitialization] = useState({
@@ -157,6 +161,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
     message: "저장된 관측 구성을 확인하는 중입니다.",
   });
   const [layoutInitializationAttempt, setLayoutInitializationAttempt] = useState(0);
+  const showProjectSave = useProjectSaveVisibility(editor.layoutDocument, layoutInitialization.status === LAYOUT_INITIALIZATION_STATUS.SUCCESS);
   const [showObservationScopeSelector, setShowObservationScopeSelector] = useState(false);
   const [stepTransitionPrompt, setStepTransitionPrompt] = useState(null);
   const [monitoringEquipmentPickerOpen, setMonitoringEquipmentPickerOpen] = useState(false);
@@ -421,7 +426,9 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
           const hydrated = hydrateLayoutRef.current(result.layout);
           if (!hydrated) throw new Error("저장된 관측 구성의 구조가 올바르지 않습니다.");
           const workflow = normalizeObservationWorkflow(result.layout.observationWorkflow, { legacyLayout: !result.layout.observationWorkflow });
-          setWizardStepId(workflow.activeStepIds[0] ?? WORLD_WIZARD_STEP_IDS.COMPOSITION);
+          const firstStepId = workflow.activeStepIds[0] ?? WORLD_WIZARD_STEP_IDS.COMPOSITION;
+          setWizardStepId(firstStepId);
+          if (workflow.configured) setActiveFloatingPanelId(initialPanelForStep(firstStepId));
           layoutReadyRef.current = true;
           setLayoutInitialization({ status: LAYOUT_INITIALIZATION_STATUS.SUCCESS, message: "관측 구성을 불러왔습니다." });
           return;
@@ -460,6 +467,13 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
 
   useEffect(() => {
     if (!layoutReadyRef.current) return undefined;
+    if (!showProjectSave) {
+      const snapshot = exitSnapshotRef.current;
+      const active = activeSessionProject();
+      if (snapshot && active?.id === snapshot.id && active.layout?.savedAt !== active.serverSavedAt
+        && !leavingRef.current && !projectSaveControllerRef.current) restoreEditorSnapshot(snapshot);
+      return undefined;
+    }
     const timer = window.setTimeout(() => {
       try {
         if (!leavingRef.current && !projectSaveControllerRef.current) saveLayout(editor.layoutDocument);
@@ -468,7 +482,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
       }
     }, 700);
     return () => window.clearTimeout(timer);
-  }, [editor.layoutDocument]);
+  }, [editor.layoutDocument, showProjectSave]);
 
   useEffect(() => {
     const pendingTemplateId = sessionStorage.getItem("digital-twin:pending-custom-template");
@@ -526,7 +540,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
   }, [customAssetRevision, editor.allFloorEquipment, editor.equipmentInstances, editor.siteObjects, updateEquipment, updateFloorEquipment, updateSiteObject]);
 
   useEffect(() => {
-    if (!isCompositionStep || !hasUnsavedChanges) return undefined;
+    if (!isCompositionStep || !hasUnsavedChanges || !showProjectSave) return undefined;
     const requestId = ++buildingSaveRequestRef.current;
     const timerId = window.setTimeout(() => {
       if (leavingRef.current) return;
@@ -544,7 +558,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
       }
     }, 350);
     return () => window.clearTimeout(timerId);
-  }, [editor.layoutDocument, hasUnsavedChanges, isCompositionStep]);
+  }, [editor.layoutDocument, hasUnsavedChanges, isCompositionStep, showProjectSave]);
 
   const resetSiteInteraction = useCallback((mode = SITE_INTERACTION_MODES.NAVIGATE) => {
     setSiteInteractionMode(mode);
@@ -942,7 +956,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
       const controller = new AbortController();
       projectSaveControllerRef.current = controller;
       const { signal } = controller;
-      setSaveStatus("3D 파일과 텍스처를 준비하고 서버에 전송하는 중입니다…");
+      setSaveStatus("변경된 구성을 확인하고 있습니다…");
       try {
         if (!projectApiBase) throw new Error("서버 저장을 연결하지 못했습니다. 프로젝트 API 주소 설정을 확인해 주세요.");
         const result = await persistImportedProject(readProjects().activeId, undefined, {
@@ -971,7 +985,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
     const untouchedNewProject = exitSnapshotRef.current?.values[0][1] === null
       && !editor.observationWorkflow.configured && !showObservationScopeSelector
       && !initialSetupTouchedRef.current && !editor.projectName.trim();
-    if (untouchedNewProject) {
+    if (untouchedNewProject || !showProjectSave) {
       try {
         restoreEditorSnapshot(exitSnapshotRef.current);
         leavingRef.current = true;
@@ -980,7 +994,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
       } catch (error) { setSaveStatus(error.message); }
     }
     setShowExitDialog(true);
-  }, [editor.observationWorkflow.configured, editor.projectName, showObservationScopeSelector]);
+  }, [editor.observationWorkflow.configured, editor.projectName, showObservationScopeSelector, showProjectSave]);
   const handleStepTransitionAction = useCallback((actionId) => {
     if (getNavigationGuard()) return;
     if (actionId === STEP_TRANSITION_ACTION_IDS.SAVE_AND_EXIT) {
@@ -1029,7 +1043,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
     setWizardStepId(firstStepId);
     setStepTransitionPrompt(null);
     setShowObservationScopeSelector(false);
-    setActiveFloatingPanelId(firstStepId === WORLD_WIZARD_STEP_IDS.MONITORING ? WORLD_PANEL_IDS.DETAILS : WORLD_PANEL_IDS.OBJECTS);
+    setActiveFloatingPanelId(initialPanelForStep(firstStepId));
   }, [clearFloorPlacement, configureObservationWorkflow, editor.observationWorkflow.viewerSettings, navigateToSite, resetSiteInteraction]);
   const requestProjectSave = useCallback(() => {
     if (pendingAssetUploads > 0) {
@@ -1046,8 +1060,8 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
     const currentIndex = activeWizardSteps.findIndex((step) => step.id === wizardStepId);
     const nextStep = activeWizardSteps[currentIndex + 1];
     if (nextStep) requestStepChange(nextStep.id);
-    else requestProjectSave();
-  }, [activeWizardSteps, requestProjectSave, requestStepChange, wizardStepId]);
+    else if (showProjectSave) requestProjectSave();
+  }, [activeWizardSteps, requestProjectSave, requestStepChange, wizardStepId, showProjectSave]);
   const handleLoad = useCallback(() => {
     const saved = loadLayout();
     setSaveStatus(saved && hydrateLayout(saved) ? "저장된 월드를 불러왔습니다" : "저장된 배치가 없습니다");
@@ -1079,7 +1093,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
     const project = activeSessionProject();
     if (!project) return;
     try {
-      saveLayout(editor.layoutDocument);
+      if (showProjectSave) saveLayout(editor.layoutDocument);
       const params = new URLSearchParams({ project: project.id, session: previewChannel });
       window.open(`/viewer?${params}`, "_blank", "noopener");
     } catch (error) { setSaveStatus(`미리보기를 열지 못했습니다. ${error.message}`); }
@@ -1256,7 +1270,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
     leavingRef.current = true;
     navigateToAppRoute("/projects");
   };
-  const exitDialog = showExitDialog ? <EditorExitDialog
+  const exitDialog = showExitDialog && showProjectSave ? <EditorExitDialog
     onCancel={() => setShowExitDialog(false)}
     onSave={async () => {
       if (!projectApiBase) throw new Error("서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.");
@@ -1295,7 +1309,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
       ) : null;
 
   if (layoutInitialization.status === LAYOUT_INITIALIZATION_STATUS.LOADING) {
-    return <main className={styles.editor}><div className={styles.detailLoading} role="status">{layoutInitialization.message}</div></main>;
+    return <EditorLoadingLayout projectName={initialProjectName} message={layoutInitialization.message} />;
   }
 
   if (layoutInitialization.status === LAYOUT_INITIALIZATION_STATUS.ERROR) {
@@ -1348,15 +1362,14 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
     );
   }
 
+  // Equipment detail has its own frame so its step navigation can paint first.
+  const SceneFrame = isMonitoringStep ? Fragment : DeferredEditorWorld;
   return (
     <EditorVisionProvider sensors={editor.sensorBindings} equipmentId={isMonitoringStep ? monitoringEquipmentId : null}>
     <main className={styles.editor}>
       <TemporaryProjectNotice />
       <header className={`${styles.header} ${styles.compactHeader}`}>
-        <div className={styles.brandIdentity} aria-label="Check Guard Digital Twin Spatial Editor">
-          <div className={styles.brandMark} aria-hidden="true"><img className={styles.brandLogo} src="/portal/check-guard-logo.png" alt="" width="180" height="49" /></div>
-          <div className={styles.brandCopy}><strong className={styles.projectTitle} title={editor.projectName}>{editor.projectName || "Digital Twin"}</strong></div>
-        </div>
+        <EditorBrand projectName={editor.projectName} />
         <div className={styles.workspaceNavigation}><WorldWorkspaceNavigation activeViewId={wizardStepId} onViewChange={requestStepChange} steps={activeWizardSteps} /></div>
           <div className={styles.workflowControls}>
             {isMonitoringStep ? (
@@ -1377,12 +1390,17 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
             {isMonitoringStep ? <button type="button" onClick={() => setMonitoringEquipmentPickerOpen(true)}>설비 추가</button> : null}
             <button type="button" className={styles.expandScopeButton} onClick={() => setShowObservationScopeSelector(true)}>관측 범위 변경</button>
             <button type="button" disabled={pendingAssetUploads > 0 || isSaving || isExporting} onClick={previewProject}>뷰어 미리보기</button>
-            {hasNextWizardStep && <button type="button" disabled={pendingAssetUploads > 0 || isSaving || isExporting} onClick={saveAndReturnToProjects}>서버에 저장</button>}
+            {hasNextWizardStep && showProjectSave && <button type="button" disabled={pendingAssetUploads > 0 || isSaving || isExporting} onClick={saveAndReturnToProjects}>서버에 저장</button>}
             <button type="button" disabled={pendingAssetUploads > 0 || isSaving || isExporting} onClick={() => { void handleExportBundle().catch(() => {}); }} title="현재 설정과 대표 이미지·스캔·텍스처를 함께 내보내기">{isExporting ? "압축파일 생성 중…" : "프로젝트 내보내기"}</button>
             {monitoringApiBase && !projectApiBase && <button type="button" disabled={pendingAssetUploads > 0 || isSaving || isExporting} onClick={handleSendBundle} title="설정과 등록된 파일을 프로젝트 서버로 전송">서버로 전송</button>}
             <button type="button" className={styles.projectBackButton} disabled={pendingAssetUploads > 0 || isSaving} onClick={requestReturnToProjects}>프로젝트 목록으로 돌아가기</button>
           </div>
-          <section className={styles.stageGuide} aria-label="현재 화면 작업"><button type="button" disabled={primaryDisabled} title={pendingAssetUploads > 0 ? "3D 파일 저장 중입니다" : primaryDisabled ? "건축물과 층을 먼저 선택하세요" : wizardStep.primaryLabel} onClick={handlePrimaryAction}>{hasNextWizardStep ? <ArrowRightIcon size={16} /> : <SaveIcon size={16} />}<span>{pendingAssetUploads > 0 ? "파일 저장 중…" : hasNextWizardStep ? "다음" : "저장"}</span></button></section>
+          {(hasNextWizardStep || showProjectSave) && <section className={styles.stageGuide} aria-label="현재 화면 작업">
+            <button type="button" disabled={primaryDisabled} title={pendingAssetUploads > 0 ? "3D 파일 저장 중입니다" : primaryDisabled ? "건축물과 층을 먼저 선택하세요" : wizardStep.primaryLabel} onClick={handlePrimaryAction}>
+              {hasNextWizardStep ? <ArrowRightIcon size={16} /> : <SaveIcon size={16} />}
+              <span>{pendingAssetUploads > 0 ? "파일 저장 중…" : hasNextWizardStep ? "다음" : "서버에 저장"}</span>
+            </button>
+          </section>}
         <button
           type="button"
           className={styles.themeToggle}
@@ -1441,6 +1459,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
           ) : null}
 
           <div key={wizardStepId} className={styles.sceneTransition}>
+            <SceneFrame>
             {isCompositionStep ? (
               <SiteOverviewScene
                 siteEnvironment={editor.siteEnvironment} buildings={editor.buildings} floors={editor.floors} siteObjects={editor.siteObjects}
@@ -1593,6 +1612,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
                 groundViewMode={groundViewMode}
               />
             )}
+            </SceneFrame>
           </div>
 
           {isEmptyBuildingObservation ? (
@@ -1641,7 +1661,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
             onToggleWorldLock={setWorldStructuresLocked}
             onDuplicate={isCompositionStep ? duplicateSelectedSiteEntity : isMonitoringStep ? handleMonitoringDuplicate : workspaceMode === WORKSPACE_MODES.PLAN ? duplicateSelectedFloorPlanStructure : duplicateSelectedFloorEquipment}
             onDelete={isCompositionStep ? handleDeleteSiteSelection : isMonitoringStep ? handleMonitoringDelete : workspaceMode === WORKSPACE_MODES.PLAN ? removeSelectedFloorPlanStructure : removeSelectedFloorEquipment}
-            onReset={handleReset} onLoad={handleLoad} onSave={handlePrimaryAction} onUndo={handleUndo} onRedo={handleRedo}
+            onReset={handleReset} onLoad={handleLoad} onSave={showProjectSave ? requestProjectSave : undefined} onUndo={handleUndo} onRedo={handleRedo}
             onCaptureSnapshot={isCompositionStep ? handleRepresentativeSnapshot : undefined}
             captureSnapshotDisabled={editor.viewMode !== VIEW_MODES.VIEW_3D}
           />
@@ -1755,7 +1775,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
                 onUploadAssetFiles={handleMonitoringAssetFiles}
                 onTexturePendingChange={(delta) => setPendingAssetUploads((count) => count + delta)}
                 onStartInitialViewFraming={startInitialViewFraming}
-                onRequestSave={requestProjectSave}
+                onRequestSave={showProjectSave ? requestProjectSave : undefined}
                 saveDisabled={pendingAssetUploads > 0 || isSaving}
                 onClose={handleFloatingPanelClose}
               />

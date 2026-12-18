@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 import { sha256 } from "../src/features/portal/projects/projectAssetTransport.js";
 import { readProjectArchive } from "../src/features/portal/projects/projectArchive.js";
+import { createViewerLoadingProgress } from "../src/features/portal/viewer/viewerLoadingProgress.js";
 
 let server, assetsApi, configApi, viewerApi, loadBindingObject, prepareImages;
 const records = new Map();
@@ -94,7 +95,14 @@ test("editor asset upload -> draft manifest -> clean-cache viewer restore preser
   session.removeSessionProject("local", storage);
   assert.equal(session.sessionAsset("equipment", "local-model"), undefined);
   const viewer = await server.ssrLoadModule("/src/features/portal/projects/projectViewerLoader.js");
-  await viewer.loadProjectForViewer("server-project", undefined, storage);
+  const loading = createViewerLoadingProgress();
+  const values = [];
+  const unsubscribe = loading.subscribe(() => values.push(loading.read()));
+  await viewer.loadProjectForViewer("server-project", undefined, storage, loading);
+  unsubscribe();
+  assert.ok(values.length >= 4, "configuration, download and individual archive members report progress");
+  assert.ok(values.every((value, index) => value > (values[index - 1] ?? 0)));
+  assert.ok(loading.read() < createViewerLoadingProgress({ projectReady: true }).read());
   assert.equal(await session.sessionAsset("equipment", "local-model").files[0].blob.text(), modelText);
   assert.equal(await session.sessionAsset("textures", "photo").blob.text(), "photo");
   assert.equal(records.size + textures.size, 0);

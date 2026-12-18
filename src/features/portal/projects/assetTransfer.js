@@ -111,7 +111,7 @@ async function readNativeParts(body, type, consume, signal) {
   catch (cause) { throw storageError(cause); }
 }
 
-export async function readAssetDownload(fetcher, url, signal, { native, maxBytes }) {
+export async function readAssetDownload(fetcher, url, signal, { native, maxBytes, onBytes }) {
   const controller = new AbortController();
   const requestSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
   let timer;
@@ -126,18 +126,21 @@ export async function readAssetDownload(fetcher, url, signal, { native, maxBytes
     const response = await fetcher(url, { signal: requestSignal, credentials: "same-origin", redirect: "error", ...(native && { cache: "no-store" }) });
     if (native) resetTimer();
     if (!response.ok) throw new Error(`서버 자산 파일을 내려받지 못했습니다 (${response.status}).`);
-    if (Number(response.headers.get("content-length")) > maxBytes) {
+    const length = Number(response.headers.get("content-length"));
+    if (length > maxBytes) {
       await response.body?.cancel();
       throw limitError();
     }
     if (!response.body) throw new Error("서버 자산 파일이 비어 있습니다.");
     const hash = await createSHA256();
+    const total = response.headers.get("content-encoding") ? 0 : length;
     let bytes = 0;
     function consume(chunk) {
       bytes += chunk.byteLength;
       if (bytes > maxBytes) throw limitError();
       if (native && chunk.byteLength) resetTimer();
       hash.update(chunk);
+      onBytes?.(bytes, total);
     }
     const type = response.headers.get("content-type") || "application/octet-stream";
     let blob;

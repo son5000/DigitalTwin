@@ -21,7 +21,7 @@ export function parseScanInWorker(source, type, signal) {
       // or a worker error instead of rejecting a valid scan by elapsed time.
       signal?.addEventListener("abort", cancel, { once: true });
       worker.onerror = () => finish(new Error("MODEL_WORKER_FAILED"));
-      worker.onmessage = ({ data }) => finish(data.error ? new Error(data.error) : null, data.geometries);
+      worker.onmessage = ({ data }) => finish(data.error ? new Error(data.error) : null, data);
       // Structured-clone the Blob without expanding it into a UI-thread buffer.
       // Remote relative URLs must resolve against the page, not the worker file.
       try {

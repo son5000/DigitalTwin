@@ -34,7 +34,7 @@ function harness(t, { failAt, pauseAt, temporary = false } = {}) {
     return result;
   };
   const context = {
-    AbortController, isSaving: false, pendingAssetUploads: 0,
+    AbortController, isSaving: false, pendingAssetUploads: 0, showProjectSave: true,
     beginProtectedSave, getNavigationGuard, showProtectedProgress,
     activeSessionProject: () => temporary ? { id: "local-id" } : null,
     projectSaveControllerRef: { current: null },
@@ -154,6 +154,13 @@ test("review saves incomplete settings without marking the step done or redirect
     onRequestSave: () => { requested++; },
   });
   assert.equal(requested, 1);
+});
+
+test("unchanged server project leaves without offering a redundant save", (t) => {
+  const h = harness(t);
+  h.context.showProjectSave = false;
+  h.leave();
+  assert.deepEqual(h.calls, ["restore", "/projects"]);
 });
 
 test("untouched new project returns directly without saving or prompting", (t) => {

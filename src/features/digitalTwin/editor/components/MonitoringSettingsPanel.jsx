@@ -49,6 +49,7 @@ export default function MonitoringSettingsPanel({
   workspaceViewControllerRef, cameraController, onUpdateEquipment, onUploadAssetFiles, onTexturePendingChange, viewerPreset, onEquipmentRepresentationChange, onViewerPresetChange, onStartInitialViewFraming, onRequestSave, saveDisabled = false, uploadNotice, onClose,
 }) {
   const [sensorCount, setSensorCount] = useState(1);
+  const [applyHeatmapToAll, setApplyHeatmapToAll] = useState(true);
   const [requestedSensorSection, setSensorSection] = useState("TEXTURE");
   const sensorSection = isImageOnlyBinding(sensorSelection) && ["PLACEMENT", "HEATMAP"].includes(requestedSensorSection) ? "CONNECTION" : requestedSensorSection;
   const [photoError, setPhotoError] = useState("");
@@ -262,7 +263,7 @@ export default function MonitoringSettingsPanel({
         </details>
         {cameraNotice && <p role="status">{cameraNotice}</p>}
       </section>
-      <p className={styles.finalSavePrompt}>이 시작 구도와 연결 정보를 저장하시겠습니까?</p>
+      {onRequestSave && <p className={styles.finalSavePrompt}>이 시작 구도와 연결 정보를 저장하시겠습니까?</p>}
       <div className={styles.review}>{activeSteps.slice(0, -1).map(({ id, label }) => {
         const issue = setup.steps[id] === "DONE" ? getSetupStepValidation(id, { equipment: selectedEquipment, assets: scopedAssets, sensors: scopedSensors, points: scopedPoints, viewerPreset }) : null;
         return <button type="button" key={id} onClick={() => setStep(issue?.step ?? id)}>
@@ -361,7 +362,11 @@ export default function MonitoringSettingsPanel({
             <SensorConnectionFields key={selectedSensor.id} section="calibration" sensor={selectedSensor} equipment={selectedEquipment} sensors={sensorBindings} assets={scopedAssets} onChange={onUpdateSensor} />
           </details>
         </fieldset>}
-        {sensorSection === "HEATMAP" && (getSensorCapabilities(selectedSensor).includes("ULTRASONIC") ? <SensorHeatmapFields key={selectedSensor.id} sensor={selectedSensor} equipment={selectedEquipment} onChange={onUpdateSensor} controller={workspaceViewControllerRef} /> : <p className={styles.help}>센서 연결에서 초음파 기능을 선택하세요.</p>)}
+        {sensorSection === "HEATMAP" && (getSensorCapabilities(selectedSensor).includes("ULTRASONIC") ?
+          <SensorHeatmapFields key={selectedSensor.id} sensor={selectedSensor} equipment={selectedEquipment}
+            projectSensors={sensorBindings} applyToAll={applyHeatmapToAll} onApplyToAllChange={setApplyHeatmapToAll}
+            onUpdateSensors={onUpdateSensors} onChange={onUpdateSensor} controller={workspaceViewControllerRef} />
+          : <p className={styles.help}>센서 연결에서 초음파 기능을 선택하세요.</p>)}
         {sensorSection === "TEXTURE" && (sensorHasImaging(selectedSensor)
           ? <SensorProjectionFields key={selectedSensor.id} sensor={selectedSensor} equipment={selectedEquipment} assets={scopedAssets} onChange={onUpdateSensor} cameraController={cameraController} workspaceController={workspaceViewControllerRef} />
           : <p className={styles.help}>센서 연결에서 비전 또는 열화상 기능을 선택하면 이미지·텍스처를 설정할 수 있습니다.</p>)}
@@ -400,7 +405,7 @@ export default function MonitoringSettingsPanel({
     </NumericFieldPrecisionContext>
     <footer className={styles.stepFooter}>
       {stepError?.equipmentId === selectedEquipment.id && stepError.step === tab && <p id={errorId} role="alert">{stepError.message}</p>}
-      {tab === "REVIEW" ? <div><button type="button" onClick={() => setStep(activeSteps[stepIndex - 1].id)}>이전 단계</button><button type="button" disabled={uploading || saveDisabled} onClick={saveReview}>이대로 저장</button></div>
+      {tab === "REVIEW" ? <div><button type="button" onClick={() => setStep(activeSteps[stepIndex - 1].id)}>이전 단계</button>{onRequestSave && <button type="button" disabled={uploading || saveDisabled} onClick={saveReview}>이대로 저장</button>}</div>
         : <div><button type="button" disabled={stepIndex === 0} onClick={() => setStep(activeSteps[stepIndex - 1].id)}>이전</button>{canSkipStep && <button type="button" onClick={() => setStep(tab, "SKIPPED")}>건너뛰기</button>}<button type="button" onClick={() => setStep(tab, "PENDING")}>다시 편집</button><button type="button" disabled={uploading} onClick={() => setStep(tab, "DONE")}>완료 후 다음</button></div>}
       {tab !== "REVIEW" && <small>{["SENSOR", "VIRTUAL_CAMERA", "POINT"].includes(tab) && !canSkipStep ? "등록된 항목이 있습니다. 확인을 마치거나 항목을 제거한 뒤 진행하세요." : "입력 후 프로젝트를 저장해 보관하세요."}</small>}
     </footer>

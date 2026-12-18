@@ -173,6 +173,64 @@ test("explicit save sends unchanged or edited data; failed save stays temporary 
   } finally { projects.removeProject(f.id, f.storage); }
 });
 
+test("server edits reuse verified original files and replace same-size file edits", async () => {
+  const { loadEditableProject } = await vite.ssrLoadModule("/src/features/portal/projects/projectEditApi.js");
+  const { prepareRepresentativeImages } = await vite.ssrLoadModule("/src/features/portal/projects/projectRepresentativeImages.js");
+  const { hasProjectEdits } = await vite.ssrLoadModule("/src/features/digitalTwin/editor/store/useProjectSaveVisibility.js");
+  const storage = { getItem: () => null };
+  globalThis.window = Object.assign(new EventTarget(), { localStorage: storage, location: { href: "http://localhost/editor" }, history: { state: null } });
+  const image = "data:image/png;base64,YWJj";
+  const prepared = await prepareRepresentativeImages({ version: 18, name: "A", hierarchy: { nodes: [] },
+    equipmentAssetBindings: [{ assetId: "scan", sourceType: "UPLOAD" }], sensorBindings: [{ id: "s", angle: 0 }],
+    texture: { textureAssetId: "photo" }, representativeImage: image });
+  const assets = { equipment: [{ id: "scan", primaryFileName: "a.obj", files: [{ name: "a.obj", blob: new Blob(["original"]) }] }],
+    textures: [...prepared.textures, { id: "photo", name: "a.png", blob: new Blob(["abc"]) }], custom: [] };
+  const zip = await files.encodeProjectZip({ format: "digital-twin-assets", version: 2, projectId: "server", assets });
+  const hash = async (blob) => createHash("sha256").update(new Uint8Array(await blob.arrayBuffer())).digest("hex");
+  const reference = async (archive, id) => ({ kind: "NATIVE_BUNDLE", asset_id: id, archive_sha256: await hash(archive),
+    manifest_sha256: await hash(await (await readProjectArchive(archive)).read("project.json")) });
+  const original = await reference(zip, "existing");
+  const writes = [];
+  let draft;
+  globalThis.fetch = async (url, { method = "GET", body } = {}) => {
+    const path = new URL(url).pathname;
+    if (method === "GET" && path.endsWith("/file")) return new Response(zip);
+    if (method === "GET") return Response.json({ data: { project: { id: "server", revision: 7, layout: prepared.layout, assetManifest: [original] } } });
+    writes.push(method + " " + path);
+    if (path.endsWith("/project-assets")) return Response.json({ data: { asset: await reference(body.get("file"), "replacement") } });
+    draft = JSON.parse(body);
+    return Response.json({ data: { projectId: "server", revision: 8 } });
+  };
+  for (const change of ["name", "sensor", "model", "texture", "cover"]) {
+    const saved = await loadEditableProject("server");
+    projects.openRemoteProject("local", saved.layout, saved.revision, storage, "server", saved.sessionAssets);
+    const next = structuredClone(saved.layout);
+    next.savedAt = new Date().toISOString();
+    next.hierarchy.selectedNodeId = "selection-only";
+    assert.equal(hasProjectEdits(saved.layout, next), false);
+    if (change === "name") next.name = "B";
+    if (change === "sensor") next.sensorBindings[0].angle = 90;
+    if (change === "model") await equipment.put({ ...assets.equipment[0], files: [{ name: "a.obj", blob: new Blob(["modified"]) }] });
+    if (change === "texture") await textures.put({ ...assets.textures.at(-1), blob: new Blob(["xyz"]) });
+    if (change === "cover") next.representativeImage = "data:image/png;base64,eHl6";
+    const reuse = change === "name" || change === "sensor";
+    if (reuse) {
+      assert.equal(hasProjectEdits(saved.layout, next), true);
+      assert.equal(hasProjectEdits(saved.layout, { ...next, name: "A", sensorBindings: saved.layout.sensorBindings }), false);
+    }
+    session.updateSessionProject("local", { layout: next }, storage);
+    writes.length = 0;
+    await persistence.persistImportedProject("local", undefined, { storage, layout: next });
+    assert.deepEqual(writes, [...(reuse ? [] : ["POST /api/v1/project-assets"]), "PUT /api/v1/projects/server/draft"], change);
+    assert.equal(draft.baseRevision, 7);
+    assert.equal(draft.layout.name, next.name);
+    assert.equal(draft.layout.sensorBindings[0].angle, next.sensorBindings[0].angle);
+    if (reuse) assert.deepEqual(draft.assetManifest, [original]);
+    else assert.equal(draft.assetManifest[0].asset_id, "replacement");
+    session.removeSessionProject("local", storage);
+  }
+});
+
 test("lost upload response reuses the original ZIP, both hashes and request UUID in the same tab", async () => {
   const f = await fixture();
   const attempts = [];

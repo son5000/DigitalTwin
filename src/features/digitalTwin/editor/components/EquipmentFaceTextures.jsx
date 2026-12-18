@@ -97,8 +97,9 @@ export default function EquipmentFaceTextures({ equipment, onUpdateEquipment, on
   const [choice, setChoice] = useState("");
   const faces = equipmentTextureFaces(equipment);
   const bindings = equipment.metadata?.faceTextures ?? {};
+  const appliedFaces = faces.filter(({ id }) => bindings[id]?.textureAssetId);
   const face = faces.find(({ id }) => id === choice)
-    ?? faces.find(({ id }) => bindings[id]?.textureAssetId)
+    ?? appliedFaces[0]
     ?? faces.find(({ id }) => ["FRONT", "front-doors-outside", "front-outside"].includes(id))
     ?? faces[0];
   const inactive = Object.keys(bindings).filter((id) => !faces.some((item) => item.id === id));
@@ -107,6 +108,13 @@ export default function EquipmentFaceTextures({ equipment, onUpdateEquipment, on
     <legend>외관 텍스처</legend>
     <p className={styles.help}>선택한 면에 이미지를 입힙니다. 실시간 영상은 이미지 위에 표시됩니다.</p>
     {face && <>
+      <div className={styles.field}>
+        <span role="status">적용된 면 {appliedFaces.length ? `${appliedFaces.length}개` : "없음"}</span>
+        {appliedFaces.length > 0 && <div className={styles.compactMetrics} role="group" aria-label="텍스처가 적용된 면">
+          {appliedFaces.map(({ id, label }) => <button key={id} type="button"
+            aria-pressed={face.id === id} onClick={() => setChoice(id)}>{label}</button>)}
+        </div>}
+      </div>
       <label className={styles.field}><span>적용할 면</span>
         <select value={face.id} onChange={(event) => setChoice(event.target.value)}>
           {faces.map(({ id, label }) => <option key={id} value={id}>{label}{bindings[id]?.textureAssetId ? " · 적용됨" : ""}</option>)}

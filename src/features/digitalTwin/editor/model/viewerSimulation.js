@@ -2,7 +2,8 @@ import { connectionFor } from "../model/sensorConnections.js";
 import { gaugeAngleForValue, LED_COLORS, statePair } from "./observationProfiles.js";
 import { getSensorCapabilities } from "./equipmentDetailModel.js";
 import { getEnclosure, getEnclosureDoorLabel, getEnclosureScanSlot } from "./equipmentEnclosure.js";
-import { getEquipmentCoordinateFrame, modelToReference, modelToScanSlot, scanSlotForModelPosition } from "./equipmentCoordinateFrame.js";
+import { getEquipmentCoordinateFrame, modelToReference, modelToScanSlot, referenceToModel, scanSlotForModelPosition, scanSlotToModel } from "./equipmentCoordinateFrame.js";
+import { localPose } from "./sensorAlignment.js";
 import { isObservationRoi, roiToObservationPoint } from "./roiMonitoring.js";
 import { temperatureSummary } from "./thermalFrame.js";
 import { isImageOnlyBinding } from "./visionSurfaceBinding.js";
@@ -95,7 +96,34 @@ function simulationWaveform(peakHz, sequence = 0) {
   return { sampleRateHz, samples };
 }
 
-export function createSimulationSnapshot({ equipmentId, modelVersion, rois, selectedRoiId, sensors, zones = [], activeZoneIds = [], temperatureGrid, thermalGrids = {}, levelDb, averageTemperature, peakHz, gaugeValue, alternateState, ledColor, sequence, measuredAt, alarm }) {
+// ROI and virtual camera proximity must stay independent of the visual heatmap radius.
+const SIMULATION_PROXIMITY_RADIUS = .16;
+
+function simulationHeatmapSensor(zone, equipment, sensors) {
+  if (sensors.length < 2 || !equipment) return sensors[0];
+  let candidates = sensors;
+  let position = referenceToModel(zone.position, zone.coordinateFrame);
+  if (zone.scanSlot) {
+    const { side, index } = zone.scanSlot;
+    const door = `${side === "REAR" ? "rear-door" : "door"}-${index}-`;
+    const matches = sensors.filter(({ surfaceMount, scanSlotMount }) =>
+      (surfaceMount?.equipmentId === equipment.id && surfaceMount.surfaceId?.startsWith(door))
+      || (scanSlotMount && (!scanSlotMount.equipmentId || scanSlotMount.equipmentId === equipment.id)
+        && (scanSlotMount.kind ?? "DOOR") === "DOOR" && scanSlotMount.side === side && scanSlotMount.index === index));
+    if (matches.length) candidates = matches;
+    if (candidates.length === 1) return candidates[0];
+    const slot = getEnclosureScanSlot(equipment, index, side);
+    if (slot) position = scanSlotToModel(zone.position, slot);
+  }
+  let nearest = candidates[0], distance = Infinity;
+  for (const sensor of candidates) {
+    const d = localPose(sensor, equipment).position.distanceToSquared(position);
+    if (d < distance) { nearest = sensor; distance = d; }
+  }
+  return nearest;
+}
+
+export function createSimulationSnapshot({ equipment, equipmentId, modelVersion, rois, selectedRoiId, sensors, zones = [], activeZoneIds = [], temperatureGrid, thermalGrids = {}, levelDb, averageTemperature, peakHz, gaugeValue, alternateState, ledColor, sequence, measuredAt, alarm }) {
   const selected = rois.find((roi) => roi.id === selectedRoiId && roi.equipmentId === equipmentId);
   const grid = temperatureGrid ?? simulationTemperatureGrid(averageTemperature, sequence);
   const summary = temperatureSummary(grid);
@@ -144,13 +172,19 @@ export function createSimulationSnapshot({ equipmentId, modelVersion, rois, sele
     values: { "temperature.max": summary.max, "temperature.min": summary.min,
       "temperature.avg": summary.average, "ultrasound.db": levelDb }, status: "NORMAL",
   });
-  const hotspots = activeZones.flatMap((zone) => ["PROXY", "ACTUAL"].map((representation) => ({
-    id: `simulation:${zone.id}:${representation}`, equipmentId, modelVersion, representation,
-    measuredAt, staleAfterMs: 1200, quality: "GOOD", dataSource: "SIMULATION", position: [zone.position.x, zone.position.y, 0],
-    ...(zone.coordinateSpace === "SCAN_SLOT" ? { coordinateSpace: "SCAN_SLOT", scanSlot: zone.scanSlot, normal: [0, 0, 1] } : {}),
-    ...(zone.coordinateFrame ? { coordinateFrame: zone.coordinateFrame, normal: [0, 0, 1] } : {}),
-    db: levelDb, radius: .16, ...signalFor(levelDb),
-  })));
+  const ultrasonic = sensors.filter((sensor) => sensor.equipmentIds?.includes(equipmentId)
+    && getSensorCapabilities(sensor).includes("ULTRASONIC"));
+  const hotspots = activeZones.flatMap((zone) => {
+    const sensor = simulationHeatmapSensor(zone, equipment, ultrasonic);
+    return ["PROXY", "ACTUAL"].map((representation) => ({
+      id: `simulation:${zone.id}:${representation}`, equipmentId, modelVersion, representation,
+      bindingId: sensor?.id,
+      measuredAt, staleAfterMs: 1200, quality: "GOOD", dataSource: "SIMULATION", position: [zone.position.x, zone.position.y, 0],
+      ...(zone.coordinateSpace === "SCAN_SLOT" ? { coordinateSpace: "SCAN_SLOT", scanSlot: zone.scanSlot, normal: [0, 0, 1] } : {}),
+      ...(zone.coordinateFrame ? { coordinateFrame: zone.coordinateFrame, normal: [0, 0, 1] } : {}),
+      db: levelDb, radius: SIMULATION_PROXIMITY_RADIUS, ...signalFor(levelDb),
+    }));
+  });
   const frames = sensors.filter((sensor) => getSensorCapabilities(sensor).includes("THERMAL")
     && (sensor.textureProjection?.equipmentId ?? sensor.equipmentIds?.[0]) === equipmentId).map((sensor) => ({
       bindingId: sensor.id, sensorId: connectionFor(sensor, "THERMAL").serverSensorId, kind: "THERMAL",

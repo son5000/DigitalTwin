@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { findScanFile, inspectScanResources, parseMtlTexture, prepareScanUpload } from "../src/features/digitalTwin/editor/model/scanAssetResources.js";
+import { parseScanSource } from "../src/features/digitalTwin/editor/three/scanParser.worker.js";
 import { saveEquipmentScanFiles } from "../src/features/digitalTwin/editor/api/equipmentScanUpload.js";
 import { createEquipmentAssetBinding } from "../src/features/digitalTwin/editor/model/equipmentDetailModel.js";
 import { localMtlText } from "../src/features/digitalTwin/editor/three/scanMaterials.js";
@@ -56,7 +57,10 @@ test("같은 줄의 복수 MTL 경로를 각각 탐색하고 평탄화된 파일
       file(path("materials/trim.mtl"), "newmtl trim\nmap_Kd ../textures/trim.png"),
       file(path("textures/paint.png")), file(path("textures/trim.png")),
     ]);
-    for (const resources of [prepared.resources, await inspectScanResources(prepared.record.files, prepared.primary, {
+    const { objInfo } = await parseScanSource({ type: "OBJ", blob: prepared.primary.blob });
+    const withoutRescan = { ...prepared.primary, blob: { stream: () => assert.fail("unexpected OBJ re-read") } };
+    for (const resources of [prepared.resources, await inspectScanResources(prepared.record.files, withoutRescan, {
+      objInfo,
       materialReference: prepared.bindingChanges.relatedSourceKey,
       textureReference: prepared.bindingChanges.textureSourceKey,
     })]) {

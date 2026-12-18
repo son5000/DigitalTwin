@@ -66,13 +66,14 @@ export async function parseScanSource(data) {
       blob = await response.blob();
     } catch { throw new Error("MODEL_DOWNLOAD_FAILED"); }
   }
-  const streamed = data.type === "OBJ" && blob ? await parseObjStream(blob) : null;
-  return parseScan(data.type, streamed ? null : data.buffer ?? await blob.arrayBuffer(), streamed);
+  const objInfo = data.type === "OBJ" && blob ? { materialLines: [], hasUv: false } : null;
+  const streamed = objInfo ? await parseObjStream(blob, objInfo) : null;
+  return { ...parseScan(data.type, streamed ? null : data.buffer ?? await blob.arrayBuffer(), streamed), objInfo };
 }
 
 if (typeof self !== "undefined") self.onmessage = async ({ data }) => {
   try {
     const result = await parseScanSource(data);
-    self.postMessage({ geometries: result.geometries }, result.transfers);
+    self.postMessage({ geometries: result.geometries, objInfo: result.objInfo }, result.transfers);
   } catch (error) { self.postMessage({ error: error.message }); }
 };

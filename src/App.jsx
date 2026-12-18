@@ -7,7 +7,9 @@ import "@/features/customAssets/equipment/registerEquipmentAssetType";
 import { CustomAssetProvider } from "@/features/customAssets/components/CustomAssetProvider";
 import { useCustomAssets } from "@/features/customAssets/components/customAssetContext";
 import CustomWorkshopPage from "@/features/customAssets/components/CustomWorkshopPage";
-import DigitalTwinEditorPage from "@/features/digitalTwin/editor/DigitalTwinEditorPage";
+import EditorLoadingLayout from "@/features/digitalTwin/editor/components/EditorLoadingLayout";
+import useEditorTheme from "@/features/digitalTwin/editor/store/useEditorTheme";
+import { getProjectName } from "@/features/digitalTwin/editor/model/projectMetadata";
 import LandingPage from "@/features/portal/landing/LandingPage";
 import ProjectsPage from "@/features/portal/projects/ProjectsPage";
 import { findLocalViewerProject } from "@/features/portal/projects/projectViewerLoader";
@@ -19,7 +21,7 @@ import ProjectOpenFailure from "@/features/portal/projects/ProjectOpenFailure";
 import ProjectSaveFailureDialog from "@/features/portal/projects/ProjectSaveFailureDialog";
 import ProjectSaveProgressDialog from "@/features/portal/projects/ProjectSaveProgressDialog";
 import { allowHistoryNavigation } from "./navigationGuard.js";
-import ProjectViewerPage from "@/features/portal/projects/ProjectViewerPage";
+import ProjectViewerEntry from "@/features/portal/projects/ProjectViewerEntry";
 import { getOperationsSection } from "@/features/portal/viewer/operationsNavigation";
 
 function usePathname() {
@@ -34,14 +36,14 @@ function usePathname() {
 }
 
 function ProjectEditorEntry({ projectId, revision }) {
+  const { theme, toggleTheme } = useEditorTheme();
   const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState({ ready: false, error: "" });
+  const [state, setState] = useState({});
   useEffect(() => {
     const controller = new AbortController();
     async function open() {
       if (!projectId) {
         if (!activeSessionProject()) createProject();
-        setState({ ready: true, error: "" });
         return;
       }
       const local = findLocalViewerProject(projectId);
@@ -49,22 +51,33 @@ function ProjectEditorEntry({ projectId, revision }) {
         openProject(local.id);
       } else {
         const serverId = local?.serverProjectId || projectId;
-        const saved = await loadEditableProject(serverId, controller.signal);
+        const saved = await loadEditableProject(serverId, controller.signal, ({ layout, assetManifest }) => {
+          if (!controller.signal.aborted) setState({
+            projectName: getProjectName(layout),
+            message: assetManifest.length ? "모델과 이미지를 불러오는 중입니다." : "편집 화면을 준비하는 중입니다.",
+          });
+        });
         controller.signal.throwIfAborted();
         openRemoteProject(local?.id || projectId, saved.layout, saved.revision, window.localStorage, serverId, saved.sessionAssets);
       }
-      setState({ ready: true, error: "" });
     }
-    open().catch((error) => {
-      if (!controller.signal.aborted) setState({ ready: false, error });
+    // Load editor code alongside the project, but only mount it with verified assets.
+    Promise.all([import("@/features/digitalTwin/editor/DigitalTwinEditorPage"), open()]).then(([module]) => {
+      if (!controller.signal.aborted) setState((current) => ({ ...current, Editor: module.default }));
+    }).catch((error) => {
+      if (controller.signal.aborted) return;
+      controller.abort();
+      setState({ error });
     });
     return () => controller.abort();
   }, [projectId, attempt]);
   if (state.error) return <ProjectOpenFailure error={state.error} onRetry={() => {
-    setState({ ready: false, error: "" });
+    setState({});
     setAttempt((value) => value + 1);
   }} />;
-  return state.ready ? <DigitalTwinEditorPage customAssetRevision={revision} /> : <p role="status">편집 화면을 여는 중…</p>;
+  const { Editor, projectName, message } = state;
+  return Editor ? <Editor customAssetRevision={revision} initialProjectName={projectName} theme={theme} toggleTheme={toggleTheme} />
+    : <EditorLoadingLayout projectName={projectName} message={message} />;
 }
 
 function AppRoute() {
@@ -78,7 +91,7 @@ function AppRoute() {
     const projectId = new URLSearchParams(search).get("project");
     const equipmentId = new URLSearchParams(search).get("equipment");
     return projectId
-      ? <ProjectViewerPage key={`${projectId}:${equipmentId ?? ""}`} projectId={projectId} requestedEquipmentId={equipmentId} operationsSection={operationsSection} operationsRecord={location.record} />
+      ? <ProjectViewerEntry key={`${projectId}:${equipmentId ?? ""}:${new URLSearchParams(search).get("session") ?? ""}`} projectId={projectId} requestedEquipmentId={equipmentId} operationsSection={operationsSection} operationsRecord={location.record} />
       : <ProjectsPage />;
   }
   if (pathname === "/custom" || pathname === "/custom/" || pathname === "/custom/buildings" || pathname === "/custom/buildings/" || pathname === "/custom/equipment" || pathname === "/custom/equipment/") return <CustomWorkshopPage />;

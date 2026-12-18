@@ -68,11 +68,11 @@ export function parseMtlTexture(value) {
 
 export const isMtlTextureKey = (key) => /^(map_\w+|bump|norm|disp|decal)$/i.test(key);
 
-export async function inspectScanResources(files, primary, { materialReference, textureReference } = {}) {
+export async function inspectScanResources(files, primary, { materialReference, textureReference, objInfo } = {}) {
   const warnings = [], materialNames = [], textureNames = [];
   const type = fileExtension(primary.name);
   let hasUv = false, hasFaces = false, element = "";
-  await visitLines(primary.blob, (line) => {
+  function inspectLine(line) {
     if (type === "OBJ") {
       if (/^vt\s/.test(line)) hasUv = true;
       if (/^mtllib\s/i.test(line)) {
@@ -94,7 +94,11 @@ export async function inspectScanResources(files, primary, { materialReference, 
       if (element === "face" && /^property\s+list\s+\S+\s+\S+\s+texcoord$/.test(line)
         || element === "vertex" && /^property\s+\S+\s+(s|u|texture_u|tx)$/.test(line)) hasUv = true;
     }
-  });
+  }
+  if (type === "OBJ" && objInfo) {
+    hasUv = objInfo.hasUv;
+    objInfo.materialLines.forEach(inspectLine);
+  } else await visitLines(primary.blob, inspectLine);
   const materials = [], images = files.filter((file) => SCAN_IMAGE_EXTENSIONS.has(fileExtension(file.name)));
   const mtls = files.filter((file) => fileExtension(file.name) === "MTL");
   const chooseOptional = (candidates, reference) => {

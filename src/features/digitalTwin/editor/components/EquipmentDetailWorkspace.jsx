@@ -1,7 +1,5 @@
 import { cloneElement, useEffect, useState } from "react";
-
-
-
+import { DeferredEditorWorld } from "./EditorLoadingLayout";
 import { getEquipmentModelMode, getEquipmentSetup, getEquipmentSetupSteps, updateEquipmentSetup } from "../model/equipmentSetup";
 import SensorFramePreview from "./SensorFramePreview";
 import { bindObservationMeasurements } from "../model/observationSource.js";
@@ -79,7 +77,7 @@ export default function EquipmentDetailWorkspace({
           <button type="button" className={styles.initialViewConfirm} onClick={onConfirmInitialView}>이 화면으로 확정</button>
           <button type="button" onClick={onCancelInitialView}>취소</button>
         </div>}
-        {worldView && cloneElement(worldView, { cameraMemory, cameraResetVersion, cameraScope: "DETAIL", cameraController, onAlignmentChange,
+        {worldView && <DeferredEditorWorld>{cloneElement(worldView, { cameraMemory, cameraResetVersion, cameraScope: "DETAIL", cameraController, onAlignmentChange,
           ...(viewMode === "ALL" ? { equipment: null, equipmentList } : {}), editorStage: setup.currentStep,
           sensorViewId: sensorStep && selectedSensor?.placementMode !== "IMAGE_ONLY" && comparisonSensorId === selectedSensor?.id ? comparisonSensorId : null,
           pointOptions: { ...pointOptions,
@@ -96,7 +94,7 @@ export default function EquipmentDetailWorkspace({
               return pointOptions?.onAdd?.(id, position, changes);
             },
             onPlaced: () => setPlacingRoi(false) },
-        })}
+        })}</DeferredEditorWorld>}
         {activeVirtualCameraId && <VirtualCameraViewport equipment={equipment} cameras={viewerPreset?.virtualCameras?.[equipment.id] ?? []}
           cameraController={cameraController} activeId={activeVirtualCameraId} onActiveChange={setActiveVirtualCameraId}
           editor={setup.currentStep === "POINT"} sensors={sensorBindings.filter((sensor) => sensor.equipmentIds?.includes(equipment.id))}

@@ -27,7 +27,7 @@ function distribute(sizes, start, end, settings, anchor) {
   return sizes.map((size) => { const center = cursor + size / 2; cursor += size + gap; return center; });
 }
 
-function localPose(sensor, equipment) {
+export function localPose(sensor, equipment) {
   const mounted = getSensorMountPose(sensor, equipment);
   if (mounted) return mounted;
   const position = new THREE.Vector3(sensor.position?.x ?? 0, sensor.position?.y ?? 0, sensor.position?.z ?? 0);

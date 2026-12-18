@@ -57,7 +57,8 @@ export function bindMonitoringLayers({ renderedEquipment, getOptions, getSensors
               if (slot) normal.applyAxisAngle(new THREE.Vector3(0, 1, 0), slot.rotationY);
             } else if (hotspot.coordinateFrame) normal.applyEuler(new THREE.Euler(...hotspot.coordinateFrame.rotation));
           }
-          const object = createSensorHeatmap(sensor?.heatmap ?? { radius: hotspot.radius }, position, normal);
+          const settings = sensor?.heatmap ?? (hotspot.dataSource === "SIMULATION" ? {} : { radius: hotspot.radius });
+          const object = createSensorHeatmap(settings, position, normal);
           entry.object.add(object); overlays.push(object);
         } catch (error) { options.onLayerError?.(error.message); }
       }

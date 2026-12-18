@@ -94,10 +94,10 @@ export default function useViewerSimulation({ allowed, equipment, equipmentId, m
     measuredAt: new Date(frameTime).toISOString(), staleAfterMs: 15000, temperatureGrid: thermalGrids[camera.id],
   })), [allowed, active, thermalCameras, thermalGrids, frameTime]);
   const snapshot = useMemo(() => !allowed || !active || !pulse.measuredAt ? null : createSimulationSnapshot({
-    equipmentId, modelVersion, rois: scoped, selectedRoiId: targetId, sensors, zones,
+    equipment, equipmentId, modelVersion, rois: scoped, selectedRoiId: targetId, sensors, zones,
     activeZoneIds: pulse.activeZoneIds, temperatureGrid: grid, thermalGrids,
     ...pulse.values, sequence: pulse.sequence, measuredAt: pulse.measuredAt, alarm,
-  }), [allowed, active, pulse, equipmentId, modelVersion, scoped, targetId, sensors, zones, grid, thermalGrids, alarm]);
+  }), [allowed, active, pulse, equipment, equipmentId, modelVersion, scoped, targetId, sensors, zones, grid, thermalGrids, alarm]);
   const zoneStatuses = useMemo(() => zones.map((zone) => {
     const assessments = scoped.filter((roi) => zone.roiIds.includes(roi.id) && isObservationRoi(roi)).map((roi) => {
       const row = observationReadings(roiToObservationPoint(roi), sensors, snapshot?.readings ?? EMPTY, now)
