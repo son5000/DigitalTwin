@@ -77,7 +77,7 @@ function RoiFields({ draft, setDraft }) {
   </>;
 }
 
-export default function MonitoringRoiWorkspace({ projectId: providedId, activePanel, onPanelChange, sharedPanelLayout = false, editorMode = false, initialRoi = null, ...sceneProps }) {
+export default function MonitoringRoiWorkspace({ projectId: providedId, projectAlarms, activePanel, onPanelChange, sharedPanelLayout = false, editorMode = false, initialRoi = null, ...sceneProps }) {
   const [projectId] = useState(() => providedId || readProjects().activeId);
   const monitoring = useRoiMonitoring(projectId, { live: !editorMode });
   const { preview: queryPreview, shared } = monitoring;
@@ -366,6 +366,12 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, activePa
       else setThermalFor(null);
     } else if (selectPanel("THERMAL")) setThermalFor(equipmentId);
   }
+  const alarmFeed = projectAlarms && (backendProject || projectAlarms.alarms.length) ? {
+    ...projectAlarms,
+    alarms: [...projectAlarms.alarms, ...telemetry.alarms],
+    acknowledge: (alarm) => alarm.dataSource === "ENCLOSURE" ? projectAlarms.acknowledge(alarm) : telemetry.acknowledge(alarm),
+    status: telemetry.simulated && !projectAlarms.alarms.length ? telemetry.status : projectAlarms.status,
+  } : telemetry;
   const alarmReadKey = JSON.stringify(["viewer-read-alarms", projectId, equipmentId, telemetry.simulated ? "simulation" : telemetry.demo ? "demo" : "live"]);
   const spherePoint = currentDraft && isObservationRoi(currentDraft) ? roiToObservationPoint(currentDraft) : null;
   const currentRadius = spherePoint?.radius ?? radius;
@@ -559,8 +565,9 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, activePa
       onViewReady={setCameraOverview}
       thermalAvailable={Boolean(availability.THERMAL)} thermalEnabled={virtualCameraThermal}
       onThermalChange={setVirtualCameraThermal} imageVersion={displayedImageVersion} />}
-    {!editorMode && <ViewerOverlaySlot name="tools"><MonitoringQuickTools key={alarmReadKey} readKey={alarmReadKey} panel={panel} thermalActive={thermalActive} alarms={telemetry.alarms} disabled={busy} onPanelChange={selectPanel} onThermalToggle={toggleThermal} /></ViewerOverlaySlot>}
-    {dataOpen && <ViewerOverlaySlot name="panel"><aside className={`${styles.panel} ${styles.dataPanel} ${sharedPanelLayout ? styles.viewerPanel : ""}`} data-section={panel} aria-label={{ AUDIO: "소리 듣기", THERMAL: "열화상", ALARMS: "경고 이벤트" }[panel]} data-camera-safe-ui="right"><MonitoringDataPanel section={panel} equipment={equipment} key={`${equipmentId}:${panel}`} projectId={projectId} equipmentId={equipmentId} telemetry={telemetry} opacity={opacity} setOpacity={setOpacity} point={point} picking={picking} setPicking={(active) => { setPickingFor(active ? equipmentId : null); setDrawingFor(null); setError(""); }} layerError={layerError || error} model={model} sensorView={Boolean(sceneProps.sensorViewId)} availability={availability} thermalReadouts={thermalReadouts} thermalHistory={thermalHistory} hiddenThermalCameraIds={hiddenThermalCameraIds} onThermalCameraVisibilityChange={(id, visible) => setHiddenThermalCameraIds((current) => visible ? current.filter((value) => value !== id) : [...new Set([...current, id])])} rois={audioRois} readings={readings} sensors={projectionSensors} onSimulationTargetChange={simulation.active ? simulation.setSelectedRoiId : undefined} onRoiSelect={setAudioRoiId} onAlarmConfirmed={openRoi} onClose={() => selectPanel(null)} /></aside></ViewerOverlaySlot>}
+    {!editorMode && <ViewerOverlaySlot name="tools"><MonitoringQuickTools key={alarmReadKey} readKey={alarmReadKey} panel={panel} thermalActive={thermalActive} alarms={alarmFeed.alarms} disabled={busy}
+      deferAlert={editing || drawing || captureBusy} onAlert={() => { if (selectPanel("ALARMS")) setActiveVirtualCameraId(null); }} onPanelChange={selectPanel} onThermalToggle={toggleThermal} /></ViewerOverlaySlot>}
+    {dataOpen && <ViewerOverlaySlot name="panel"><aside className={`${styles.panel} ${styles.dataPanel} ${sharedPanelLayout ? styles.viewerPanel : ""}`} data-section={panel} aria-label={{ AUDIO: "소리 듣기", THERMAL: "열화상", ALARMS: "경고 이벤트" }[panel]} data-camera-safe-ui="right"><MonitoringDataPanel section={panel} equipment={equipment} key={`${equipmentId}:${panel}`} projectId={projectId} equipmentId={equipmentId} telemetry={panel === "ALARMS" ? alarmFeed : telemetry} opacity={opacity} setOpacity={setOpacity} point={point} picking={picking} setPicking={(active) => { setPickingFor(active ? equipmentId : null); setDrawingFor(null); setError(""); }} layerError={layerError || error} model={model} sensorView={Boolean(sceneProps.sensorViewId)} availability={availability} thermalReadouts={thermalReadouts} thermalHistory={thermalHistory} hiddenThermalCameraIds={hiddenThermalCameraIds} onThermalCameraVisibilityChange={(id, visible) => setHiddenThermalCameraIds((current) => visible ? current.filter((value) => value !== id) : [...new Set([...current, id])])} rois={audioRois} readings={readings} sensors={projectionSensors} onSimulationTargetChange={simulation.active ? simulation.setSelectedRoiId : undefined} onRoiSelect={setAudioRoiId} onAlarmConfirmed={openRoi} onClose={() => selectPanel(null)} /></aside></ViewerOverlaySlot>}
     {picking && <InteractionGuide message="소리를 들을 모델 표면을 클릭하세요. Esc로 취소합니다." />}
     {open && <ViewerOverlaySlot name="panel"><aside className={`${styles.panel} ${sharedPanelLayout ? styles.viewerPanel : ""}`} aria-label="ROI 조회 및 설정" data-camera-safe-ui="right">
       <header className={styles.panelHeader}>

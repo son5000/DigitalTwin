@@ -8,7 +8,7 @@ import { demoAudioBlob } from "../model/monitoringDemo.js";
 import ViewerThermalPreview from "./ViewerThermalPreview.jsx";
 import styles from "./MonitoringRoiWorkspace.module.css";
 
-const STATUS = { DISCONNECTED: "서버 미연결", CONNECTING: "연결 중", CONNECTED: "수신 중", RECONNECTING: "재연결 중", ERROR: "연결 오류", DEMO: "수신 중" };
+const STATUS = { UNMAPPED: "설비·함체 매핑 필요", DISCONNECTED: "서버 미연결", CONNECTING: "연결 중", CONNECTED: "수신 중", RECONNECTING: "재연결 중", ERROR: "연결 오류", DEMO: "수신 중" };
 const measuredTime = (value) => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString("ko-KR") : "수신 전";
 
 function ThermalMetrics({ summary }) {
@@ -175,18 +175,20 @@ export default function MonitoringDataPanel({ section = "AUDIO", equipment, proj
     </>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {section === "ALARMS" && <>
-    <strong>미확인 경고 {telemetry.alarms.filter((alarm) => !alarm.acknowledgedAt).length}건</strong>
+    <strong role="status">미확인 경고 {telemetry.alarms.filter((alarm) => !alarm.acknowledgedAt).length}건</strong>
     {!telemetry.alarms.length && <p className={styles.hint}>수신한 경고 이벤트가 없습니다.</p>}
     <div className={styles.list} ref={alarmListRef}>{telemetry.alarms.map((alarm) => (
       <article key={alarm.id} data-status={alarm.severity}>
         <div className={styles.alarmHeading}>
-          <strong>{alarm.severity === "DANGER" ? "위험" : "주의"} · {alarm.name ?? alarm.roiId ?? "설비"}</strong>
-          <time dateTime={alarm.occurredAt}>{new Date(alarm.occurredAt).toLocaleTimeString("ko-KR")}</time>
+          <strong>{alarm.severity === "DANGER" ? "이상" : "주의"} · {alarm.name ?? alarm.roiId ?? "설비"}</strong>
+          {Number.isFinite(Date.parse(alarm.occurredAt)) && <time dateTime={alarm.occurredAt}>{new Date(alarm.occurredAt).toLocaleTimeString("ko-KR")}</time>}
         </div>
-        <p>{alarm.message}</p>
-        <button type="button" disabled={Boolean(alarm.acknowledgedAt) || confirmingId !== null} onClick={() => confirmAlarm(alarm)}>
+        {alarm.message && <p>{alarm.message}</p>}
+        {alarm.dataSource === "ENCLOSURE" && alarm.serverId == null && !alarm.acknowledgedAt
+          ? <p className={styles.hint}>경고 식별 정보가 없어 확인할 수 없습니다.</p>
+          : <button type="button" disabled={Boolean(alarm.acknowledgedAt) || confirmingId !== null} onClick={() => confirmAlarm(alarm)}>
           {alarm.acknowledgedAt ? "확인됨" : confirmingId === alarm.id ? "확인 중…" : "경고 확인"}
-        </button>
+        </button>}
       </article>
     ))}</div>
     </>}

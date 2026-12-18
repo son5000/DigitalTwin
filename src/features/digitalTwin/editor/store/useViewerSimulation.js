@@ -24,7 +24,8 @@ export default function useViewerSimulation({ allowed, equipment, equipmentId, m
   const [alternateState, setAlternateState] = useState(false);
   const [ledColor, setLedColor] = useState("GREEN");
   const [pulse, setPulse] = useState({ sequence: 0, measuredAt: null, values: null, activeZoneIds: [] });
-  const [alarm, setAlarm] = useState(null);
+  const [alarms, setAlarms] = useState(EMPTY);
+  const alarmSequence = useRef(0);
   const [now, setNow] = useState(Date.now);
   const rotationRef = useRef(0);
   const scoped = useMemo(() => rois.filter((roi) => roi.equipmentId === equipmentId), [rois, equipmentId]);
@@ -96,8 +97,8 @@ export default function useViewerSimulation({ allowed, equipment, equipmentId, m
   const snapshot = useMemo(() => !allowed || !active || !pulse.measuredAt ? null : createSimulationSnapshot({
     equipment, equipmentId, modelVersion, rois: scoped, selectedRoiId: targetId, sensors, zones,
     activeZoneIds: pulse.activeZoneIds, temperatureGrid: grid, thermalGrids,
-    ...pulse.values, sequence: pulse.sequence, measuredAt: pulse.measuredAt, alarm,
-  }), [allowed, active, pulse, equipment, equipmentId, modelVersion, scoped, targetId, sensors, zones, grid, thermalGrids, alarm]);
+    ...pulse.values, sequence: pulse.sequence, measuredAt: pulse.measuredAt,
+  }), [allowed, active, pulse, equipment, equipmentId, modelVersion, scoped, targetId, sensors, zones, grid, thermalGrids]);
   const zoneStatuses = useMemo(() => zones.map((zone) => {
     const assessments = scoped.filter((roi) => zone.roiIds.includes(roi.id) && isObservationRoi(roi)).map((roi) => {
       const row = observationReadings(roiToObservationPoint(roi), sensors, snapshot?.readings ?? EMPTY, now)
@@ -111,13 +112,16 @@ export default function useViewerSimulation({ allowed, equipment, equipmentId, m
   const triggerAlarm = (severity) => {
     const measuredAt = new Date().toISOString();
     const name = scoped.find((roi) => roi.id === targetId)?.name ?? "설비";
-    setAlarm((current) => ({ sequence: (current?.sequence ?? 0) + 1, severity, measuredAt, roiId: targetId, name }));
+    const next = { id: `simulation:${measuredAt}:${++alarmSequence.current}`, severity, occurredAt: measuredAt,
+      equipmentId, roiId: targetId, name, dataSource: "SIMULATION", message: "관제 시뮬레이션에서 발생한 경고입니다." };
+    setAlarms((current) => [next, ...current].slice(0, 100));
     setPulse((current) => ({ sequence: current.sequence + 1, measuredAt, values, activeZoneIds: current.activeZoneIds }));
   };
-  const clear = () => { setAutomatic(false); setPulse((current) => ({ ...current, measuredAt: null, values: null, activeZoneIds: [] })); setAlarm(null); };
+  const clear = () => { setAutomatic(false); setPulse((current) => ({ ...current, measuredAt: null, values: null, activeZoneIds: [] })); setAlarms(EMPTY); };
   const telemetry = active ? { textures: EMPTY, hotspots: snapshot?.hotspots ?? EMPTY, readings: snapshot?.readings ?? EMPTY,
-    alarms: snapshot?.alarms ?? EMPTY, status: "DEMO", error: "", demo: true, simulated: true, now,
-    acknowledge: async () => setAlarm(null), simulateAlarm: () => triggerAlarm("WARNING") } : null;
+    alarms, status: "DEMO", error: "", demo: true, simulated: true, now,
+    acknowledge: async (alarm) => setAlarms((current) => current.filter((item) => item.id !== alarm.id)),
+    simulateAlarm: () => triggerAlarm("WARNING") } : null;
   return { allowed, active, setActive, automatic, setAutomatic, pattern, setPattern, manualZoneIds, setManualZoneIds,
     scoped, zones, zoneStatuses, projectedThermalCount, thermalCameras: cameraReadouts, setCameraTemperature, targetId, setSelectedRoiId,
     levelDb, setLevelDb, averageTemperature, setAverageTemperature, peakHz, setPeakHz,

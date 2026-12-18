@@ -40,7 +40,7 @@
 .equipmentNavigation button { padding: 6px 10px; border: 1px solid var(--color-border); border-radius: 5px; color: var(--color-heading); background: var(--color-input); }
 .equipmentNavigation button:disabled { opacity: .4; }
 .equipmentItems { min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: 7px; }
-.equipmentItems button { display: grid; gap: 5px; padding: 10px; text-align: left; border: 1px solid var(--color-border); border-radius: 7px; background: var(--color-input); color: var(--color-heading); overflow-wrap: anywhere; }
+.equipmentItems button { display: grid; gap: 5px; padding: 10px; text-align: left; border: 1px solid var(--color-border); border-radius: 7px; background: var(--color-input); color: var(--color-heading); }
 .equipmentItems button[aria-current="true"] { border-color: var(--state-selected-border); background: var(--state-selected); }
 .equipmentItems small, .equipmentItems span, .equipmentItems p { font-size: 10px; line-height: 1.5; color: var(--color-text-muted); }
 .equipmentItems strong { font-size: 12px; }

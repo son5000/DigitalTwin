@@ -8,7 +8,7 @@ export function normalizeEquipmentEnvironment(source = {}) {
   return {
     backgroundColor: color(source.backgroundColor, "#000000"),
     groundColor: color(source.groundColor, "#482828"),
-    gridColor: color(source.gridColor, "#3ef9da"),
+    gridColor: color(source.gridColor, "#47a6ff"),
     groundMode: ["VISIBLE", "TRANSLUCENT", "SECTION", "HIDDEN"].includes(source.groundMode) ? source.groundMode : "HIDDEN",
     groundOpacity: number(source.groundOpacity, 0.28, 0, 1),
     groundSize: number(source.groundSize, 5, 0.1, 10000),

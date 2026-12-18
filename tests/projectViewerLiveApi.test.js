@@ -1,6 +1,35 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { equipmentMappingPath, summarizeEnclosure, viewerEventsUrl } from "../src/features/portal/projects/projectViewerLiveApi.js";
+import { hasNewAlarm, pendingAlarms } from "../src/features/digitalTwin/editor/model/viewerAlarms.js";
+
+test("경고 패널은 신규·상향 이벤트에 열리고 미확인 최고 등급만 강조한다", () => {
+  const warning = { id: "a", severity: "WARNING" };
+  const danger = { id: "b", severity: "DANGER" };
+  const initial = pendingAlarms([warning]);
+  assert.equal(hasNewAlarm(new Map(), initial.levels), true);
+  assert.equal(hasNewAlarm(initial.levels, pendingAlarms([{ ...warning }]).levels), false);
+  assert.equal(hasNewAlarm(initial.levels, pendingAlarms([{ ...warning, severity: "DANGER" }]).levels), true);
+  const both = pendingAlarms([danger, warning]);
+  assert.equal(hasNewAlarm(initial.levels, both.levels), true);
+  assert.equal(both.severity, "DANGER");
+  const remaining = pendingAlarms([{ ...danger, acknowledgedAt: "2026-01-01" }, warning]);
+  assert.equal(remaining.severity, "WARNING");
+  assert.equal(hasNewAlarm(both.levels, remaining.levels), false);
+  assert.equal(pendingAlarms([{ ...warning, acknowledgedAt: true }, { id: "c", severity: "NORMAL" }]).severity, undefined);
+});
+
+test("함체 경고는 보기별 중복과 확인·해제 이벤트를 구분한다", () => {
+  const open = { state: "OPEN", severity: "MAJOR", alarm_id: 27, roi_id: "roi1" };
+  const view = { slots: [], observations: [], alarms: [open, { id: 29, state: "CLOSED", severity: "WARNING" }] };
+  const { alarms } = summarizeEnclosure("eq", [view, view], []);
+  assert.equal(alarms.length, 1);
+  assert.equal(alarms[0].serverId, 27);
+  assert.equal(alarms[0].roiId, "roi1");
+  assert.equal(pendingAlarms(alarms).severity, "DANGER");
+  const ack = { ...view, alarms: [{ ...open, state: "ACKED" }] };
+  assert.equal(pendingAlarms(summarizeEnclosure("eq", [ack, view], []).alarms).severity, undefined);
+});
 
 test("viewer live connections use backend equipment mapping and WebSocket paths", () => {
   assert.equal(equipmentMappingPath("project/a", "pump 1"), "/equipment-mappings?projectId=project%2Fa&equipmentId=pump+1");

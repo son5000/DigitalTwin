@@ -1,6 +1,8 @@
 import monitoringStyles from "../../digitalTwin/editor/components/MonitoringRoiWorkspace.module.css";
 import { isDeveloperViewer } from "../portalSession.js";
 import { ViewerSimulationLauncher } from "../../digitalTwin/editor/components/ViewerSimulationPanel.jsx";
+import MonitoringQuickTools from "../../digitalTwin/editor/components/MonitoringQuickTools.jsx";
+import MonitoringDataPanel from "../../digitalTwin/editor/components/MonitoringDataPanel.jsx";
 import ModelLayerControls from "../../digitalTwin/editor/components/ModelLayerControls";
 import { ViewerOverlayContext } from "../../digitalTwin/editor/components/viewerOverlayContext";
 import { sensorCapabilityLabel } from "@/features/digitalTwin/editor/model/equipmentDetailModel";
@@ -80,7 +82,6 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
   const snapshotTargetId = isolatedEquipmentView ? equipmentId : tree.root?.id;
   const [viewerCameraMemory] = useState(() => new Map());
   const [snapshot, setSnapshot] = useState(null);
-  const [menuCollapsed, setMenuCollapsed] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => startsInSingleEquipmentView || window.matchMedia("(max-width: 1100px)").matches);
   const [compactLayout, setCompactLayout] = useState(() => window.matchMedia("(max-width: 1100px)").matches);
   useEffect(() => {
@@ -91,7 +92,7 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
   }, []);
   const [rightPanel, setRightPanel] = useState(null);
   const detailOpen = rightPanel === "DETAIL";
-  const panelVisible = detailOpen || ((showEquipment || equipmentDetail) && ["ROI", "AUDIO", "THERMAL", "ALARMS"].includes(rightPanel));
+  const panelVisible = detailOpen || rightPanel === "ALARMS" || ((showEquipment || equipmentDetail) && ["ROI", "AUDIO", "THERMAL"].includes(rightPanel));
   const sidebarVisible = !sidebarCollapsed && !(compactLayout && panelVisible);
   function setDetailOpen(value) {
     setRightPanel((current) => (typeof value === "function" ? value(current === "DETAIL") : value) ? "DETAIL" : null);
@@ -158,7 +159,8 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
   }), [observationData, observedBuildingId, selectedBuildingId, selectedFloorId, floorDisplayGap, wallOpacity, theme, treeSelection.version, equipmentId, worldModelLayers]);
   const floorDetails = buildingDetails?.floors.find((floor) => floor.id === selectedFloorId);
   const activeEquipment = equipmentContext?.item ?? model.equipment.find((item) => item.id === equipmentId) ?? (equipmentScope ? model.equipment[0] : null);
-  const sidebarEquipmentId = tree.scope === "SINGLE_EQUIPMENT" ? tree.root?.id : equipmentDetail ? activeEquipment?.id : null;
+  const singleEquipmentProject = tree.scope === "SINGLE_EQUIPMENT";
+  const sidebarEquipmentId = singleEquipmentProject ? tree.root?.id : equipmentDetail ? activeEquipment?.id : null;
   const sidebarTree = useMemo(() => sidebarEquipmentId ? createEquipmentRoiTree(tree, sidebarEquipmentId, monitoring.rois) : tree, [tree, sidebarEquipmentId, monitoring.rois]);
   const representativeImage = sidebarEquipmentId ? sidebarTree.root?.item?.metadata?.representativeImage : layout.representativeImage;
   const skipThumbnail = Boolean(representativeImage);
@@ -173,6 +175,9 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
     if (!activeEquipment) return EMPTY_ITEMS;
     return [equipmentContext?.outdoor ? { ...activeEquipment, siteObject: activeEquipment } : activeEquipment];
   }, [isolatedEquipmentView, model.equipment, activeEquipment, equipmentContext?.outdoor]);
+  const hasMonitoringWorkspace = !equipmentOverview && (showEquipment || equipmentDetail) && detailEquipment.length > 0;
+  const projectAlarms = { alarms: live.snapshot?.alarms ?? EMPTY_ITEMS, status: live.status, acknowledge: live.acknowledge };
+  const overviewAlarms = !hasMonitoringWorkspace && (projectAlarms.alarms.length > 0 || rightPanel === "ALARMS");
   const worldEquipment = useMemo(() => model.equipment.filter((item) =>
     !getViewerEquipmentContext(tree, tree.nodes.get(worldNodeKey("EQUIPMENT", item.id)))?.floor), [model.equipment, tree]);
   const equipmentFocus = useMemo(() => equipmentContext ? {
@@ -324,35 +329,36 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
     <TemporaryProjectNotice projectId={project.id} />
     <div className={activeService ? portalStyles.worldViewInactive : undefined} inert={Boolean(activeService)} aria-hidden={activeService ? true : undefined}>
     <ViewerOverlayContext value={overlayHosts}>
-    <div ref={overlayLayoutRef} className={viewerStyles.layout} data-menu-collapsed={menuCollapsed} data-sidebar={sidebarVisible} data-panel={panelVisible}
+    <div ref={overlayLayoutRef} className={viewerStyles.layout} data-sidebar={sidebarVisible} data-panel={panelVisible}
       data-camera-list={Boolean((showEquipment || equipmentDetail) && layout.viewerPreset?.virtualCameras?.[equipmentId]?.length)}>
-      <WorldMenu collapsed={menuCollapsed} onToggle={() => setMenuCollapsed((value) => !value)}
+      <WorldMenu
         sidebarOpen={sidebarVisible} onSidebarToggle={toggleSidebar}
         detailOpen={detailOpen} onDetailToggle={() => setDetailOpen((value) => !value)}
         activeService={activeService} onServiceChange={setActiveService}
         onHome={goHome} notificationCount={operations.data.notifications.filter((item) => item.status === "미확인").length} />
       <aside className={`${portalStyles.sidebar} ${sidebarVisible ? "" : portalStyles.sidebarCollapsed}`} data-camera-safe-ui={sidebarVisible ? "left" : undefined} aria-label="프로젝트 관측 메뉴" inert={!sidebarVisible}>
         <div className={portalStyles.workspace}>
-          <button type="button" className={portalStyles.collapseButton} onClick={toggleSidebar} aria-label="좌측 패널 접기" title="좌측 패널 접기" aria-expanded={sidebarVisible}>
-            <ChevronRightIcon size={16} />
+          <button type="button" className={portalStyles.panelCloseButton} onClick={toggleSidebar} aria-label="구조 탐색 패널 닫기" title="구조 탐색 패널 닫기">
+            <CloseIcon size={16} />
           </button>
-          <strong>{projectName}</strong><small>{sidebarTree.config.label}</small>
+          <strong>{projectName}</strong>
+          {!singleEquipmentProject && <small>{sidebarTree.config.label}</small>}
         </div>
         {(isolatedEquipmentView || (!equipmentScope && equipmentContext)) && <nav className={viewerStyles.parentNavigation} aria-label="설비 관측 탐색">
           <button type="button" data-parent={isolatedEquipmentView} onClick={isolatedEquipmentView ? showParentSpace : () => { setEquipmentDetail(true); setSidebarCollapsed(true); setRightPanel(null); }}><ChevronRightIcon size={14} />{isolatedEquipmentView ? tree.scope === "MULTI_EQUIPMENT" ? "전체 설비 보기" : "상위 공간 보기" : "설비 상세 보기"}</button>
         </nav>}
-        {(showEquipment || equipmentDetail) && !detailEquipment.length && <p className={viewerStyles.empty} role="status">등록된 설비가 없습니다. 프로젝트 목록에서 편집하기로 설비를 추가하세요.</p>}
-        <WorldTreePanel tree={sidebarTree} projectName={getProjectName(layout)} snapshot={snapshot?.request === snapshotRequest ? snapshot : null} representativeImage={representativeImage} selectedKey={sidebarSelectedKey} selectionVersion={treeSelection.version} liveStatuses={liveEquipmentStatuses} onSelect={selectTreeNode} />
-
-        <div className={portalStyles.sidebarFooter}><button type="button" onClick={goHome}>프로젝트 목록으로</button></div>
+        <WorldTreePanel tree={sidebarTree} projectName={singleEquipmentProject ? null : getProjectName(layout)} snapshot={snapshot?.request === snapshotRequest ? snapshot : null} representativeImage={representativeImage} selectedKey={sidebarSelectedKey} selectionVersion={treeSelection.version} onSelect={selectTreeNode} />
       </aside>
       <main className={viewerStyles.world} data-scene-area aria-label={`${projectName} 관측 뷰어`}>
-        <div ref={setToolsHost} className={viewerStyles.sceneTools} />
+        <div ref={setToolsHost} className={viewerStyles.sceneTools}>
+          {overviewAlarms && <MonitoringQuickTools readKey={JSON.stringify(["viewer-read-alarms", project.id, "overview"])}
+            panel={rightPanel} alarms={projectAlarms.alarms} onPanelChange={setRightPanel} onAlert={() => setRightPanel("ALARMS")} />}
+        </div>
         <div className={viewerStyles.scene}>
           {equipmentOverview ? <EquipmentObservationScene key="equipment-overview" overview equipmentList={overviewEquipment} terrainEnvironment={terrainEnvironment} gridSettings={layout.gridSettings ?? DEFAULT_GRID_SETTINGS}
             snapshotRequest={snapshotRequest} onSnapshot={setSnapshot} cameraMemory={viewerCameraMemory}
             theme={theme} onCameraControlsChange={setCameraControls} onZoomChange={setZoom} />
-            : showEquipment || equipmentDetail ? detailEquipment.length ? <MonitoringRoiWorkspace key={equipmentId ?? "world"} projectId={project.id} initialRoi={roiTarget?.equipmentId === equipmentId ? roiTarget : null} activePanel={rightPanel} sharedPanelLayout onPanelChange={setRightPanel} equipmentList={detailEquipment} focusEquipmentId={equipmentId} selectedPartId={selectedPartId}
+            : showEquipment || equipmentDetail ? detailEquipment.length ? <MonitoringRoiWorkspace key={equipmentId ?? "world"} projectId={project.id} projectAlarms={projectAlarms} initialRoi={roiTarget?.equipmentId === equipmentId ? roiTarget : null} activePanel={rightPanel} sharedPanelLayout onPanelChange={setRightPanel} equipmentList={detailEquipment} focusEquipmentId={equipmentId} selectedPartId={selectedPartId}
             animateEquipmentFocus preserveWorldOnSelection={!selectedPartId} focusSelectionVersion={treeSelection.version} cameraMemory={viewerCameraMemory}
             snapshotRequest={snapshotRequest} onSnapshot={setSnapshot}
             sensors={model.sensors} observationPoints={model.points} assetBindings={layout.equipmentAssetBindings ?? EMPTY_ITEMS}
@@ -374,10 +380,13 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
         {!showEquipment && !equipmentDetail && activeEquipment && (layout.equipmentAssetBindings ?? []).some((binding) => binding.equipmentId === activeEquipment.id && ["OBJ", "PLY"].includes(binding.assetType)) && <ModelLayerControls hasScan shapeLabel={activeEquipment.enclosure?.enabled ? "외관" : "설비 외형"} value={worldModelLayers[activeEquipment.id]} onChange={(value) => setWorldModelLayers((current) => ({ ...current, [activeEquipment.id]: value }))} />}
         <div className={viewerStyles.controlDock} role="group" aria-label="뷰어 조작" data-camera-safe-ui>
           <div ref={setControlsHost} className={viewerStyles.controlItems} />
-          <div className={portalStyles.zoom} data-viewer-actions role="group" aria-label="월드 줌"><button type="button" title="확대" aria-label="확대" disabled={!cameraControls} onClick={() => cameraControls.zoomBy(1.25)}>+</button><output aria-label="현재 줌 비율">{zoom}%</output><button type="button" title="축소" aria-label="축소" disabled={!cameraControls} onClick={() => cameraControls.zoomBy(0.8)}>−</button></div>
+          <div className={viewerStyles.zoom} role="group" aria-label="월드 줌"><button type="button" title="확대" aria-label="확대" disabled={!cameraControls} onClick={() => cameraControls.zoomBy(1.25)}>+</button><output aria-label="현재 줌 비율">{zoom}%</output><button type="button" title="축소" aria-label="축소" disabled={!cameraControls} onClick={() => cameraControls.zoomBy(0.8)}>−</button></div>
         </div>
       </main>
       <div ref={setPanelHost} className={viewerStyles.panelHost}>
+      {overviewAlarms && rightPanel === "ALARMS" && <aside className={[monitoringStyles.panel, monitoringStyles.dataPanel, monitoringStyles.viewerPanel].join(" ")} data-section="ALARMS" aria-label="경고 이벤트" data-camera-safe-ui="right">
+        <MonitoringDataPanel section="ALARMS" telemetry={projectAlarms} rois={EMPTY_ITEMS} onClose={() => setRightPanel(null)} />
+      </aside>}
       {detailOpen && <aside className={`${portalStyles.detailPanel} ${portalStyles.detailPanelOpen} ${monitoringStyles.viewerPanel}`} data-camera-safe-ui={detailOpen ? "right" : undefined} aria-label={buildingDetails ? "건축물 상세 정보" : "관측 지표"} inert={!detailOpen}>
         <div className={portalStyles.detailHeader}>
           <div>{!(equipmentContext || showEquipment) && <span>{buildingDetails ? "건축물 상세 관측" : "월드 관측"}</span>}<h2>{buildingDetails?.building.name || selectedItem?.name || projectName}</h2>{!(equipmentContext || showEquipment) && <p>{buildingDetails ? "저장된 도면과 층별 설비" : "프로젝트 전체 관측 현황"}</p>}</div>
@@ -421,7 +430,7 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
             </> : <p className={viewerStyles.empty}>층 또는 층 라벨을 선택하세요.</p>}
           </section>
         </> : <>
-        <div className={viewerStyles.dataStatus} data-status={liveConnected ? focusedLiveStatus ?? (liveSummary.DANGER ? "DANGER" : liveSummary.WARNING ? "WARNING" : liveSummary.NORMAL ? "NORMAL" : "NO_DATA") : live.status}><i /><div><strong>{liveHeadline}</strong></div></div>
+        <div className={viewerStyles.dataStatus} data-status={liveConnected ? focusedLiveStatus ?? (liveSummary.DANGER ? "DANGER" : liveSummary.WARNING ? "WARNING" : liveSummary.NORMAL ? "NORMAL" : "NO_DATA") : live.status}><i aria-hidden="true" /><strong>{liveHeadline}</strong></div>
         <section className={portalStyles.detailSection}>
           <header><span>{equipmentContext || showEquipment ? "선택 설비 요약" : "프로젝트 요약"}</span><small>저장된 구성</small></header>
           <div className={portalStyles.metricGrid}><div><span>센서</span><strong>{sensors.length}<em>개</em></strong></div><div><span>ROI</span><strong>{points.length}<em>개</em></strong></div></div>

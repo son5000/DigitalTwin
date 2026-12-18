@@ -72,6 +72,21 @@ test("server source never imports legacy business data or generated viewer notif
   assert.deepEqual(JSON.parse(db.getItem(viewerPreferencesKey("local"))), { theme: "light" });
 });
 
+test("operations load failures show user guidance without raw server messages", async () => {
+  for (const [details, expected] of [
+    [{ status: 404 }, /운영대장 기능이 비활성화/],
+    [{ status: 401 }, /로그인/],
+    [{ status: 403 }, /조회할 권한/],
+    [{ requestInfo: { failureType: "NETWORK" } }, /인터넷 연결/],
+    [{ status: 503 }, /잠시 후/],
+  ]) {
+    const store = remote(storage(), { load: async () => { throw Object.assign(new Error("API resource was not found"), details); } });
+    assert.equal(await store.reload(), false);
+    assert.match(store.snapshot().error, expected);
+    assert.doesNotMatch(store.snapshot().error, /API resource was not found/);
+  }
+});
+
 test("unavailable server does not fall back, but local viewer settings still save", async () => {
   const db = storage();
   const store = remote(db, { load: async () => { throw new Error("404"); } });
@@ -93,6 +108,8 @@ test("duplicate submission is blocked, failed save preserves state and forces re
   assert.equal(await store.change(update), false);
   rejectWrite(Object.assign(new Error("conflict"), { status: 409 }));
   assert.equal(await pending, false);
+  assert.match(store.snapshot().error, /최신 내용/);
+  assert.doesNotMatch(store.snapshot().error, /conflict/);
   assert.equal(store.snapshot().data.assets.length, 0);
   assert.equal(store.snapshot().ready, false);
   assert.equal(await store.change(update), false);
@@ -110,6 +127,8 @@ test("validation rejection allows correction; successful mutation uses server re
   await store.reload();
   const update = (data) => ({ ...data, profile: { name: "input" } });
   assert.equal(await store.change(update), false);
+  assert.match(store.snapshot().error, /입력한 내용/);
+  assert.doesNotMatch(store.snapshot().error, /validation/);
   assert.equal(store.snapshot().ready, true);
   reject = false;
   assert.equal((await store.change(update)).profile.name, "server normalized");

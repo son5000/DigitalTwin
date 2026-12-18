@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import { prepareRepresentativeImages, restoreRepresentativeImages } from "../src/features/portal/projects/projectRepresentativeImages.js";
 
 test("large repeated images become one binary asset and round-trip without changing layout or bytes", async () => {

@@ -286,7 +286,7 @@ export default function GeneralObservationDashboard({ roi, point, rows, equipmen
           {ultrasoundRules.map((rule, index) => <span key={index} className={styles.thresholdMark} data-severity={rule.severity} style={{ left: ultrasoundPosition(rule.threshold) }} />)}
           {Number.isFinite(signalValue) && <span className={styles.thresholdCurrent} style={{ left: ultrasoundPosition(signalValue) }} />}
         </div>
-        <div className={styles.thresholdScale}><span>{ultrasoundScaleMin.toFixed(0)} dB</span><span>● 현재 · ┃ 기준</span><span>{ultrasoundScaleMax.toFixed(0)} dB</span></div>
+        <div className={styles.thresholdScale}><span>{ultrasoundScaleMin.toFixed(0)} dB</span><span className={styles.thresholdKey}>현재 · ┃ 기준</span><span>{ultrasoundScaleMax.toFixed(0)} dB</span></div>
         <ThresholdList rules={ultrasoundRules} valueFor={() => signalValue} nameFor={(rule) => rule.severity === "DANGER" ? "이상" : "요주의"} unit="dB" />
       </div>}
       <SignalChart spectrum series={spectrum} />

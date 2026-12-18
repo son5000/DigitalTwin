@@ -33,11 +33,11 @@ export default function ModelLayerControls({ value = {}, onChange, hasScan, scan
   return <ViewerOverlaySlot name="controls"><div ref={rootRef} className={styles.controls} data-viewer-control="layers" data-camera-safe-ui onKeyDown={(event) => {
     if (event.key === "Escape" && open) { close(); event.stopPropagation(); }
   }}>
-    <button ref={triggerRef} type="button" className={styles.trigger} data-viewer-action aria-expanded={open} aria-controls={id}
+    <button ref={triggerRef} type="button" className={styles.trigger} aria-expanded={open} aria-controls={id}
       onClick={() => setOpen((value) => !value)}>설비 화면 구성<ChevronDownIcon size={16} /></button>
     {open && <section ref={panelRef} id={id} className={styles.popover} data-viewer-layer-panel role="dialog" aria-labelledby={`${id}-title`}>
     <header className={styles.header}><h3 id={`${id}-title`}>설비 화면 구성</h3>
-      <button ref={closeRef} type="button" className={styles.close} data-viewer-action aria-label="설비 화면 구성 닫기" onClick={close}><CloseIcon size={16} /></button>
+      <button ref={closeRef} type="button" className={styles.close} aria-label="설비 화면 구성 닫기" onClick={close}><CloseIcon size={16} /></button>
     </header>
     <div className={styles.options}>
     {[["ACTUAL", "내부", hasScan, scanDefault, 1], ["PROXY", shapeLabel, true, shapeDefault, shapeOpacity]].map(([key, label, available, visible, opacity]) => available && <div key={key} className={styles.row}>

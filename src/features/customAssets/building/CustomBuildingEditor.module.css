@@ -20,7 +20,7 @@
 .propertyPanel { border-left: 1px solid var(--color-border); font-size: var(--editor-font-size-sm); }
 .toolPanel section, .propertyPanel section { min-width: 0; padding: clamp(10px, 1vw, 14px); border-bottom: 1px solid var(--color-border); }
 .toolPanel section > header, .propertyPanel section > header { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; margin-bottom: 9px; }
-.toolPanel strong, .propertyPanel strong { min-width: 0; overflow-wrap: anywhere; color: var(--color-heading); font-size: var(--editor-font-size-sm); font-weight: var(--editor-font-weight-semibold); }
+.toolPanel strong, .propertyPanel strong { min-width: 0; color: var(--color-heading); font-size: var(--editor-font-size-sm); font-weight: var(--editor-font-weight-semibold); }
 .propertyPanel button { min-height: 30px; padding: 4px 8px; font-size: var(--editor-font-size-xs); line-height: 1.35; }
 .templateGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .templateGrid button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

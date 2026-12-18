@@ -16,7 +16,7 @@
 .groundSnap input { width: 17px; height: 17px; accent-color: var(--world-accent); }
 .check { display: flex; min-height: 36px; align-items: center; gap: 8px; color: var(--color-text); font-size: var(--editor-font-size-sm); }
 .check input { width: 18px; height: 18px; accent-color: var(--world-accent); }
-.objectId { overflow-wrap: anywhere; color: var(--color-text-subtle); font-size: 12px; }
+.objectId { color: var(--color-text-subtle); font-size: 12px; }
 .empty { display: grid; min-height: 180px; padding: 24px; place-content: center; text-align: center; }
 .empty > span { color: var(--world-accent); font-size: 34px; }
 .empty > strong { margin-top: 12px; color: var(--world-panel-accent); font-size: 12px; letter-spacing: .12em; }

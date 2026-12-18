@@ -10,7 +10,7 @@
 .group h3 span { color: var(--color-text-faint); }
 .group p { padding: 8px 4px; color: var(--color-text-faint); font-size: 12px; }
 .group button { display: grid; min-height: 40px; grid-template-columns: 22px minmax(0, 1fr); padding: 0 9px; align-items: center; border: 1px solid transparent; border-radius: 3px; color: var(--color-text-muted); text-align: left; background: transparent; }
-.group button span { overflow-wrap: anywhere; }
+.group button span { min-width: 0; }
 .group button:hover { color: var(--color-heading); background: var(--state-hover); }
 .group button.selected { border-color: var(--state-selected-border); color: var(--color-accent-strong); background: var(--state-selected); }
 

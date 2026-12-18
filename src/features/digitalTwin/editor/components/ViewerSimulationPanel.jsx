@@ -50,16 +50,19 @@ export default function ViewerSimulationPanel({ simulation }) {
           <div className={styles.zoneList}>
             {simulation.zoneStatuses.map((zone) => <div key={zone.id} className={styles.zoneGroup}>
               <label className={styles.zone} data-active={zone.active} data-level={zone.state}>
-              {manual ? <input type="checkbox" checked={simulation.manualZoneIds.includes(zone.id)}
-                onChange={(event) => {
-                  if (!event.target.checked && simulation.manualZoneIds.length === 1) simulation.setAutomatic(false);
-                  simulation.setManualZoneIds((current) => event.target.checked
-                    ? [...current, zone.id] : current.filter((id) => id !== zone.id));
-                }} />
-                : <span className={styles.signalDot} aria-hidden="true" />}
-              <span className={styles.zoneName}><strong>{zone.label}</strong>{zone.roiIds.length > 0 && <small>ROI {zone.roiIds.length}개</small>}</span>
-              <span className={styles.zoneReading}><strong>{zone.active ? `${zone.levelDb?.toFixed(1) ?? simulation.levelDb} dB` : "대기"}</strong>
-                {zone.active && zone.roiIds.length > 0 && <small>{STATUS_LABELS[zone.state]}</small>}</span>
+                <span className={styles.zoneName}>
+                  {manual ? <input type="checkbox" checked={simulation.manualZoneIds.includes(zone.id)}
+                    onChange={(event) => {
+                      if (!event.target.checked && simulation.manualZoneIds.length === 1) simulation.setAutomatic(false);
+                      simulation.setManualZoneIds((current) => event.target.checked
+                        ? [...current, zone.id] : current.filter((id) => id !== zone.id));
+                    }} />
+                    : <span className={styles.signalDot} aria-hidden="true" />}
+                  <strong>{zone.label}</strong>
+                  {zone.roiIds.length > 0 && <small>ROI {zone.roiIds.length}개</small>}
+                </span>
+                <span className={styles.zoneReading}><strong>{zone.active ? `${zone.levelDb?.toFixed(1) ?? simulation.levelDb} dB` : "대기"}</strong>
+                  {zone.active && zone.roiIds.length > 0 && <small>{STATUS_LABELS[zone.state]}</small>}</span>
               </label>
               {zone.assessments.length > 1 && <ul className={styles.roiStatuses}>{zone.assessments.map((item) => <li key={item.roiId} data-level={item.state}>
                 <span>{item.name}</span><span>{Number.isFinite(item.value) ? `${item.value.toFixed(1)} dB` : "—"} · {STATUS_LABELS[item.state]}</span>

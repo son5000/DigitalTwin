@@ -18,7 +18,8 @@
 .hero { min-height: 650px; display: grid; grid-template-columns: 42% 58%; gap: 10px; align-items: center; padding: 38px 0 70px; }
 .heroCopy { padding: 20px 24px 20px 5.5%; }
 .eyebrow { font-size: 11px; letter-spacing: .13em; font-weight: 750; color: #66809e; }
-.eyebrow i { width: 7px; height: 7px; display: inline-block; margin-right: 12px; border-radius: 50%; background: #16c8d8; box-shadow: 0 0 0 4px #16c8d824; }
+.eyebrow:has(i) { display: flex; align-items: center; gap: 12px; }
+.eyebrow i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #16c8d8; box-shadow: 0 0 0 4px #16c8d824; }
 .hero h1 { font-size: clamp(38px, 3.4vw, 50px); line-height: 1.3; letter-spacing: -.07em; font-weight: 800; margin: 22px 0 24px; word-break: keep-all; }
 .hero h1 span, .page h2 em { color: #2f6bff; font-style: normal; }
 .heroCopy > p { font-size: 16px; line-height: 1.85; color: #6b7c92; max-width: 450px; word-break: keep-all; }
@@ -38,7 +39,8 @@
 .glassTop b { font-size: 12px; }
 .glassTop small, .glassBottom small { font-size: 10px; color: #a5b3c7; }
 .glassBottom { bottom: 28px; left: 28px; grid-template-columns: auto auto; gap: 8px 15px; align-items: center; }
-.glassBottom span { grid-column: 1 / -1; color: #71e0b5; }
+.glassBottom span { display: inline-flex; align-items: center; gap: 5px; grid-column: 1 / -1; color: #71e0b5; }
+.glassBottom span::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .glassBottom strong { font-size: 24px; line-height: 1; }
 .crosshair { position: absolute; z-index: 1; top: 43%; left: 56%; width: 36px; height: 36px; border: 1px solid #49e5f48c; border-radius: 50%; box-shadow: 0 0 0 8px #16c8d814; }
 .crosshair::before, .crosshair::after { content: ""; position: absolute; background: #75eff8b8; }
@@ -65,7 +67,7 @@
 .eventHeader { display: flex; justify-content: space-between; padding-bottom: 12px; border-bottom: 1px solid #dfe7f0; color: #2f6bff; font-size: 9px; }
 .eventHeader b { color: #344a69; font-size: 10px; }
 .event { display: grid; grid-template-columns: 8px 1fr auto; gap: 8px; align-items: center; padding: 11px 0; border-bottom: 1px solid #e3eaf2; }
-.event > i { width: 6px; height: 6px; border-radius: 50%; background: var(--status-color); }
+.event > i { align-self: start; font-size: 11px; margin-top: calc(.5lh - 3px); width: 6px; height: 6px; border-radius: 50%; background: var(--status-color); }
 .event b { display: block; font-size: 11px; }
 .event small { display: block; font-size: 10px; color: #536681; margin-top: 3px; }
 .event em { color: #344a69; font-size: 10px; font-style: normal; }

@@ -3,7 +3,7 @@
 .launchHeading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .launchHeading span { color: var(--portal-muted, #a9b8c4); }
 .cameraList { display: grid; align-content: start; gap: 4px; min-height: 0; overflow: auto; }
-.launch button { min-height: 32px; padding: 5px 8px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.launch button { min-height: 32px; padding: 5px 8px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .launch button:hover, .launch button[aria-current="true"] { border-color: var(--portal-border, #456071); background: var(--portal-surface, #25343d); }
 .launch button:focus-visible { outline: 2px solid var(--portal-text, #e5edf3); outline-offset: 2px; }
 .launch .moreButton { border-top: 1px solid var(--portal-border, #456071); border-radius: 0; color: var(--portal-muted, #a9b8c4); }
@@ -58,9 +58,9 @@
   border-color: var(--viewer-border, #456071);
   background: var(--viewer-surface, var(--portal-surface, #25343d));
 }
-.previewToolbar .creationBar button:hover { border-color: var(--viewer-accent, #65dbe8); }
+.previewToolbar .creationBar button:hover { border-color: var(--viewer-accent, #76c6ff); }
 .previewToolbar .creationBar button[aria-pressed="true"] {
-  color: var(--viewer-accent, #65dbe8);
+  color: var(--viewer-accent, #76c6ff);
   border-color: currentColor;
   background: var(--viewer-selected, var(--portal-panel, #17242b));
 }
@@ -79,7 +79,7 @@
 .previewColumn .image { box-sizing: border-box; width: 100%; height: 100%; min-height: 0; margin: 0; aspect-ratio: auto; }
 .imagePending { display: grid; place-items: center; box-sizing: border-box; width: calc(100% - 28px); margin: 14px; aspect-ratio: 8 / 5; border: 1px solid var(--portal-border, #456071); border-radius: 5px; background: var(--portal-surface, #25343d); color: var(--portal-muted, #a9b8c4); }
 .previewColumn .imagePending { width: 100%; height: 100%; min-height: 0; margin: 0; aspect-ratio: auto; }
-.loadingDots { display: inline-flex; align-items: center; gap: 8px; height: 24px; color: var(--viewer-accent, var(--portal-cyan, #65dbe8)); }
+.loadingDots { display: inline-flex; align-items: center; gap: 8px; height: 24px; color: var(--viewer-accent, #76c6ff); }
 .loadingDots i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: imageLoadingDot 1.2s ease-in-out infinite; }
 .loadingDots i:nth-child(2) { animation-delay: .15s; }
 .loadingDots i:nth-child(3) { animation-delay: .3s; }
@@ -122,8 +122,8 @@
   text-overflow: ellipsis;
 }
 .scopeTitleRow .editButton { width: 32px; padding: 0; }
-.roiDetails :is(.backButton, .editButton):hover { color: var(--viewer-accent, #65dbe8); background: var(--viewer-selected, var(--portal-surface, #25343d)); }
-.dialog .previewActions .addRegionButton:hover { border-color: var(--viewer-accent, #65dbe8); background: var(--viewer-selected, var(--portal-surface, #25343d)); }
+.roiDetails :is(.backButton, .editButton):hover { color: var(--viewer-accent, #76c6ff); background: var(--viewer-selected, var(--portal-surface, #25343d)); }
+.dialog .previewActions .addRegionButton:hover { border-color: var(--viewer-accent, #76c6ff); background: var(--viewer-selected, var(--portal-surface, #25343d)); }
 .roiDetails > p { margin: 12px 0 0 var(--content-indent); }
 .scopeContent, .regionList { flex: 1 1 auto; min-height: 0; padding-inline-start: var(--content-indent); overflow: auto; }
 .scopeContent { container: camera-roi / inline-size; padding-block: 14px 6px; padding-inline-end: 6px; }
@@ -136,7 +136,7 @@
 .regionName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .regionStatus { display: inline-flex; flex: none; align-items: center; gap: 6px; color: var(--portal-muted, #a9b8c4); font-size: 11px; font-weight: 650; white-space: nowrap; }
 .regionStatus::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.regionStatus[data-status="NORMAL"] { color: #438b7c; }
+.regionStatus[data-status="NORMAL"] { color: var(--viewer-normal, #197442); }
 .regionStatus[data-status="WARNING"] { color: #bd7418; }
 .regionStatus[data-status="DANGER"] { color: #d64747; }
 .emptyRegions { padding: 10px 2px; color: var(--portal-muted, #a9b8c4); font-size: 12px; }
@@ -147,7 +147,7 @@
 .image { position: relative; width: calc(100% - 28px); margin: 14px; aspect-ratio: 8 / 5; overflow: hidden; border: 1px solid var(--portal-border, #456071); border-radius: 5px; touch-action: none; cursor: default; }
 .image[data-drawing="true"] { cursor: crosshair; user-select: none; -webkit-user-select: none; }
 .image img { display: block; width: 100%; height: 100%; object-fit: fill; user-select: none; pointer-events: none; }
-.selection { position: absolute; border: 2px solid #40c3e3; background: rgb(64 195 227 / 18%); pointer-events: none; }
+.selection { position: absolute; border: 2px solid var(--viewer-sky, #50adff); background: color-mix(in srgb, var(--viewer-sky, #50adff) 18%, transparent); pointer-events: none; }
 .dialog .savedRegion { position: absolute; display: block; min-height: 0; padding: 0; border: 1px solid #e5b45c; border-radius: 0; background: rgb(229 180 92 / 14%); }
 .dialog button.savedRegion { cursor: pointer; }
 .dialog button.savedRegion:hover, .dialog button.savedRegion[aria-pressed="true"] { border: 2px solid #f3c66e; background: rgb(229 180 92 / 24%); }
@@ -156,20 +156,16 @@
 .canvasPrompt { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); padding: 6px 10px; border-radius: 5px; background: rgb(10 20 30 / 80%); color: #fff; font-size: 12px; pointer-events: none; }
 .feedback { margin: 0 14px 14px; color: var(--portal-muted, #a9b8c4); font-size: 12px; }
 .launch, .dialog[data-editor="false"] { border-color: var(--viewer-border, #456071); background: var(--viewer-panel-surface, var(--portal-panel, #17242b)); box-shadow: inset 0 1px 0 var(--viewer-highlight, transparent), var(--viewer-panel-shadow, 0 16px 45px rgb(0 0 0 / 25%)); border-radius: 14px; }
-.launch button:hover, .launch button[aria-current="true"] { border-color: transparent var(--viewer-accent, #65dbe8) var(--viewer-accent, #65dbe8) transparent; background: var(--viewer-selected, var(--portal-surface, #25343d)); }
+.launch button:hover, .launch button[aria-current="true"] { border-color: transparent var(--viewer-accent, #76c6ff) var(--viewer-accent, #76c6ff) transparent; background: var(--viewer-selected, var(--portal-surface, #25343d)); }
 .dialog[data-editor="false"] .dialogHeader { background: var(--viewer-surface, var(--portal-panel, #17242b)); border-bottom-color: var(--viewer-border, #456071); }
 .dialog[data-editor="false"] :is(.headerButton, .addRegionButton, select) { border-color: var(--viewer-border, #456071); background: var(--viewer-surface, var(--portal-surface, #25343d)); border-radius: 8px; }
-.dialog[data-editor="false"] .headerActions button:hover { border-color: transparent var(--viewer-accent, #65dbe8) var(--viewer-accent, #65dbe8) transparent; background: var(--viewer-selected, var(--portal-surface, #25343d)); }
+.dialog[data-editor="false"] .headerActions button:hover { border-color: transparent var(--viewer-accent, #76c6ff) var(--viewer-accent, #76c6ff) transparent; background: var(--viewer-selected, var(--portal-surface, #25343d)); }
 .dialog[data-editor="false"] .displaySwitch button[aria-pressed="true"] {
-  color: #76c6ff;
-  background: linear-gradient(145deg, #20466d, #162e49);
+  color: var(--viewer-accent);
+  background: var(--viewer-selected);
   box-shadow: inset -1px -1px 0 var(--viewer-border, #456071);
 }
-[data-theme="light"] .dialog[data-editor="false"] .displaySwitch button[aria-pressed="true"] {
-  color: #1264b2;
-  background: linear-gradient(145deg, #eaf4ff, #d5e9ff);
-}
-.dialog[data-editor="false"] :focus-visible, .launch button:focus-visible { outline: 2px solid var(--viewer-accent, #65dbe8); outline-offset: 3px; }
+.dialog[data-editor="false"] :focus-visible, .launch button:focus-visible { outline: 2px solid var(--viewer-accent, #76c6ff); outline-offset: 3px; }
 @media (max-height: 760px) { .previewColumn { gap: 5px; padding: 7px; } .roiDetails { padding: 6px 8px; } .scopeTitleRow { padding-block: 2px 6px; } .scopeContent { padding-block-start: 10px; } }
 @media (max-width: 760px) { .dialog[data-editor="true"] { width: calc(100% - 24px); } }
 @container (max-width: 760px) or (max-height: 425px) {
@@ -185,5 +181,5 @@
 
 .launch button, .dialog .regionList button { transition: background-color .12s ease, color .12s ease; }
 .launch button:active, .dialog .regionList button:active { background: var(--viewer-selected, var(--portal-surface)); }
-.launch button[aria-current="true"] { box-shadow: inset 2px 0 var(--viewer-accent, #65dbe8); border-color: transparent; }
+.launch button[aria-current="true"] { box-shadow: inset 2px 0 var(--viewer-accent, #76c6ff); border-color: transparent; }
 @media (prefers-reduced-motion: reduce) { .launch button, .dialog .regionList button { transition: none; } }

@@ -1,40 +1,177 @@
 .layout {
+  --alarm-warning: #bd7418;
+  --alarm-danger: #d64747;
+  --menu-selected: color-mix(in srgb, var(--viewer-accent) 12%, var(--portal-panel));
+  --menu-hover: color-mix(in srgb, var(--viewer-sky) 18%, var(--portal-panel));
+  --menu-pressed: color-mix(in srgb, var(--viewer-sky) 26%, var(--portal-panel));
+  --viewer-control-height: 44px;
+  --panel-top: var(--overlay-top);
+  --panel-bottom: calc(var(--overlay-bottom) + var(--controls-offset));
+  --panel-max-height: none;
   --world-menu-width: 120px;
-  --world-handle-width: 28px;
   --world-menu-gap: 12px;
-  --world-menu-end: calc(max(var(--world-menu-gap), env(safe-area-inset-left)) + var(--world-menu-width));
-  --overlay-left: calc(var(--world-menu-end) + var(--world-handle-width) + var(--world-menu-gap));
+  --world-menu-left: max(var(--world-menu-gap), env(safe-area-inset-left));
+  --overlay-left: calc(var(--world-menu-left) + var(--world-menu-width) + var(--world-menu-gap));
   --overlay-right: max(12px, env(safe-area-inset-right));
   --overlay-top: max(12px, env(safe-area-inset-top));
   --overlay-bottom: max(12px, env(safe-area-inset-bottom));
   --viewer-panel-width: min(320px, calc(100% - var(--overlay-left) - var(--overlay-right)));
   --controls-offset: 62px;
-  --tools-offset: 48px;
+  --tools-offset: 54px;
   position: absolute;
   inset: 0;
 }
-.layout[data-menu-collapsed="true"] { --world-menu-end: env(safe-area-inset-left, 0px); }
 .world { position: absolute; inset: 0; min-width: 0; min-height: 0; background: var(--portal-bg); }
-.layout > aside { position: absolute; z-index: 33; top: var(--overlay-top); bottom: calc(var(--overlay-bottom) + var(--controls-offset)); left: var(--overlay-left); width: min(260px, calc(100% - var(--overlay-left) - var(--overlay-right))); min-height: 0; border-radius: 3px; box-shadow: none; background: var(--portal-panel); }
-.panelHost { position: absolute; z-index: 25; display: none; top: calc(var(--overlay-top) + var(--tools-offset)); right: var(--overlay-right); bottom: calc(var(--overlay-bottom) + var(--controls-offset)); width: var(--viewer-panel-width); min-width: 0; min-height: 0; }
+.layout > aside, .panelHost {
+  position: absolute;
+  top: var(--panel-top);
+  bottom: var(--panel-bottom);
+  max-height: var(--panel-max-height);
+  min-height: 0;
+  box-sizing: border-box;
+}
+.layout > aside {
+  z-index: 33;
+  left: var(--overlay-left);
+  width: min(260px, calc(100% - var(--overlay-left) - var(--overlay-right)));
+  box-shadow: none;
+  background: var(--portal-panel);
+}
+.panelHost {
+  z-index: 25;
+  display: none;
+  right: var(--overlay-right);
+  width: var(--viewer-panel-width);
+  min-width: 0;
+  pointer-events: none;
+}
 .layout[data-panel="true"] > .panelHost { display: flex; }
-.panelHost { pointer-events: none; }
+.panelHost:has(> [data-section="ALARMS"]) { z-index: 35; }
+.layout:has(.sceneTools > [data-pending-alarm="WARNING"]) { --alarm-color: var(--alarm-warning); }
+.layout:has(.sceneTools > [data-pending-alarm="DANGER"]) { --alarm-color: var(--alarm-danger); }
+.layout:has(.sceneTools > [data-pending-alarm])::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  border: 5px solid var(--alarm-color);
+  box-shadow: inset 0 0 18px color-mix(in srgb, var(--alarm-color) 50%, transparent);
+  animation: alarmPulse 1.5s ease-in-out infinite;
+}
+@keyframes alarmPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .22; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .layout:has(.sceneTools > [data-pending-alarm])::after { animation: none; }
+}
 .panelHost > aside { pointer-events: auto; }
+
+.sceneTools, .controlDock {
+  position: absolute;
+  z-index: 26;
+  display: flex;
+  pointer-events: none;
+}
 .sceneTools:empty { display: none; }
-.sceneTools { position: absolute; z-index: 26; top: var(--overlay-top); left: var(--overlay-left); right: var(--overlay-right); pointer-events: none; }
-.layout[data-sidebar="true"] .sceneTools { left: calc(var(--overlay-left) + 272px); }
-.sceneTools > div { position: static; max-width: none; gap: 8px; justify-content: flex-end; font-size: 12px; }
-.sceneTools button { min-height: 40px; pointer-events: auto; }
-.controlDock { --color-heading: var(--portal-text); --color-input: var(--portal-surface); --color-border: var(--portal-border); --color-border-strong: var(--portal-border); --color-surface-overlay: var(--portal-panel); --color-accent: var(--portal-blue); --state-selected: var(--portal-surface); --viewer-control-height: 32px; position: absolute; z-index: 26; left: var(--overlay-left); right: var(--overlay-right); bottom: var(--overlay-bottom); display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: 8px; min-width: 0; pointer-events: none; }
+.sceneTools {
+  --action-width: 80px;
+  top: var(--overlay-top);
+  inset-inline: 0;
+  justify-content: center;
+}
+.sceneTools > div { position: static; max-width: none; flex-wrap: nowrap; gap: 0; }
+.controlDock {
+  --viewer-selected: var(--menu-selected);
+  --viewer-panel-surface: var(--portal-panel);
+  --color-heading: var(--portal-text);
+  --color-input: var(--portal-surface);
+  --color-border: var(--portal-border);
+  --color-accent: var(--viewer-accent);
+  --state-selected: var(--menu-selected);
+  left: var(--overlay-left);
+  right: var(--overlay-right);
+  bottom: var(--overlay-bottom);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
 .controlItems { display: contents; }
-.controlDock [data-viewer-control] { position: relative; inset: auto; min-width: 0; max-width: 100%; margin: 0; border-radius: 6px; font-size: 12px; pointer-events: auto; }
-.controlDock [data-viewer-control="layers"] { order: 0; flex: 0 0 auto; padding: 0; }
-.controlDock [data-viewer-control="doors"] { order: 1; flex: 0 1 auto; height: var(--viewer-control-height); gap: 8px; padding: 0; scroll-padding: 0; scrollbar-width: thin; }
-.controlDock [data-viewer-control="doors"] button { min-height: var(--viewer-control-height); height: var(--viewer-control-height); flex: 0 0 auto; }
-.controlDock > div:last-child { position: static; order: 2; height: var(--viewer-control-height); margin-left: 0; padding: 0; flex-shrink: 0; border-radius: 6px; box-shadow: none; pointer-events: auto; }
-.controlDock > div:last-child button { width: calc(var(--viewer-control-height) - 2px); height: calc(var(--viewer-control-height) - 2px); font-size: 18px; }
-.controlDock > div:last-child output { min-width: 52px; font-size: 12px; }
-.panelHost h2 { overflow-wrap: anywhere; }
+.controlDock [data-viewer-control] {
+  position: relative;
+  inset: auto;
+  max-width: 100%;
+  font-size: 13px;
+  pointer-events: auto;
+}
+.controlDock [data-viewer-control="layers"] { order: 0; }
+.controlDock [data-viewer-control="doors"] { order: 1; }
+.zoom { order: 2; display: flex; align-items: center; }
+
+/* 가로 메뉴는 구분선을 세로로, 선택 표시는 아래쪽으로 배치한다. */
+.layout :is(.sceneTools > div, [data-viewer-control="layers"], [data-viewer-control="doors"] > div, .zoom) {
+  pointer-events: auto;
+  background: var(--portal-panel);
+  border: 1px solid var(--viewer-border);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+  & > button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: var(--action-width, 44px);
+    min-height: var(--viewer-control-height);
+    padding: 0 14px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--viewer-ink);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+    letter-spacing: -.01em;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color .14s ease, box-shadow .14s ease;
+  }
+  & > button + button { border-inline-start: 1px solid var(--portal-border); }
+  & > button:is([aria-pressed="true"], [aria-expanded="true"]) {
+    background: var(--menu-selected);
+    box-shadow: inset 0 -3px var(--viewer-accent);
+    font-weight: 600;
+  }
+  @media (hover: hover) {
+    & > button:hover:enabled { background: var(--menu-hover); color: var(--viewer-accent); }
+  }
+  & > button:active:enabled { background: var(--menu-pressed); }
+  & > button:focus-visible { outline: 2px solid var(--viewer-accent); outline-offset: -3px; }
+  & > button:disabled { opacity: .5; cursor: default; }
+  @media (prefers-reduced-motion: reduce) {
+    & > button { transition: none; }
+  }
+}
+.layout .controlDock [data-viewer-control="doors"] button[aria-expanded] { padding-inline: 0; }
+.layout .controlDock .zoom button { padding: 0; font-size: 19px; }
+.zoom output {
+  display: grid;
+  place-items: center;
+  min-width: 54px;
+  height: var(--viewer-control-height);
+  border-inline: 1px solid var(--portal-border);
+  color: var(--viewer-ink);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.controlDock:has([data-viewer-layer-panel], [data-viewer-control="doors"] section) { z-index: 34; }
+.controlDock [data-viewer-layer-panel] {
+  border-color: color-mix(in srgb, var(--viewer-accent) 48%, var(--portal-border));
+  box-shadow: var(--viewer-panel-shadow);
+}
+.controlDock [data-viewer-layer-panel] header button:hover { color: var(--viewer-accent); background: var(--menu-hover); }
+.controlDock section small { color: var(--viewer-muted); }
+.layout .panelHost :is(button, summary, input, select):focus-visible { outline: 2px solid var(--viewer-accent); outline-offset: 3px; }
+.panelHost h2 { min-width: 0; }
 
 /* 월드의 패널·목록과 레이아웃 밖에 표시되는 안내 팝업. 상시 도구와 상태 표시점은 제외한다. */
 .layout :is(aside, nav[data-camera-safe-ui], dialog, [role="dialog"], [data-viewer-control] > section, [role="alert"], [role="status"]),
@@ -49,40 +186,6 @@
   }
 }
 
-/* Viewer-only chrome: shared editor controls keep their own layout and theme. */
-.layout .sceneTools button,
-.layout .controlDock [data-viewer-control="doors"] section button,
-.layout .controlDock > div:last-child {
-  color: var(--viewer-ink);
-  border: 1px solid var(--viewer-border);
-  border-radius: 10px;
-  background: var(--viewer-surface);
-  border-top-color: transparent; border-left-color: transparent; box-shadow: 2px 3px 8px rgb(0 0 0 / 12%);
-  transition: border-color .18s ease, color .18s ease, box-shadow .18s ease;
-}
-.layout .sceneTools button { font-weight: 500; letter-spacing: -.01em; }
-.layout .sceneTools button > svg { color: #76c6ff; }
-[data-theme="light"] .layout .sceneTools button > svg { color: #1264b2; }
-.layout .sceneTools button:not(:disabled):hover,
-.layout .controlDock [data-viewer-control="doors"] section button:not(:disabled):hover {
-  border-color: transparent var(--viewer-accent) var(--viewer-accent) transparent;
-  background: var(--viewer-selected);
-}
-.layout .sceneTools button:is([aria-pressed="true"], [aria-expanded="true"]),
-.layout .controlDock [data-viewer-control="doors"] button:is([aria-pressed="true"], [aria-pressed="mixed"]) {
-  color: var(--viewer-accent);
-  border-color: transparent var(--viewer-accent) var(--viewer-accent) transparent;
-  background: var(--viewer-selected);
-  box-shadow: 2px 3px 8px rgb(0 0 0 / 16%);
-}
-.layout .sceneTools button:active:not(:disabled),
-.layout .controlDock button:active:not(:disabled) { box-shadow: inset -1px -1px 2px rgb(0 0 0 / 16%); }
-.layout :is(.sceneTools, .controlDock, .panelHost) :is(button, summary, input, select):focus-visible { outline: 2px solid var(--viewer-accent); outline-offset: 3px; }
-.layout .controlDock input { accent-color: var(--viewer-accent); }
-.layout .controlDock [data-viewer-control="doors"] button small { color: var(--viewer-muted); }
-.layout .controlDock > div:last-child button { color: var(--viewer-ink); border-radius: 9px; }
-.layout .controlDock > div:last-child button:hover:not(:disabled) { background: var(--viewer-selected); color: var(--viewer-accent); }
-.layout .controlDock > div:last-child output { color: var(--viewer-muted); border-inline: 1px solid var(--viewer-border); }
 .layout .panelHost > aside {
   border: 1px solid var(--viewer-border);
   border-radius: 3px;
@@ -94,42 +197,35 @@
 .layout .panelHost :is(button[data-viewer-action], select) { border-color: var(--viewer-border); background: var(--viewer-surface); color: var(--viewer-ink); border-radius: 8px; }
 .layout .panelHost button[data-viewer-action]:not(:disabled):hover { border-color: transparent var(--viewer-accent) var(--viewer-accent) transparent; background: var(--viewer-selected); }
 .layout .panelHost button[data-viewer-action][aria-pressed="true"] { color: var(--viewer-accent); border-color: transparent var(--viewer-accent) var(--viewer-accent) transparent; background: var(--viewer-selected); }
-.layout .panelHost input { accent-color: var(--viewer-accent); }
 
-@media (prefers-reduced-motion: reduce) {
-  .layout .sceneTools button, .layout .controlDock [data-viewer-control], .layout .controlDock button, .layout .controlDock > div:last-child { transition: none; }
+/* 중앙 메뉴가 좌우 패널에 닿기 시작하면 두 패널을 함께 내린다. */
+@media (max-width: 1160px) {
+  .layout { --panel-top: calc(var(--overlay-top) + var(--tools-offset)); }
 }
-
 @media (max-width: 1100px) {
   .layout { --world-menu-width: 56px; }
-  .layout > aside { top: calc(var(--overlay-top) + var(--tools-offset)); }
-  .layout[data-sidebar="true"] .sceneTools { left: var(--overlay-left); }
 }
-
 @media (max-width: 760px) {
-  .layout { --world-menu-gap: 8px; --overlay-right: max(8px, env(safe-area-inset-right)); }
-  .layout > aside, .panelHost { max-height: 45dvh; width: calc(100% - var(--overlay-left) - var(--overlay-right)); }
-  .sceneTools button { flex: 1 1 auto; }
-  .controlDock [data-viewer-control="doors"] { flex: 1 1 160px; }
+  .layout { --panel-max-height: 45dvh; --world-menu-gap: 8px; --overlay-right: max(8px, env(safe-area-inset-right)); }
+  .layout > aside, .panelHost { width: calc(100% - var(--overlay-left) - var(--overlay-right)); }
+  .sceneTools { --action-width: 68px; }
+  .layout .controlDock [data-viewer-control] > button,
+  .layout .controlDock [data-viewer-control] > div > button:first-child { padding-inline: 8px; font-size: 12px; }
 }
-
+@media (max-width: 350px) {
+  .layout .controlDock [data-viewer-control] > button,
+  .layout .controlDock [data-viewer-control] > div > button:first-child { padding-inline: 3px; gap: 3px; }
+}
 @media (min-width: 561px) and (max-width: 760px) {
   .layout[data-camera-list="true"][data-panel="true"] { --viewer-panel-width: min(320px, calc(100% - var(--overlay-left) - var(--overlay-right) - 220px)); }
   .layout[data-camera-list="true"][data-panel="true"] > .panelHost { width: var(--viewer-panel-width); }
 }
-
 @media (max-width: 560px) {
-  .layout[data-camera-list="true"][data-panel="true"] > .panelHost { top: calc(var(--overlay-top) + var(--tools-offset) + min(33vh, 280px) + 16px); }
+  .layout[data-camera-list="true"][data-panel="true"] { --panel-top: calc(var(--overlay-top) + var(--tools-offset) + min(33vh, 280px) + 16px); }
 }
-
-@media (pointer: coarse) {
-  .layout { --world-handle-width: 36px; }
-  .controlDock { --viewer-control-height: 44px; }
-  .sceneTools button { min-height: 44px; }
-}
-
 @media (min-width: 600px) and (max-width: 760px) and (max-height: 500px) {
-  .layout > aside, .panelHost { width: 260px; max-height: none; }
+  .layout { --panel-max-height: none; }
+  .layout > aside, .panelHost { width: 260px; }
 }
 .toolbar { position: absolute; z-index: 20; top: 82px; left: 80px; right: 12px; border-radius: 12px; flex-wrap: wrap; min-height: 58px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 18px; border-bottom: 1px solid var(--portal-border); background: var(--portal-header); }
 .toolbar button { min-height: 34px; padding: 0 12px; border: 1px solid var(--portal-border); border-radius: 7px; background: var(--portal-surface); color: var(--portal-muted); font-size: 11px; }
@@ -140,24 +236,22 @@
 .scene { position: absolute; inset: 0; min-width: 0; min-height: 0; overflow: hidden; }
 .scene > section { width: 100%; height: 100%; }
 .loadingTools { display: contents; }
-.loadingTools .sceneTools { display: flex; justify-content: flex-end; gap: 8px; }
+.loadingTools .sceneTools { gap: 1px; }
 .loadingTools i, .loadingSidebar > :is(i, div:empty) {
   display: block;
   border-radius: 4px;
   background: color-mix(in srgb, var(--portal-muted) 17%, var(--portal-panel));
 }
-.loadingTools .sceneTools i { width: 78px; height: 40px; }
-.loadingTools .sceneTools i:last-child { width: 40px; }
+.loadingTools .sceneTools i { width: 80px; height: var(--viewer-control-height); }
 .loadingTools .controlDock i { width: 112px; height: var(--viewer-control-height); }
 .loadingSidebar > div:empty { aspect-ratio: 16 / 10; margin: 14px; }
 .loadingSidebar > i { margin: 8px 14px; height: 12px; width: 68%; }
 .loadingSidebar > i:last-child { width: 47%; }
 @media (max-width: 1100px) {
   .layout > .loadingSidebar { display: none; }
-  .layout .loadingTools .sceneTools { left: var(--overlay-left); }
 }
 @media (max-width: 560px) {
-  .loadingTools .sceneTools i { width: 15vw; }
+  .loadingTools .sceneTools i { width: 68px; }
   .loadingTools .controlDock i { width: 23vw; }
 }
 .worldFooter { position: absolute; z-index: 20; left: 80px; right: 12px; bottom: 78px; border-radius: 12px; min-height: 38px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 18px; border-top: 1px solid var(--portal-border); color: var(--portal-muted); background: var(--portal-header); font-size: 10px; }
@@ -173,14 +267,13 @@
 .summaryGrid dt { color: var(--portal-muted); font-size: 10px; }
 .summaryGrid dd { margin: 5px 0 0; color: var(--portal-text); font-size: 19px; font-weight: 600; }
 .empty { margin: 12px 0; padding: 0 8px; color: var(--portal-muted); font-size: 11px; line-height: 1.7; }
-.dataStatus { display: flex; align-items: flex-start; gap: 10px; margin-top: 12px; padding: 8px 10px; border-left: 2px solid var(--portal-border); background: var(--portal-surface); }
-.dataStatus > i { width: 7px; height: 7px; flex: 0 0 7px; margin-top: 6px; border-radius: 50%; background: var(--portal-muted); }
-.liveConnection[data-status="CONNECTED"] { color: #3aa987; }
-.dataStatus[data-status="NORMAL"] > i { background: #3aa987; }
+.dataStatus { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 8px 10px; border-left: 2px solid var(--portal-border); background: var(--portal-surface); }
+.dataStatus > i { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: var(--portal-muted); }
+.liveConnection[data-status="CONNECTED"] { color: var(--viewer-normal); }
+.dataStatus[data-status="NORMAL"] > i { background: var(--viewer-normal); }
 .dataStatus[data-status="WARNING"] > i, .dataStatus[data-status="RECONNECTING"] > i { background: #bd8a32; }
 .dataStatus[data-status="DANGER"] > i, .dataStatus[data-status="ERROR"] > i { background: #d2625d; }
-.dataStatus strong { color: var(--portal-text); font-size: 11px; }
-.dataStatus p { margin: 5px 0 0; color: var(--portal-muted); font-size: 10px; line-height: 1.6; }
+.dataStatus strong { min-width: 0; color: var(--portal-text); font-size: 11px; }
 .trendEmpty { display: grid; place-items: center; min-height: 104px; margin-top: 14px; padding: 12px; border: 1px dashed var(--portal-border); border-radius: 8px; color: var(--portal-muted); font-size: 11px; text-align: center; }
 .sensorList { display: grid; gap: 0; margin: 12px 0 0; padding: 0; list-style: none; }
 .sensorList button { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 9px; border: 0; border-bottom: 1px solid var(--portal-border); border-radius: 0; text-align: left; }
@@ -188,12 +281,12 @@
 .sensorList button:active { background: var(--viewer-selected); }
 .sensorList button:hover { background: var(--portal-surface); }
 .sensorList button[aria-pressed="true"] { box-shadow: inset 2px 0 var(--viewer-accent); background: var(--portal-surface); }
-.sensorList span { min-width: 0; color: var(--portal-text); font-size: 12px; overflow-wrap: anywhere; }
+.sensorList span { min-width: 0; color: var(--portal-text); font-size: 12px; }
 .sensorList small { display: block; margin-top: 3px; color: var(--portal-muted); font-size: 11px; }
 .sensorList em { flex-shrink: 0; color: var(--portal-muted); font-size: 11px; font-style: normal; }
 .buildingControls label { display: block; margin: 12px 0; color: var(--portal-muted); font-size: 11px; }
 .buildingControls output { float: right; color: var(--portal-text); }
-.buildingControls input { display: block; width: 100%; margin-top: 8px; accent-color: var(--portal-blue); }
+.buildingControls input { display: block; width: 100%; margin-top: 8px; }
 .buildingControls > div { display: flex; flex-wrap: wrap; gap: 6px; }
 .buildingControls button { border: 1px solid var(--portal-border); border-radius: 6px; background: var(--portal-surface); padding: 7px; font-size: 10px; cursor: pointer; }
 .buildingControls button:disabled { opacity: 0.5; cursor: default; }

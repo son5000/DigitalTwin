@@ -8,7 +8,7 @@
 .items button { display: grid; min-height: var(--catalog-item-height); grid-template-columns: var(--catalog-icon-size) minmax(0, 1fr); padding: 4px 6px; align-items: center; gap: 6px; border: 1px solid transparent; border-radius: 3px; color: var(--color-text-muted); text-align: left; }
 .items button:hover { border-color: var(--color-border); background: var(--state-hover); }
 .items button.active { border-color: var(--state-selected-border); color: var(--color-heading); background: var(--state-selected); box-shadow: inset 2px 0 var(--color-accent); }
-.items button > span:nth-child(2) { overflow: hidden; font-size: var(--editor-font-size-xs); font-weight: var(--editor-font-weight-medium); overflow-wrap: anywhere; }
+.items button > span:nth-child(2) { overflow: hidden; font-size: var(--editor-font-size-xs); font-weight: var(--editor-font-weight-medium); }
 .items button small { color: var(--color-text-faint); font-size: 12px; }
 .icon { display: grid; width: var(--catalog-icon-size); height: var(--catalog-icon-size); place-items: center; border: 1px solid var(--color-border); border-radius: 3px; color: var(--color-accent-strong); background: var(--color-input); }
 .items p { margin: 0; padding: 8px; color: var(--color-text-faint); font-size: var(--editor-font-size-xs); text-align: center; }
@@ -21,4 +21,4 @@
 .filters label { display: flex; min-height: 28px; align-items: center; gap: 5px; color: var(--color-text-muted); font-size: var(--editor-font-size-xs); }
 .filters input { accent-color: var(--color-accent); }
 
-.items button small { grid-column: 2; overflow-wrap: anywhere; }
+.items button small { grid-column: 2; }

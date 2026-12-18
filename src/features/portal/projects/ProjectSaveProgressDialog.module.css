@@ -11,7 +11,7 @@
 .dialog::backdrop { background: #0c1d3a80; }
 .dialog h2 { margin: 18px 0 12px; font-size: 18px; line-height: 1.5; }
 .dialog p { font-size: 14px; line-height: 1.7; margin: 12px 0 0; }
-.stage { color: var(--color-accent-strong, #285a9d); font-weight: 600; overflow-wrap: anywhere; }
+.stage { color: var(--color-accent-strong, #285a9d); font-weight: 600; }
 .notice { padding: 10px 12px; background: var(--color-input, #edf3fc); border-radius: 8px; }
 .spinner { display: block; width: 26px; height: 26px; border: 3px solid #dbe7f6; border-top-color: #3566a8; border-radius: 50%; animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }

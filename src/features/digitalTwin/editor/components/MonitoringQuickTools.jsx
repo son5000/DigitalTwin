@@ -1,7 +1,16 @@
-import { BellIcon } from "@/components/icons/actionIcons";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { hasNewAlarm, pendingAlarms } from "../model/viewerAlarms.js";
 import styles from "./MonitoringRoiWorkspace.module.css";
 
-export default function MonitoringQuickTools({ panel, thermalActive, alarms, readKey, disabled, onPanelChange, onThermalToggle }) {
+export default function MonitoringQuickTools({ panel, thermalActive, alarms, readKey, disabled, onPanelChange, onThermalToggle, deferAlert, onAlert }) {
+  const previous = useRef(new Map());
+  const { levels, severity } = useMemo(() => pendingAlarms(alarms), [alarms]);
+  useEffect(() => {
+    if (disabled || deferAlert) return;
+    const shouldOpen = hasNewAlarm(previous.current, levels);
+    previous.current = levels;
+    if (shouldOpen && panel !== "ALARMS") onAlert();
+  }, [levels, disabled, deferAlert, onAlert, panel]);
   const [seen, setSeen] = useState(() => {
     try { return new Set(JSON.parse(localStorage.getItem(readKey) || "[]")); }
     catch { return new Set(); }
@@ -18,10 +27,11 @@ export default function MonitoringQuickTools({ panel, thermalActive, alarms, rea
       try { localStorage.setItem(readKey, JSON.stringify([...seen])); } catch { /* Retain read state in memory. */ }
     }
   }, [readKey, seen]);
-  return <div className={styles.panelTools} data-viewer-actions role="group" aria-label="관측 도구">
+  return <div className={styles.panelTools} role="group" aria-label="관측 도구" data-pending-alarm={severity}>
+    {onThermalToggle && <>
     <button type="button" className={styles.quickTool} aria-expanded={panel === "AUDIO"} disabled={disabled} onClick={() => onPanelChange(panel === "AUDIO" ? null : "AUDIO")} title="위치 또는 ROI의 초음파 데이터"><span>초음파</span></button>
     <button type="button" className={styles.quickTool} aria-pressed={thermalActive} aria-expanded={panel === "THERMAL"} disabled={disabled} onClick={onThermalToggle} title={thermalActive ? "열화상 끄기" : "열화상 켜기"}><span>열화상</span></button>
-    <button type="button" className={styles.quickTool} aria-expanded={panel === "ALARMS"} disabled={disabled} onClick={() => onPanelChange(panel === "ALARMS" ? null : "ALARMS")} aria-label={`알림, 읽지 않은 알림 ${alarmCount}건`} title={`읽지 않은 알림 ${alarmCount}건`}><BellIcon />{alarmCount > 0 && <small aria-hidden="true" className={styles.alarmCount}>{alarmCount > 99 ? "99+" : alarmCount}</small>}</button>
+    </>}
+    <button type="button" className={styles.quickTool} aria-expanded={panel === "ALARMS"} disabled={disabled} onClick={() => onPanelChange(panel === "ALARMS" ? null : "ALARMS")} aria-label={`알림, 읽지 않은 알림 ${alarmCount}건`} title={`읽지 않은 알림 ${alarmCount}건`}><span>알림</span>{alarmCount > 0 && <small aria-hidden="true" className={styles.alarmCount}>{alarmCount > 99 ? "99+" : alarmCount}</small>}</button>
   </div>;
 }
-import { useEffect, useState } from "react";

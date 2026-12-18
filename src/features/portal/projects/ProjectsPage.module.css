@@ -35,14 +35,14 @@
 .filePicker:focus-within { outline: 2px solid var(--action); outline-offset: 2px; }
 .filePicker .fileInput { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .fileInput:disabled { cursor: wait; }
-.bundleMessage { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--line); color: var(--ink); font-size: 13px; overflow-wrap: anywhere; }
+.bundleMessage { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--line); color: var(--ink); font-size: 13px; }
 .bundleMessage[data-error="true"] { color: #942e29; }
 .importDialog { box-sizing: border-box; width: min(440px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow: auto; margin: auto; padding: 22px; border: 1px solid var(--line); border-top: 3px solid var(--action); border-radius: 4px; background: white; color: var(--ink); }
 .importDialog::backdrop { background: #102a4659; }
 .importDialog h2 { margin: 0; font-size: 20px; }
 .importSummary { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 14px; margin-block: 16px 12px; }
 .importSummary .thumbnail { width: 96px; height: 72px; }
-.importSummary strong { display: block; overflow-wrap: anywhere; }
+.importSummary strong { display: block; }
 .importSummary span, .importDialog p { color: var(--muted); font-size: 13px; }
 .importDialog p { margin: 0; line-height: 1.55; }
 .importActions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
@@ -78,7 +78,7 @@
 .cardBody { display: flex; flex: 1; flex-direction: column; gap: 14px; padding: 16px; border-top: 1px solid #cbd4dc; }
 .cardInfo { min-width: 0; }
 .cardHeading { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 8px; }
-.cardHeading h2 { flex: 1 1 140px; min-width: 0; margin: 0; font-size: 18px; font-weight: 400; line-height: 1.5; overflow-wrap: anywhere; }
+.cardHeading h2 { flex: 1 1 140px; min-width: 0; margin: 0; font-size: 18px; font-weight: 400; line-height: 1.5; }
 .status { align-self: center; color: var(--ink); font-size: 12px; font-weight: 400; white-space: nowrap; }
 .status[data-needs-save="true"] { color: #754e12; }
 .cardMeta { font-variant-numeric: tabular-nums; display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 9px; color: #65768d; font-size: 12px; line-height: 1.6; }
@@ -98,7 +98,7 @@
 .deleteDialog { box-sizing: border-box; width: min(440px, calc(100% - 32px)); margin: auto; padding: 26px; border: 1px solid #dbe5f2; border-radius: 14px; background: #fff; color: #0b1730; color-scheme: light; box-shadow: 0 20px 60px #0f172a33; }
 .deleteDialog::backdrop { background: #071a32a6; }
 .deleteDialog h2 { margin: 0 0 12px; font-size: 20px; }
-.deleteDialog p { margin: 0; color: #536681; font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.deleteDialog p { margin: 0; color: #536681; font-size: 14px; line-height: 1.7; }
 .deleteDialog p strong { color: #0b1730; }
 .deleteDialog .deleteError { margin-top: 16px; color: #a12d35; }
 .deleteActions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }

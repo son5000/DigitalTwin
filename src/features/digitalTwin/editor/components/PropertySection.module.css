@@ -3,8 +3,8 @@
 .section summary::-webkit-details-marker { display: none; }
 .section summary:hover { background: var(--state-hover); }
 .section summary:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
-.section summary > span:first-child { overflow-wrap: anywhere; }
-.section summary small { grid-column: 1; grid-row: 2; color: var(--color-text-muted); font-size: var(--editor-font-size-xs); font-weight: var(--font-weight-regular); overflow-wrap: anywhere; }
+.section summary > span:first-child { min-width: 0; }
+.section summary small { grid-column: 1; grid-row: 2; color: var(--color-text-muted); font-size: var(--editor-font-size-xs); font-weight: var(--font-weight-regular); }
 .chevron { grid-column: 2; grid-row: 1; color: var(--color-text-muted); transition: transform 140ms ease; }
 .section[open] > summary { background: var(--color-surface-raised); }
 .section[open] > summary .chevron { transform: rotate(180deg); }

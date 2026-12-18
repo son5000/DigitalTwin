@@ -43,12 +43,36 @@ export function openViewerEvents() {
   return new WebSocket(viewerEventsUrl());
 }
 
+const alarmLevels = { WARNING: "WARNING", MAJOR: "DANGER", CRITICAL: "DANGER", DANGER: "DANGER" };
+
+// A single enclosure alarm can occur in more than one camera snapshot.
+export function enclosureAlarms(equipmentId, snapshots) {
+  const events = new Map();
+  for (const alarm of snapshots.flatMap((snapshot) => snapshot.alarms)) {
+    const severity = alarmLevels[alarm.severity];
+    if (!severity || !["OPEN", "ACKED"].includes(alarm.state)) continue;
+    const serverId = alarm.id ?? alarm.alarm_id ?? alarm.alarmId;
+    const occurredAt = alarm.occurred_at ?? alarm.occurredAt ?? alarm.opened_at ?? alarm.raised_at ?? alarm.time;
+    const roiId = alarm.roi_id ?? alarm.roiId;
+    const message = alarm.message ?? alarm.description ?? alarm.title;
+    // A display key is never sent as a device alarm ID.
+    const id = JSON.stringify([equipmentId, serverId == null ? [occurredAt, roiId, message, severity] : String(serverId)]);
+    if (events.get(id)?.acknowledgedAt) continue;
+    events.set(id, {
+      id, serverId, equipmentId, severity, occurredAt, roiId, message, dataSource: "ENCLOSURE",
+      name: alarm.name ?? alarm.roi_name ?? alarm.title,
+      acknowledgedAt: alarm.acknowledged_at ?? alarm.acked_at ?? alarm.acknowledgedAt ?? (alarm.state === "ACKED" ? true : null),
+    });
+  }
+  return [...events.values()];
+}
+
 export function summarizeEnclosure(equipmentId, snapshots, sensorBindings) {
   const slots = snapshots.flatMap((item) => item.slots);
-  const alarms = snapshots.flatMap((item) => item.alarms).filter((item) => ["OPEN", "ACKED"].includes(item.state));
+  const alarms = enclosureAlarms(equipmentId, snapshots);
   const observations = snapshots.flatMap((item) => item.observations);
   const serverTime = snapshots[0]?.server_time ?? null;
-  const severity = alarms.some((item) => ["MAJOR", "CRITICAL"].includes(item.severity)) ? "DANGER"
+  const severity = alarms.some((item) => item.severity === "DANGER") ? "DANGER"
     : alarms.some((item) => item.severity === "WARNING") ? "WARNING" : null;
   const measuredAt = observations.map((item) => item.time).filter((value) => Number.isFinite(Date.parse(value)))
     .sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
@@ -69,5 +93,5 @@ export function summarizeEnclosure(equipmentId, snapshots, sensorBindings) {
       connectionStatus: priority.find((status) => statuses.includes(status)) ?? "UNKNOWN",
       measuredAt: reported ? serverTime : null, quality: reported ? "GOOD" : "NO_DATA", staleAfterMs: 60000 }];
   });
-  return { equipment, sensors };
+  return { equipment, sensors, alarms };
 }

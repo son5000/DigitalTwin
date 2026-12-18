@@ -1,7 +1,7 @@
 .compactPreview { display: grid; justify-items: stretch; min-width: 0; gap: 8px; }
 .thumbnail { display: flex; height: 150px; background: #202832; }
 .thumbnail .previewSize { padding: 8px; }
-.compactPreview p { margin: 0; color: var(--color-text-subtle); font-size: 12px; overflow-wrap: anywhere; }
+.compactPreview p { margin: 0; color: var(--color-text-subtle); font-size: 12px; }
 .dialog { margin: auto; width: min(1440px, calc(100vw - 24px)); max-width: calc(100vw - 24px) !important; height: min(870px, calc(100dvh - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 1px solid var(--color-border-strong); border-radius: 6px; background: var(--color-surface); color: var(--color-heading); font-size: 13px; }
 .dialog[open] { display: flex; overflow: hidden; flex-direction: column; }
 .dialog::backdrop { background: rgb(0 0 0 / 55%); }

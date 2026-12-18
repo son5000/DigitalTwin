@@ -1,6 +1,21 @@
 import { createOperationsCommand, loadOperations, saveOperationsCommand } from "./operationsApi.js";
 import { emptyOperations, ingestNotifications, operationsKey, readOperations, readStoredViewerPreferences, updateOperations, viewerPreferencesKey, writeViewerPreferences } from "./operationsModel.js";
 
+function serverErrorMessage(error, action) {
+  const { status, requestInfo } = error;
+  if (status === 401) return "로그인이 필요합니다. 다시 로그인해 주세요.";
+  if (status === 403) return action === "save" ? "운영 데이터를 수정할 권한이 없습니다." : "운영 데이터를 조회할 권한이 없습니다.";
+  if (action === "save") {
+    if (status === 400 || status === 422) return "저장하지 못했습니다. 입력한 내용을 확인해 주세요.";
+    if (status === 404) return "저장할 항목을 찾을 수 없습니다. 운영 데이터를 다시 불러와 주세요.";
+    if (status === 409 || status === 412) return "운영 데이터가 변경되었습니다. 최신 내용을 다시 불러와 주세요.";
+    return "저장 여부를 확인하지 못했습니다. 다시 저장하기 전에 운영 데이터를 불러와 확인해 주세요.";
+  }
+  if (status === 404) return "이 프로젝트에서는 운영대장 기능이 비활성화되어 있습니다.";
+  if (requestInfo?.failureType === "NETWORK") return "서버에 연결할 수 없습니다. 인터넷 연결을 확인한 후 다시 시도해 주세요.";
+  return "운영 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.";
+}
+
 export function createOperationsStore({ projectId, serverProjectId, storage, events, api = { load: loadOperations, save: saveOperationsCommand } }) {
   const mode = serverProjectId ? "SERVER" : "LOCAL";
   let state = { data: emptyOperations(), revision: null, mode, ready: false, loading: false, saving: false, error: "" };
@@ -24,7 +39,8 @@ export function createOperationsStore({ projectId, serverProjectId, storage, eve
       } else emit({ data: { ...readOperations(storage, projectId), preferences: localPreferences() }, ready: true, loading: false });
       return true;
     } catch (error) {
-      if (!signal.aborted) emit({ loading: false, ready: false, error: `운영 데이터를 불러오지 못했습니다. ${error.message}` });
+      if (!signal.aborted) emit({ loading: false, ready: false,
+        error: mode === "SERVER" ? serverErrorMessage(error, "load") : `운영 데이터를 불러오지 못했습니다. ${error.message}` });
       return false;
     }
   }
@@ -63,7 +79,7 @@ export function createOperationsStore({ projectId, serverProjectId, storage, eve
       // A timeout may have committed. Read before another write; never retry blindly.
       const needsReload = serverWrite && ![400, 422].includes(error.status);
       emit({ saving: false, ready: needsReload ? false : state.ready,
-        error: `${serverWrite ? "서버에 저장한 결과를 확인하지 못했습니다." : "저장하지 못했습니다."} ${error.message}${needsReload ? " 입력 내용을 확인하고 다시 불러오세요." : ""}` });
+        error: serverWrite ? serverErrorMessage(error, "save") : `저장하지 못했습니다. ${error.message}` });
       return false;
     }
   }

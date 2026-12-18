@@ -81,4 +81,4 @@
   }
 }
 
-.label { overflow-wrap: anywhere; }
+.label { min-width: 0; }

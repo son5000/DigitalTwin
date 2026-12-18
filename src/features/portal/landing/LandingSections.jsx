@@ -58,7 +58,7 @@ export function Hero({ onLogin, onScroll }) {
       <div className={styles.heroFrame}>
         <img src={portalContent.landingHeroImage} alt="부지에서 설비와 센서까지 연결된 산업용 디지털 트윈 월드" width="2560" height="1440" fetchPriority="high" />
         <div className={styles.glassTop}><span>월드 미리보기</span><b>{portalContent.project}</b><small>관측 데이터 예시</small></div>
-        <div className={styles.glassBottom}><span>● 정상 운영</span><strong>{portalContent.operationRate}</strong><small>설비 가동률</small></div>
+        <div className={styles.glassBottom}><span>정상 운영</span><strong>{portalContent.operationRate}</strong><small>설비 가동률</small></div>
         <div className={styles.crosshair} aria-hidden="true" />
       </div>
       <div className={styles.caption}><span>01 / 04</span><b>부지에서 센서까지, 하나의 맥락으로</b><i /></div>

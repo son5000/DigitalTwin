@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { equipmentPath, monitoringRequest } from "../../digitalTwin/editor/api/monitoringClient.js";
 import { projectApiBase } from "./projectConfigurationApi.js";
 import { reportCommunicationError } from "../viewer/viewerCommunication.js";
 import { getViewerEquipmentContext } from "../viewer/worldTreeModel.js";
@@ -9,9 +10,10 @@ const DISCONNECTED = { snapshot: null, status: "DISCONNECTED", error: "", now: 0
 export default function useViewerLiveStatus(projectId, revision, enabled, tree, layout) {
   const key = `${projectId}:${revision}`;
   const [state, setState] = useState({ ...DISCONNECTED, key });
-  const equipmentIds = useMemo(() => [...tree.nodes.values()]
+  const refreshRef = useRef(null);
+  const equipmentNames = useMemo(() => new Map([...tree.nodes.values()]
     .filter((node) => ["EQUIPMENT", "SITE_OBJECT"].includes(node.type) && getViewerEquipmentContext(tree, node))
-    .map((node) => node.id), [tree]);
+    .map((node) => [node.id, node.label])), [tree]);
   const sensorBindings = useMemo(() => layout.sensorBindings ?? layout.observationConfig?.sensorBindings ?? [], [layout]);
 
   useEffect(() => {
@@ -19,6 +21,7 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
     let active = true, stream, reconnectTimer, pollTimer, requestVersion = 0;
     const controller = new AbortController();
     const mappings = new Map(), snapshots = new Map(), eventSequences = new Map();
+    const equipmentIds = [...equipmentNames.keys()];
     const viewTypes = (equipmentId) => {
       const types = new Set(sensorBindings.filter((item) => item.equipmentIds?.includes(equipmentId))
         .flatMap((item) => item.capabilities ?? []).filter((value) => ["VISION", "THERMAL", "ULTRASONIC"].includes(value)));
@@ -29,14 +32,18 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
     };
     function report() {
       if (!active) return;
-      const equipment = [], sensors = [];
+      const equipment = [], sensors = [], alarms = [];
       for (const equipmentId of equipmentIds) {
         const uid = mappings.get(equipmentId);
         const summary = summarizeEnclosure(equipmentId, uid ? snapshots.get(uid) ?? [] : [], sensorBindings);
         equipment.push(summary.equipment);
         sensors.push(...summary.sensors);
+        for (const alarm of summary.alarms) {
+          const name = [equipmentNames.get(equipmentId), alarm.name].filter(Boolean).join(" · ");
+          alarms.push({ ...alarm, name: name || equipmentId });
+        }
       }
-      setState({ key, snapshot: { projectId, revision, generatedAt: new Date().toISOString(), equipment, sensors, measurements: [] },
+      setState({ key, snapshot: { projectId, revision, generatedAt: new Date().toISOString(), equipment, sensors, alarms, measurements: [] },
         status: [...mappings.values()].some(Boolean) ? "CONNECTED" : "UNMAPPED", error: "", now: Date.now() });
     }
     async function refresh() {
@@ -54,6 +61,7 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
         report();
       } catch (error) { reportError(error); }
     }
+    refreshRef.current = refresh;
     function connect() {
       if (!active || ![...mappings.values()].some(Boolean)) return;
       try {
@@ -103,8 +111,14 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
     });
     pollTimer = setInterval(() => { if ([...mappings.values()].some(Boolean)) void refresh(); else void start(); }, 15000);
     const clock = setInterval(() => { if (active) setState((current) => ({ ...current, now: Date.now() })); }, 3000);
-    return () => { active = false; controller.abort(); stream?.close(); clearTimeout(reconnectTimer); clearInterval(pollTimer); clearInterval(clock); };
-  }, [key, projectId, revision, enabled, equipmentIds, sensorBindings]);
+    return () => { refreshRef.current = null; active = false; controller.abort(); stream?.close(); clearTimeout(reconnectTimer); clearInterval(pollTimer); clearInterval(clock); };
+  }, [key, projectId, revision, enabled, equipmentNames, sensorBindings]);
 
-  return enabled && projectApiBase && state.key === key ? state : { ...DISCONNECTED, key };
+  async function acknowledge(alarm) {
+    if (alarm.serverId == null || !equipmentNames.has(alarm.equipmentId)) throw new Error("경고 식별 정보를 확인할 수 없습니다.");
+    const refresh = refreshRef.current;
+    await monitoringRequest(`${equipmentPath(projectId, alarm.equipmentId)}/alarms/${encodeURIComponent(alarm.serverId)}/acknowledge`, { method: "POST" });
+    if (refresh && refreshRef.current === refresh) await refresh();
+  }
+  return enabled && projectApiBase && state.key === key ? { ...state, acknowledge } : { ...DISCONNECTED, key };
 }

@@ -54,8 +54,8 @@
 .previewImage { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
 .previewCompact { width: var(--catalog-icon-size); height: var(--catalog-icon-size); border-color: rgb(var(--color-accent-rgb) / 26%); background: rgb(var(--color-accent-rgb) / 7%); }
 .itemText { display: grid; min-width: 0; gap: 2px; padding-block: 2px; }
-.itemText strong { min-width: 0; color: var(--color-heading); font-size: 13px; font-weight: var(--font-weight-semibold); line-height: 1.4; overflow-wrap: anywhere; }
-.itemText small { min-width: 0; color: var(--color-text-muted); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.itemText strong { min-width: 0; color: var(--color-heading); font-size: 13px; font-weight: var(--font-weight-semibold); line-height: 1.4; }
+.itemText small { min-width: 0; color: var(--color-text-muted); font-size: 12px; line-height: 1.4; }
 .variants {
   --variant-control-height: var(--catalog-control-height, 36px);
   --variant-inline-padding: var(--catalog-inline-padding, 10px);
@@ -76,7 +76,7 @@
 .variants > header strong { overflow: hidden; color: var(--color-heading); font-size: var(--editor-font-size-sm); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 .variantGrid { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 8px; }
 .variantGrid label { display: grid; min-width: 0; grid-template-rows: auto var(--variant-control-height); align-content: start; gap: 5px; color: var(--color-text-muted); font-size: var(--editor-font-size-xs); line-height: 1.35; }
-.variantGrid label > span { min-width: 0; min-height: 1.35em; overflow-wrap: anywhere; }
+.variantGrid label > span { min-width: 0; min-height: 1.35em; }
 .variantGrid select { display: block; width: 100%; min-width: 0; max-width: 100%; height: var(--variant-control-height); padding: 0 28px 0 8px; overflow: hidden; border: 1px solid var(--color-border); border-radius: 6px; color: var(--color-heading); background: var(--color-input); font-size: var(--editor-font-size-sm); text-overflow: ellipsis; white-space: nowrap; }
 .help { margin: 0; padding: 7px var(--catalog-inline-padding) 8px; color: var(--color-text-faint); font-size: var(--editor-font-size-xs); line-height: var(--editor-line-height); }
 .empty { padding: 24px 16px; color: var(--color-text-faint); font-size: 12px; text-align: center; }

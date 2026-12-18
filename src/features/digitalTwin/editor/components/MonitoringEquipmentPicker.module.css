@@ -108,14 +108,14 @@
 .initialPicker .registeredList { display: grid; gap: 8px; margin-top: 8px; overflow: visible; }
 .initialPicker .registeredList button { width: 100%; min-width: 0; min-height: 76px; padding: 12px; }
 .initialPicker .registeredList button > :first-child { width: 52px; height: 52px; flex-basis: 52px; }
-.initialPicker .registeredList strong { white-space: normal; overflow-wrap: anywhere; }
+.initialPicker .registeredList strong { white-space: normal; }
 .initialPicker .libraryHost { min-width: 0; padding: 20px 24px; }
 .catalogHeading { margin-bottom: 14px; }
 .catalogHeading h3 { margin: 0; color: var(--color-heading); font-size: 17px; }
 .catalogHeading p { margin: 6px 0 0; color: var(--color-text-muted); font-size: 13px; line-height: 1.6; }
 .initialPicker .libraryHost > section { --catalog-control-height: 44px; --catalog-category-height: 62px; --catalog-item-height: 64px; --catalog-icon-size: 48px; --catalog-category-icon-size: 36px; min-height: 0; }
 .initialPicker .developerButton { margin: 24px 0 0; width: 100%; }
-.initialPicker .notice { margin-top: 16px; border-radius: 6px; overflow-wrap: anywhere; }
+.initialPicker .notice { margin-top: 16px; border-radius: 6px; }
 
 @media (orientation: portrait), (max-width: 900px), (max-height: 660px) and (orientation: landscape) {
   .picker {

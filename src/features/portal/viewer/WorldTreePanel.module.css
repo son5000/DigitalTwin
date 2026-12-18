@@ -13,15 +13,8 @@
 .toggle, .spacer { display: grid; place-items: center; flex: 0 0 26px; width: 26px; height: 30px; padding: 0; }
 .toggle svg { transition: transform .15s ease; }
 .toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
-.label { flex: 1; min-width: 70px; padding: 8px 5px; text-align: left; font-size: 12px !important; overflow-wrap: anywhere; }
+.label { flex: 1; min-width: 70px; padding: 8px 5px; text-align: left; font-size: 12px !important; }
 .label:disabled { color: var(--portal-muted); cursor: default; }
-.liveBadge { flex: 0 0 auto; margin-right: 5px; padding: 3px 6px; border-left: 2px solid currentColor; color: var(--portal-muted); font-size: 10px; }
-.liveBadge[data-status="NORMAL"] { color: #3aa987; }
-.liveBadge[data-status="WARNING"] { color: #bd8a32; }
-.liveBadge[data-status="DANGER"] { color: #d2625d; }
-.empty { color: var(--portal-muted); font-size: 12px; line-height: 1.6; }
-
-.roiEmpty { text-align: right; }
 
 @media (max-width: 760px) {
   .panel { min-height: 0; }

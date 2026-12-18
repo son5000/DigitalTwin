@@ -1,11 +1,12 @@
-.dock { --sim-bg: var(--portal-panel, #182732); --sim-surface: var(--portal-surface, #243746); --sim-text: var(--portal-text, #eaf2f6); --sim-muted: var(--portal-muted, #a9b8c4); --sim-border: var(--portal-border, #456071); position: absolute; z-index: 32; top: 58px; left: var(--overlay-left, 80px); width: min(368px, calc(100% - var(--overlay-left, 80px) - var(--overlay-right, 16px))); color: var(--sim-text); font-size: 12px; line-height: 1.45; }
+.dock { --sim-bg: var(--portal-panel, #182732); --sim-surface: var(--portal-surface, #243746); --sim-text: var(--portal-text, #eaf2f6); --sim-muted: var(--portal-muted, #a9b8c4); --sim-border: var(--portal-border, #456071); position: absolute; z-index: 32; top: var(--panel-top, 58px); left: var(--overlay-left, 80px); width: min(368px, calc(100% - var(--overlay-left, 80px) - var(--overlay-right, 16px))); color: var(--sim-text); font-size: 12px; line-height: 1.45; }
 .dock :is(button, input, select) { font: inherit; color: inherit; }
 .dock :is(button, select, input[type="number"]) { min-height: 36px; border: 1px solid var(--sim-border); border-radius: 6px; background: var(--sim-surface); }
 .dock button { padding: 6px 10px; cursor: pointer; }
 .dock :is(button, input, select):focus-visible { outline: 2px solid var(--portal-blue, #469beb); outline-offset: 2px; }
 .trigger { display: flex; align-items: center; gap: 10px; box-shadow: 0 2px 10px rgb(0 0 0 / 18%); }
 .trigger span { color: var(--sim-muted); font-size: 11px; }
-.panel { display: grid; gap: 12px; max-height: min(78vh, 740px); overflow: auto; overscroll-behavior: contain; padding: 14px; border: 1px solid var(--sim-border); border-radius: 8px; background: var(--sim-bg); box-shadow: 0 8px 28px rgb(0 0 0 / 26%); }
+.dock:has(> .panel) { bottom: var(--panel-bottom, 12px); max-height: var(--panel-max-height, none); }
+.panel { display: grid; align-content: start; gap: 12px; height: 100%; box-sizing: border-box; overflow: auto; overscroll-behavior: contain; padding: 14px; border: 1px solid var(--sim-border); border-radius: 8px; background: var(--sim-bg); box-shadow: 0 8px 28px rgb(0 0 0 / 26%); }
 .panel header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--sim-border); }
 .panel header div { display: grid; gap: 3px; }
 .panel header strong { font-size: 14px; }
@@ -22,13 +23,13 @@
 .zoneGroup { display: grid; gap: 2px; }
 .zone { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 8px; border: 1px solid var(--sim-border); border-radius: 6px; background: color-mix(in srgb, var(--sim-surface) 72%, transparent); }
 .zone[data-active="true"] { border-color: var(--portal-blue, #469beb); background: color-mix(in srgb, var(--portal-blue, #469beb) 14%, var(--sim-bg)); }
-.zone input { flex: none; margin: 0; accent-color: var(--portal-blue, #469beb); }
+.zone input { flex: none; margin: 0; accent-color: var(--viewer-control, #3475e8); }
 .signalDot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--sim-muted); }
-.zone[data-active="true"] .signalDot { background: #57bded; box-shadow: 0 0 0 3px rgb(87 189 237 / 20%); animation: signal-pulse 900ms ease-in-out infinite alternate; }
+.zone[data-active="true"] .signalDot { background: var(--viewer-sky, #50adff); box-shadow: 0 0 0 3px color-mix(in srgb, var(--viewer-sky, #50adff) 20%, transparent); animation: signal-pulse 900ms ease-in-out infinite alternate; }
 .zoneName, .zoneReading { display: grid; min-width: 0; gap: 1px; }
-.zoneName { flex: 1; }
+.zoneName { flex: 1; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 8px; }
 .zoneName strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.zoneName small { overflow: hidden; color: var(--sim-muted); text-overflow: ellipsis; white-space: nowrap; }
+.zoneName small { grid-column: 2; overflow: hidden; color: var(--sim-muted); text-overflow: ellipsis; white-space: nowrap; }
 .zoneReading { flex: none; text-align: right; font-variant-numeric: tabular-nums; }
 .zoneReading small { color: var(--sim-muted); }
 .zone[data-level="WARNING"] .zoneReading small { color: #efb467; }
@@ -56,11 +57,10 @@
 .fields label span { color: var(--sim-muted); }
 .fields label input { grid-column: 1 / -1; }
 .switch { display: flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; }
-.switch input { accent-color: var(--portal-blue, #469beb); }
+.switch input { accent-color: var(--viewer-control, #3475e8); }
 .note { margin: 0; padding-top: 8px; border-top: 1px solid var(--sim-border); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .actions .primary { border-color: var(--portal-blue, #469beb); background: color-mix(in srgb, var(--portal-blue, #469beb) 24%, var(--sim-surface)); font-weight: 650; }
 .dock button:disabled { cursor: not-allowed; opacity: .48; }
-@media (max-width: 760px) { .dock { top: 56px; } }
 @media (pointer: coarse) { .dock :is(button, select, input[type="number"]), .switch { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .zone[data-active="true"] .signalDot { animation: none; } }
