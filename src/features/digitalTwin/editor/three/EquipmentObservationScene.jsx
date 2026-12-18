@@ -1462,7 +1462,7 @@ export default function EquipmentObservationScene({
       {hasVisibleEnclosure && !isImageOnlyBinding(sensors.find((sensor) => sensor.id === selectedSensorId)) && <button type="button" aria-pressed={placingSensorId === selectedSensorId} onClick={() => { setPlacingSensorId(placingSensorId === selectedSensorId ? null : selectedSensorId); setPlacementNotice(""); }}>{placingSensorId === selectedSensorId ? "부착 취소" : "외관에 센서 부착"}</button>}
       {placingSensorId === selectedSensorId && <span role="status">{placementNotice || "벽이나 문의 부착 위치를 클릭하세요."}</span>}
     </div>}
-    {pointOptions?.placing && <><InteractionGuide message={pointOptions.placementLabel ?? "모델 표면을 클릭해 ROI를 놓으세요."} /><div className={styles.surfacePlacement} data-camera-safe-ui><button type="button" onClick={pointOptions.onPlaced}>영역 지정 취소</button></div></>}
+    {pointOptions?.placing && <><InteractionGuide message={pointOptions.placementLabel ?? "모델 표면을 클릭해 관심 영역을 놓으세요."} /><div className={styles.surfacePlacement} data-camera-safe-ui><button type="button" onClick={pointOptions.onPlaced}>영역 지정 취소</button></div></>}
     {pointOptions?.editing && !pointOptions.placing && placementNotice && <div className={styles.surfacePlacement} data-camera-safe-ui role="status">{placementNotice}</div>}
     {placingSensorId && placingSensorId === selectedSensorId && <InteractionGuide message="센서를 부착할 모델 표면을 클릭하세요." />}
     {!overview && hasVisibleEnclosure && <EnclosureDoorControls equipment={displayedDoorEquipment} onToggle={(index, open, side) => setDoorOverrides((current) => ({ ...current, [doorEquipment.id]: enclosureDoorOverride(doorEquipment, displayedDoorEquipment, index, open, side) }))} />}

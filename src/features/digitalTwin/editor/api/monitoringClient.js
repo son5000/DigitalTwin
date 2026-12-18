@@ -84,7 +84,7 @@ export async function requestPointAudio(projectId, equipmentId, selection, signa
   return result;
 }
 export async function uploadRoiReferenceImage(projectId, equipmentId, roiId, measurementId, frame) {
-  requireLegacyMonitoring("ROI 기준 사진 업로드");
+  requireLegacyMonitoring("관심 영역 기준 사진 업로드");
   const asset = await textureAssetRepository.get(frame.textureAssetId);
   if (!asset?.blob) throw new Error("기준 사진 원본을 찾을 수 없습니다. 현재 영상을 다시 저장하세요.");
   const form = new FormData();

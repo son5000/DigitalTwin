@@ -1,14 +1,5 @@
 .page {
-  --portal-bg: #07101f;
-  --portal-header: #07101ff7;
-  --portal-sidebar: #0b192f;
-  --portal-panel: #0c1a30;
-  --portal-surface: #11233d;
-  --portal-border: rgb(155 191 230 / 15%);
-  --portal-text: #e7f0fb;
-  --portal-muted: #8ca3bf;
-  --portal-faint: #66809f;
-  --portal-blue: #3475e8;
+  composes: palette from "../PortalPalette.module.css";
   --viewer-surface-top: #233446;
   --viewer-surface-bottom: #111e2d;
   --viewer-panel-top: #1b2c3e;
@@ -45,15 +36,6 @@
 }
 
 .page[data-theme="light"] {
-  --portal-bg: #eaf1f8;
-  --portal-header: #fffffff7;
-  --portal-sidebar: #fff;
-  --portal-panel: #fff;
-  --portal-surface: #f1f5fa;
-  --portal-border: #dce6f0;
-  --portal-text: #173452;
-  --portal-muted: #526b85;
-  --portal-faint: #5f738a;
   --viewer-surface-top: #ffffff;
   --viewer-surface-bottom: #eaf0f6;
   --viewer-panel-top: #ffffff;
@@ -72,7 +54,6 @@
   --viewer-selected-bottom: #d5e9ff;
   --viewer-shadow: 0 2px 4px rgb(23 52 82 / 6%), 0 8px 22px rgb(23 52 82 / 13%);
   --viewer-panel-shadow: 0 16px 44px rgb(23 52 82 / 18%), 0 2px 6px rgb(23 52 82 / 8%);
-  color-scheme: light;
 }
 
 .page button,
@@ -152,21 +133,10 @@
   border-radius: 16px;
   box-shadow: 0 12px 35px rgb(0 0 0 / 28%);
 }
-.workspace { position: relative; min-height: 60px; border-bottom: 1px solid var(--portal-border); padding: 8px 48px 16px 10px; overflow: hidden; }
-.workspace > span { display: block; color: var(--portal-faint); font-size: 11px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
-.workspace strong { display: block; margin-top: 7px; overflow: hidden; color: var(--portal-text); font-size: 15px; font-weight: 750; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.workspace { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 60px; border-bottom: 1px solid var(--portal-border); padding: 4px 2px 12px; }
+.workspace > div, .detailHeader > div { min-width: 0; }
+.workspace strong { display: block; overflow: hidden; color: var(--portal-text); font-size: 15px; font-weight: 750; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
 .workspace small { display: block; margin-top: 4px; color: var(--portal-muted); font-size: 12px; line-height: 1.4; white-space: nowrap; }
-.workspace > .panelCloseButton { position: absolute; top: 9px; right: 2px; }
-.panelCloseButton {
-  align-self: center; flex: none;
-  display: grid; place-items: center; width: 32px; height: 32px; padding: 0;
-  border: 0; border-radius: 6px; background: transparent; color: var(--portal-muted); cursor: pointer;
-}
-@media (hover: hover) {
-  .panelCloseButton:hover { background: color-mix(in srgb, currentColor 9%, transparent); color: var(--portal-text); }
-}
-.panelCloseButton:active { background: color-mix(in srgb, currentColor 15%, transparent); }
-.panelCloseButton:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 
 .search { height: 40px; flex: 0 0 40px; display: flex; align-items: center; gap: 9px; margin: 0 3px 12px; padding: 0 11px; border: 1px solid var(--portal-border); border-radius: 7px; background: rgb(150 190 234 / 7%); color: var(--portal-muted); }
 .search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--portal-text); font-size: 13px; line-height: 1.4; }
@@ -290,5 +260,5 @@
 }
 
 @media (pointer: coarse) {
-  .iconButton, .panelCloseButton { min-width: 44px; min-height: 44px; }
+  .iconButton { min-width: 44px; min-height: 44px; }
 }

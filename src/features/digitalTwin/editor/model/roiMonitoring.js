@@ -50,7 +50,7 @@ export const ROI_STATUSES = Object.freeze({
 });
 
 export function createSurfaceRoi(equipmentId, surface) {
-  return { id: `ROI_${crypto.randomUUID()}`, equipmentId, name: "새 ROI", surface,
+  return { id: `ROI_${crypto.randomUUID()}`, equipmentId, name: "새 관심 영역", surface,
     ...(surface.type === "SPHERE" ? { opacity: .25, measurements: ROI_METRICS.slice(0, 2).map((metric) => ({ id: crypto.randomUUID(), name: metric.label, metric: metric.id, unit: metric.unit, sensorId: "", visible: true, rules: [] })) } : {}),
     displayMetrics: ["temperature.max", "temperature.min"], rules: [], monitoringEnabled: false, revision: 0 };
 }
@@ -125,8 +125,8 @@ function validPlane(surface, imageBinding, virtualCameraRegion) {
 }
 
 export function validateRoi(roi) {
-  if (!roi?.id || !roi.equipmentId || !roi.name?.trim()) throw new Error("ROI 이름과 대상 설비를 확인하세요.");
-  if (!Number.isInteger(roi.revision) || roi.revision < 0) throw new Error("ROI 변경 버전을 확인하세요.");
+  if (!roi?.id || !roi.equipmentId || !roi.name?.trim()) throw new Error("관심 영역 이름과 대상 설비를 확인하세요.");
+  if (!Number.isInteger(roi.revision) || roi.revision < 0) throw new Error("관심 영역 변경 버전을 확인하세요.");
   const surface = roi.surface;
   if (isObservationRoi(roi)) {
     if (surface.coordinateSpace !== "EQUIPMENT_LOCAL" || !["ACTUAL", "PROXY", "BOTH"].includes(surface.representation)
@@ -135,7 +135,7 @@ export function validateRoi(roi) {
       || (surface.type === "PLANE" && !validPlane(surface, roi.imageBinding, roi.virtualCameraRegion ?? roi.observationPoint?.virtualCameraRegion))
       || !Array.isArray(roi.measurements) || roi.measurements.some((item) => !item.id || !item.metric || !Array.isArray(item.rules)
         || item.rules.some((rule) => !["gt", "gte", "lt", "lte"].includes(rule.operator) || !Number.isFinite(rule.threshold) || !["WARNING", "DANGER"].includes(rule.severity)))) {
-      throw new Error("ROI의 위치, 크기와 측정 항목을 확인하세요.");
+      throw new Error("관심 영역의 위치, 크기와 측정 항목을 확인하세요.");
     }
     return { ...roi, name: roi.name.trim() };
   }
@@ -145,12 +145,12 @@ export function validateRoi(roi) {
     || !Array.isArray(surface.outline) || surface.outline.length < 4 || surface.outline.some((index) => !Number.isInteger(index) || !surface.vertices[index])
     || !Array.isArray(surface.triangles) || !surface.triangles.length || surface.triangles.length % 3
     || surface.triangles.some((index) => !Number.isInteger(index) || !surface.vertices[index])) {
-    throw new Error("유효한 설비 표면 위에 ROI를 다시 그려주세요.");
+    throw new Error("유효한 설비 표면 위에 관심 영역을 다시 그려주세요.");
   }
   if (surface.sampleMask !== undefined && (!Array.isArray(surface.sampleMask)
     || surface.sampleMask.length !== surface.vertices.length || surface.sampleMask.some((value) => typeof value !== "boolean")
     || surface.triangles.some((index) => !surface.sampleMask[index]) || surface.missingSurfacePolicy !== "EXCLUDE")) {
-    throw new Error("ROI의 빈 공간 제외 정보를 확인하세요.");
+    throw new Error("관심 영역의 빈 공간 제외 정보를 확인하세요.");
   }
   const metricIds = ROI_METRICS.map((metric) => metric.id);
   if (!Array.isArray(roi.displayMetrics) || !roi.displayMetrics.length || roi.displayMetrics.some((id) => !metricIds.includes(id))) {

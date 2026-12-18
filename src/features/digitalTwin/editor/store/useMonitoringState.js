@@ -121,7 +121,7 @@ export default function useMonitoringState({ equipment, viewerPreset, setViewerP
     if (!equipmentId) return null;
     const id = createId("OBSERVATION_POINT");
     setObservationPoints((items) => [...items, normalizeObservationPoint({
-      id, equipmentId, targetPartId: null, name: `관측 영역 ${items.filter((item) => item.equipmentId === equipmentId).length + 1}`,
+      id, equipmentId, targetPartId: null, name: `관심 영역 ${items.filter((item) => item.equipmentId === equipmentId).length + 1}`,
       description: "", localPosition, targetNormal: geometry.targetNormal ?? { x: 0, y: 0, z: 1 }, geometryType: geometry.geometryType, sensorIds: [], metric: "TEMPERATURE", unit: "°C",
       normalRange: { min: 0, max: 60 }, warningRange: { min: 60, max: 80 }, dangerRange: { min: 80, max: 120 },
       ...geometry,

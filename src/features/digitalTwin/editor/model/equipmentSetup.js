@@ -15,7 +15,7 @@ export const EQUIPMENT_SETUP_STEPS = Object.freeze([
   { id: "ASSET", number: 2, label: "모델·관제 화면", description: "설비의 크기·정면·기준좌표와 관제 표시를 설정하세요." },
   { id: "SENSOR", number: 3, label: "센서 배치·연결", description: "센서를 배치하거나, 카메라 모형 없이 비전 영상을 적용면에 연결하세요." },
   { id: "VIRTUAL_CAMERA", number: 4, label: "가상 카메라", description: "원하는 관측 시점을 저장하고 목록에서 다시 확인하세요." },
-  { id: "POINT", number: 5, label: "관측 영역·임계치", description: "관측할 항목을 먼저 선택한 뒤 영역 형태와 경보 기준을 설정하세요. 영상 분석은 비전 텍스처에 연결합니다." },
+  { id: "POINT", number: 5, label: "관심 영역·임계치", description: "관측할 항목을 먼저 선택한 뒤 영역 형태와 경보 기준을 설정하세요. 영상 분석은 비전 텍스처에 연결합니다." },
   { id: "REVIEW", number: 6, label: "최종 확인", description: "고객 뷰어의 시작 화면과 설비 설정을 확인하고 저장하세요." },
 ]);
 
@@ -198,9 +198,9 @@ export function getSetupStepValidation(step, context) {
   }
   if (step === "VIRTUAL_CAMERA" && !(viewerPreset?.virtualCameras?.[equipment?.id]?.length > 0)) return issue("virtual-camera-add", "현재 설비에서 관측할 가상 카메라 시점을 추가하거나 이 단계를 건너뛰세요.");
   if (step === "POINT") {
-    if (!points.length) return issue("roi-add", "가상 카메라 이미지에서 관측 영역을 추가하거나 이 단계를 건너뛰세요.");
+    if (!points.length) return issue("roi-add", "가상 카메라 이미지에서 관심 영역을 추가하거나 이 단계를 건너뛰세요.");
     for (const point of points) {
-      const pointIssue = (target, message) => issue(target, `${point.name || "관측 영역"}: ${message}`, { pointId: point.id });
+      const pointIssue = (target, message) => issue(target, `${point.name || "관심 영역"}: ${message}`, { pointId: point.id });
       if (point.name !== undefined && !point.name.trim()) return pointIssue("roi-name", "영역 이름을 입력하세요.");
       if (point.measurements && !point.measurements.length) return pointIssue("roi-measurements", "관측 항목을 하나 이상 추가하세요.");
       const imageIssue = imageObservationIssue(point,equipment,sensors);

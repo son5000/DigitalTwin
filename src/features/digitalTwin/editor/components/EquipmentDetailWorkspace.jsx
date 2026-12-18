@@ -63,7 +63,7 @@ export default function EquipmentDetailWorkspace({
           const sensors = sensorBindings.filter((binding) => binding.equipmentIds?.includes(item.id)).length;
           const points = observationPoints.filter((point) => point.equipmentId === item.id).length;
           const progress = getEquipmentSetup(item, assetBindings);
-          return <button key={item.id} type="button" aria-current={item.id === equipment.id ? "true" : undefined} onClick={() => selectEquipment(item.id)}><strong>{item.name}</strong><small>{item.locationLabel}</small><span>완료 {progress.completed}/{getEquipmentSetupSteps(item, assetBindings).length} · 건너뜀 {progress.skipped}</span><span>자산 {assets} · 센서 {sensors} · 관측 영역 {points}</span></button>;
+          return <button key={item.id} type="button" aria-current={item.id === equipment.id ? "true" : undefined} onClick={() => selectEquipment(item.id)}><strong>{item.name}</strong><small>{item.locationLabel}</small><span>완료 {progress.completed}/{getEquipmentSetupSteps(item, assetBindings).length} · 건너뜀 {progress.skipped}</span><span>자산 {assets} · 센서 {sensors} · 관심 영역 {points}</span></button>;
         })}{!filteredEquipment.length && <p>검색 결과가 없습니다.</p>}</div>
       </aside>}
       <div className={styles.viewer} aria-label="실제 설비 3D 뷰어">

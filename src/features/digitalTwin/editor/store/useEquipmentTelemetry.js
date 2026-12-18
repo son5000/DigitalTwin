@@ -48,7 +48,7 @@ export default function useEquipmentTelemetry(projectId, equipmentId, rois, susp
         });
         reading.status = status;
         const last = lastStatuses.get(roi.id) ?? "NORMAL";
-        if (status !== "NORMAL" && status !== last) alarms.push({ id: `demo:${roi.id}:${measuredAt}`, roiId: roi.id, name: roi.name, severity: status, occurredAt: reading.measuredAt, message: "예시 측정값이 저장한 ROI 조건을 충족했습니다.", dataSource: "DEMO" });
+        if (status !== "NORMAL" && status !== last) alarms.push({ id: `demo:${roi.id}:${measuredAt}`, roiId: roi.id, name: roi.name, severity: status, occurredAt: reading.measuredAt, message: "예시 측정값이 저장한 관심 영역 조건을 충족했습니다.", dataSource: "DEMO" });
         lastStatuses.set(roi.id, status);
         return reading;
       });

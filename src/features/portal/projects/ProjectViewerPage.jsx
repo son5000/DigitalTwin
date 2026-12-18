@@ -7,7 +7,8 @@ import ModelLayerControls from "../../digitalTwin/editor/components/ModelLayerCo
 import { ViewerOverlayContext } from "../../digitalTwin/editor/components/viewerOverlayContext";
 import { sensorCapabilityLabel } from "@/features/digitalTwin/editor/model/equipmentDetailModel";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRightIcon, CloseIcon } from "@/components/icons/actionIcons";
+import { ChevronRightIcon } from "@/components/icons/actionIcons";
+import ViewerPanelCloseButton from "../../digitalTwin/editor/components/ViewerPanelCloseButton.jsx";
 import { getRuntimeCustomAsset } from "@/features/customAssets/core/customAssetRegistry";
 import WorldTreePanel from "../viewer/WorldTreePanel";
 import ViewerLoadingScreen from "../viewer/ViewerLoadingScreen";
@@ -206,7 +207,7 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
   const liveMetrics = points.flatMap((point) => (point.measurements?.length ? point.measurements : [point]).filter((measurement) => measurement.visible !== false).map((measurement) => {
     const reading = liveConnected ? live.snapshot?.measurements.find((item) => item.pointId === point.id && item.measurementId === measurement.id
       && item.equipmentId === point.equipmentId && isFreshMeasurement(item, live.now)) : null;
-    return { key: `${point.id}:${measurement.id}`, name: point.measurements?.length > 1 ? `${point.name || "ROI"} · ${measurement.name || METRIC_LABELS[measurement.metric] || measurement.metric}`
+    return { key: `${point.id}:${measurement.id}`, name: point.measurements?.length > 1 ? `${point.name || "관심 영역"} · ${measurement.name || METRIC_LABELS[measurement.metric] || measurement.metric}`
       : point.name || measurement.name || METRIC_LABELS[measurement.metric] || measurement.metric,
     value: reading?.value === null || reading?.value === undefined ? "—" : typeof reading.value === "boolean" ? reading.value ? "켜짐" : "꺼짐" : String(reading.value),
     unit: reading?.unit || measurement.unit || "", measuredAt: reading?.measuredAt ?? null };
@@ -338,11 +339,11 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
         onHome={goHome} notificationCount={operations.data.notifications.filter((item) => item.status === "미확인").length} />
       <aside className={`${portalStyles.sidebar} ${sidebarVisible ? "" : portalStyles.sidebarCollapsed}`} data-camera-safe-ui={sidebarVisible ? "left" : undefined} aria-label="프로젝트 관측 메뉴" inert={!sidebarVisible}>
         <div className={portalStyles.workspace}>
-          <button type="button" className={portalStyles.panelCloseButton} onClick={toggleSidebar} aria-label="구조 탐색 패널 닫기" title="구조 탐색 패널 닫기">
-            <CloseIcon size={16} />
-          </button>
-          <strong>{projectName}</strong>
-          {!singleEquipmentProject && <small>{sidebarTree.config.label}</small>}
+          <div>
+            <strong>{projectName}</strong>
+            {!singleEquipmentProject && <small>{sidebarTree.config.label}</small>}
+          </div>
+          <ViewerPanelCloseButton panel="구조 탐색 패널" onClose={toggleSidebar} compact />
         </div>
         {(isolatedEquipmentView || (!equipmentScope && equipmentContext)) && <nav className={viewerStyles.parentNavigation} aria-label="설비 관측 탐색">
           <button type="button" data-parent={isolatedEquipmentView} onClick={isolatedEquipmentView ? showParentSpace : () => { setEquipmentDetail(true); setSidebarCollapsed(true); setRightPanel(null); }}><ChevronRightIcon size={14} />{isolatedEquipmentView ? tree.scope === "MULTI_EQUIPMENT" ? "전체 설비 보기" : "상위 공간 보기" : "설비 상세 보기"}</button>
@@ -390,7 +391,7 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
       {detailOpen && <aside className={`${portalStyles.detailPanel} ${portalStyles.detailPanelOpen} ${monitoringStyles.viewerPanel}`} data-camera-safe-ui={detailOpen ? "right" : undefined} aria-label={buildingDetails ? "건축물 상세 정보" : "관측 지표"} inert={!detailOpen}>
         <div className={portalStyles.detailHeader}>
           <div>{!(equipmentContext || showEquipment) && <span>{buildingDetails ? "건축물 상세 관측" : "월드 관측"}</span>}<h2>{buildingDetails?.building.name || selectedItem?.name || projectName}</h2>{!(equipmentContext || showEquipment) && <p>{buildingDetails ? "저장된 도면과 층별 설비" : "프로젝트 전체 관측 현황"}</p>}</div>
-          <button type="button" className={portalStyles.panelCloseButton} onClick={() => setDetailOpen(false)} aria-label="상세 패널 닫기" title="상세 패널 닫기"><CloseIcon size={16} /></button>
+          <ViewerPanelCloseButton panel="상세 패널" onClose={() => setDetailOpen(false)} />
         </div>
         {buildingDetails ? <>
           <section className={portalStyles.detailSection}>
@@ -433,7 +434,7 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
         <div className={viewerStyles.dataStatus} data-status={liveConnected ? focusedLiveStatus ?? (liveSummary.DANGER ? "DANGER" : liveSummary.WARNING ? "WARNING" : liveSummary.NORMAL ? "NORMAL" : "NO_DATA") : live.status}><i aria-hidden="true" /><strong>{liveHeadline}</strong></div>
         <section className={portalStyles.detailSection}>
           <header><span>{equipmentContext || showEquipment ? "선택 설비 요약" : "프로젝트 요약"}</span><small>저장된 구성</small></header>
-          <div className={portalStyles.metricGrid}><div><span>센서</span><strong>{sensors.length}<em>개</em></strong></div><div><span>ROI</span><strong>{points.length}<em>개</em></strong></div></div>
+          <div className={portalStyles.metricGrid}><div><span>센서</span><strong>{sensors.length}<em>개</em></strong></div><div><span>관심 영역</span><strong>{points.length}<em>개</em></strong></div></div>
         </section>
         <section className={portalStyles.detailSection}>
           <header><span>실시간 KPI</span><small>{liveConnected && !live.snapshot.measurements.length ? "관측 항목 연결 대기" : liveConnected ? "최신 측정값" : "수신 대기"}</small></header>

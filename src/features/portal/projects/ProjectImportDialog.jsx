@@ -19,7 +19,7 @@ export default function ProjectImportDialog({ project, onEdit, onSave, onSkip })
       <ProjectThumbnail source={thumbnail} name={name} />
       <div><strong>{name}</strong><span>{scope}</span></div>
     </div>
-    <p id="import-temporary-note">건너뛰면 목록에서 다시 열 수 있습니다. 저장 전에 새로고침하거나 탭을 닫으면 사라집니다.</p>
+    <p id="import-temporary-note">저장하지 않은 구성은 새로고침하거나 탭을 닫으면 사라집니다.</p>
     <div className={styles.importActions}>
       <button type="button" onClick={onSkip}>건너뛰기</button>
       <button type="button" onClick={onSave}>서버에 저장</button>

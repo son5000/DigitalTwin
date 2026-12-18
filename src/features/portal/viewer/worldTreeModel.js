@@ -146,7 +146,7 @@ export function createEquipmentRoiTree(tree, equipmentId, rois = []) {
     if (!roi?.id || roi.equipmentId !== equipmentId) continue;
     const key = worldNodeKey("ROI", roi.id, equipmentId);
     if (nodes.has(key)) continue;
-    const node = { key, id: roi.id, type: "ROI", label: roi.name?.trim() || "이름 없는 ROI", item: roi, equipmentId, parentId: equipmentId, parentKey: root.key, children: [] };
+    const node = { key, id: roi.id, type: "ROI", label: roi.name?.trim() || "이름 없는 관심 영역", item: roi, equipmentId, parentId: equipmentId, parentKey: root.key, children: [] };
     nodes.set(key, node);
     root.children.push(node);
   }

@@ -33,8 +33,8 @@ function confirmRemoval(title, plan) {
   const names = cameraNames.slice(0, 3).join(", ") + (cameraNames.length > 3 ? " 외 " + (cameraNames.length - 3) + "개" : "");
   return window.confirm([title,
     cameraNames.length && `가상 카메라 ${cameraNames.length}개 (${names})`,
-    pointCount && `ROI ${pointCount}개와 측정 설정이 함께 삭제됩니다.`,
-    siblingCount && `이 중 ${siblingCount}개는 같은 가상 카메라에 등록된 다른 ROI입니다.`,
+    pointCount && `관심 영역 ${pointCount}개와 측정 설정이 함께 삭제됩니다.`,
+    siblingCount && `이 중 ${siblingCount}개는 같은 가상 카메라에 등록된 다른 관심 영역입니다.`,
     "서버에 등록된 실제 센서는 유지됩니다.",
   ].filter(Boolean).join("\n"));
 }
@@ -233,7 +233,7 @@ export default function MonitoringSettingsPanel({
       <label className={styles.uploadButton}>대표 사진 등록 (2MB 이하)<input type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadPhoto} /></label>
       {photoError && <p role="alert">{photoError}</p>}
       {selectedEquipment.metadata?.representativeImage && <div className={styles.photo}><img src={selectedEquipment.metadata.representativeImage} alt={`${selectedEquipment.name} 대표 사진`} /><button type="button" onClick={() => onUpdateEquipment?.({ metadata: { representativeImage: null } })}>사진 제거</button></div>}
-      <dl className={styles.summary}><div><dt>설비 ID</dt><dd>{selectedEquipment.id}</dd></div><div><dt>템플릿</dt><dd>{UNIFIED_EQUIPMENT_TEMPLATE_MAP[selectedEquipment.shapeTemplateId]?.nameKo ?? selectedEquipment.shapeTemplateId}</dd></div><div><dt>층</dt><dd>{selectedEquipment.floorId}</dd></div><div><dt>연결 현황</dt><dd>자산 {scopedAssets.length} · 센서 {scopedSensors.length} · 관측 영역 {scopedPoints.length}</dd></div></dl>
+      <dl className={styles.summary}><div><dt>설비 ID</dt><dd>{selectedEquipment.id}</dd></div><div><dt>템플릿</dt><dd>{UNIFIED_EQUIPMENT_TEMPLATE_MAP[selectedEquipment.shapeTemplateId]?.nameKo ?? selectedEquipment.shapeTemplateId}</dd></div><div><dt>층</dt><dd>{selectedEquipment.floorId}</dd></div><div><dt>연결 현황</dt><dd>자산 {scopedAssets.length} · 센서 {scopedSensors.length} · 관심 영역 {scopedPoints.length}</dd></div></dl>
       </fieldset>
       {!singleEquipment && <div data-setup-field="model-files"><EquipmentAssetFilesPanel key={[modelAsset?.id, modelAsset?.assetId, modelAsset?.relatedSourceKey, modelAsset?.textureSourceKey].join(":")} binding={modelAsset} onUpdateAsset={onUpdateAsset} onUpload={uploadFile} uploading={uploading} uploadNotice={uploadNotice} /></div>}
     </div> : null}
@@ -272,7 +272,7 @@ export default function MonitoringSettingsPanel({
         </button>;
       })}</div>
       <p className={styles.help}>연결 정보를 확인하세요. 설정을 완료한 뒤 실제 측정값이 들어오는지도 확인해야 합니다.</p>
-      <dl className={styles.summary}><div><dt>센서</dt><dd>{scopedSensors.length}개 · 서버 식별 완료 {scopedSensors.filter((sensor) => connectionRows(sensor).every((row) => row.serverSensorId)).length}개</dd></div><div><dt>관측 영역</dt><dd>{scopedPoints.length}개 · 표시 항목 {scopedPoints.reduce((n, point) => n + (point.measurements?.filter((item) => item.visible).length ?? 0), 0)}개</dd></div></dl>
+      <dl className={styles.summary}><div><dt>센서</dt><dd>{scopedSensors.length}개 · 서버 식별 완료 {scopedSensors.filter((sensor) => connectionRows(sensor).every((row) => row.serverSensorId)).length}개</dd></div><div><dt>관심 영역</dt><dd>{scopedPoints.length}개 · 표시 항목 {scopedPoints.reduce((n, point) => n + (point.measurements?.filter((item) => item.visible).length ?? 0), 0)}개</dd></div></dl>
     </div> : null}
 
     {tab === "SENSOR" ? <div className={styles.content}>
@@ -307,7 +307,7 @@ export default function MonitoringSettingsPanel({
                 disabled={selectedKinds.length === 1 && selectedKinds.includes(key)}
                 onChange={(event) => {
                   if (!event.target.checked && observationPoints.some((point) => usesCapability(point, selectedSensor.id, key))) {
-                    setSensorRemovalNotice(`${label} 기능을 사용 중인 ROI가 있습니다. 먼저 해당 ROI를 삭제하거나 관측 항목을 변경하세요.`);
+                    setSensorRemovalNotice(`${label} 기능을 사용 중인 관심 영역이 있습니다. 먼저 해당 관심 영역을 삭제하거나 관측 항목을 변경하세요.`);
                     return;
                   }
                   setSensorRemovalNotice("");
@@ -377,8 +377,8 @@ export default function MonitoringSettingsPanel({
       {scopedPoints.some((point) => missingPointOwner(point, scopedSensors, virtualCameras)) &&
         <button type="button" className={styles.sensorRemoveAction} onClick={() => onRemoveMonitoringItems(
           { equipmentId: selectedEquipment.id, cleanup: true },
-          (plan) => confirmRemoval("센서나 가상 카메라가 삭제된 ROI와 연결된 구성을 정리할까요?", plan))}>
-          연결이 끊긴 ROI 정리
+          (plan) => confirmRemoval("센서나 가상 카메라가 삭제된 관심 영역과 관련 설정을 정리할까요?", plan))}>
+          연결이 끊긴 관심 영역 정리
         </button>}
       <VirtualCameraFields equipment={selectedEquipment}
       onRemove={(cameraId) => onRemoveMonitoringItems({ equipmentId: selectedEquipment.id, cameraId },
@@ -391,11 +391,11 @@ export default function MonitoringSettingsPanel({
       <div className={styles.sectionHeading}><strong>가상 카메라</strong><span>{virtualCameras.length}개</span></div>
       {virtualCameras.length >= 3 ? <div className={styles.cameraSelectActions}>
         <label className={styles.field}><span>관측 시점</span><select value={activeObservationCameraId} onChange={(event) => setObservationCameraId(event.target.value)}>
-          {virtualCameras.map((camera, index) => <option key={camera.id} value={camera.id}>{index + 1}. {camera.name} · 관측 영역 {scopedPoints.filter((point) => point.virtualCameraRegion?.cameraId === camera.id).length}개</option>)}
+          {virtualCameras.map((camera, index) => <option key={camera.id} value={camera.id}>{index + 1}. {camera.name} · 관심 영역 {scopedPoints.filter((point) => point.virtualCameraRegion?.cameraId === camera.id).length}개</option>)}
         </select></label>
         <button type="button" onClick={() => workspaceViewControllerRef?.current?.openVirtualCamera(activeObservationCameraId)}>시점 확인</button>
       </div> : <div className={styles.cameraChoices}>{virtualCameras.map((camera) => <button type="button" key={camera.id} onClick={() => { setObservationCameraId(camera.id); workspaceViewControllerRef?.current?.openVirtualCamera(camera.id); }}>
-        <span>{camera.name}</span><small>관측 영역 {scopedPoints.filter((point) => point.virtualCameraRegion?.cameraId === camera.id).length}개</small>
+        <span>{camera.name}</span><small>관심 영역 {scopedPoints.filter((point) => point.virtualCameraRegion?.cameraId === camera.id).length}개</small>
       </button>)}</div>}
       {!virtualCameras.length && <p className={styles.help}>가상 카메라 단계에서 시점을 추가하세요.</p>}
     </section>}

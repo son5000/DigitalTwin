@@ -1,4 +1,5 @@
 import { useState } from "react";
+import ViewerPanelCloseButton from "./ViewerPanelCloseButton.jsx";
 import { LED_COLORS } from "../model/observationProfiles.js";
 import { isObservationRoi, roiToObservationPoint } from "../model/roiMonitoring.js";
 import styles from "./ViewerSimulationPanel.module.css";
@@ -10,7 +11,8 @@ export function ViewerSimulationLauncher({ equipment, onSelect }) {
   return <aside className={styles.dock} data-camera-safe-ui="left" aria-label="관제 시뮬레이션">
     {!expanded && <button type="button" className={styles.trigger} aria-expanded="false" onClick={() => setExpanded(true)}>관제 시뮬레이션 <span>설비 선택</span></button>}
     {expanded && <div className={styles.panel}>
-      <header><div><strong>관제 시뮬레이션</strong><small>테스트할 설비를 선택하세요.</small></div><button type="button" aria-label="관제 시뮬레이션 닫기" onClick={() => setExpanded(false)}>닫기</button></header>
+      <header><div><strong>관제 시뮬레이션</strong><small>테스트할 설비를 선택하세요.</small></div>
+        <ViewerPanelCloseButton panel="관제 시뮬레이션" onClose={() => setExpanded(false)} /></header>
       {equipment.length ? <label className={styles.target}>테스트 설비<select aria-label="테스트 설비" value="" onChange={(event) => onSelect(event.target.value)}>
         <option value="" disabled>설비 선택</option>{equipment.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}
       </select></label> : <p>등록된 설비가 없습니다. 에디터에서 설비를 추가한 뒤 테스트하세요.</p>}
@@ -33,7 +35,7 @@ export default function ViewerSimulationPanel({ simulation }) {
     </button>}
     {expanded && <div className={styles.panel}>
       <header><div><strong>관제 시뮬레이션</strong><small>현재 화면에만 적용되며 저장되지 않습니다.</small></div>
-        <button type="button" aria-label="관제 시뮬레이션 닫기" onClick={() => setExpanded(false)}>닫기</button></header>
+        <ViewerPanelCloseButton panel="관제 시뮬레이션" onClose={() => setExpanded(false)} /></header>
       <label className={styles.switch}><input type="checkbox" checked={simulation.active}
         onChange={(event) => { simulation.setActive(event.target.checked); if (event.target.checked) simulation.inject(); else simulation.clear(); }} />시뮬레이션 사용</label>
       {simulation.active && <div className={styles.content}>
@@ -59,7 +61,7 @@ export default function ViewerSimulationPanel({ simulation }) {
                     }} />
                     : <span className={styles.signalDot} aria-hidden="true" />}
                   <strong>{zone.label}</strong>
-                  {zone.roiIds.length > 0 && <small>ROI {zone.roiIds.length}개</small>}
+                  {zone.roiIds.length > 0 && <small>관심 영역 {zone.roiIds.length}개</small>}
                 </span>
                 <span className={styles.zoneReading}><strong>{zone.active ? `${zone.levelDb?.toFixed(1) ?? simulation.levelDb} dB` : "대기"}</strong>
                   {zone.active && zone.roiIds.length > 0 && <small>{STATUS_LABELS[zone.state]}</small>}</span>
@@ -70,7 +72,7 @@ export default function ViewerSimulationPanel({ simulation }) {
             </div>)}
           </div>
           {manualEmpty && <p className={styles.note}>발생 구역을 하나 이상 선택하세요.</p>}
-          {!simulation.zoneStatuses.some((zone) => zone.roiIds.length) && <p className={styles.note}>ROI를 등록하면 경보 기준에 따른 상태도 표시됩니다.</p>}
+          {!simulation.zoneStatuses.some((zone) => zone.roiIds.length) && <p className={styles.note}>관심 영역을 등록하면 경보 기준에 따른 상태도 표시됩니다.</p>}
         </section>
         <div className={styles.fields}>
           <label>초음파 세기<span>dB</span><input type="number" min="0" max="140" step="1" value={simulation.levelDb} onChange={(event) => simulation.setLevelDb(Number(event.target.value))} /></label>

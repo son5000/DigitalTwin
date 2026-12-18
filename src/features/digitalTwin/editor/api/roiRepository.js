@@ -27,7 +27,7 @@ export function createRoiRepository(projectId, storage = window.localStorage) {
     const raw = storage.getItem(roiStorageKey(localId));
     const storedLayout = readProjects(storage).projects.find((project) => project.id === localId)?.layout;
     const records = raw ? JSON.parse(raw) : storedLayout?.importedRois ?? [];
-    if (!Array.isArray(records)) throw new Error("저장된 ROI를 읽을 수 없습니다. 기존 데이터는 유지됩니다.");
+    if (!Array.isArray(records)) throw new Error("저장된 관심 영역을 읽을 수 없습니다. 기존 데이터는 유지됩니다.");
     const layout = readProjects(storage).projects.find((project) => project.id === localId)?.layout;
     const spheres = (layout?.observationConfig?.observationPoints ?? layout?.observationPoints ?? []).map((point) => observationPointToRoi(normalizeObservationPoint(point)));
     const merged = new Map();
@@ -70,7 +70,7 @@ export function createRoiRepository(projectId, storage = window.localStorage) {
       if (!isShared()) return readLocal();
       try {
         const result = await request(path, { signal });
-        if (!Array.isArray(result?.rois)) throw new Error("서버의 ROI 목록 형식을 확인하세요.");
+        if (!Array.isArray(result?.rois)) throw new Error("서버의 관심 영역 목록 형식을 확인하세요.");
         const rois = result.rois.map(roiFromReferencePayload).map(validateRoi);
         // An in-flight list must not overwrite a save or deletion made locally.
         if (!isShared()) return readLocal();
@@ -101,9 +101,9 @@ export function createRoiRepository(projectId, storage = window.localStorage) {
         const result = await request(`${path}/${encodeURIComponent(roi.id)}`, {
           method: "PUT", headers: { "If-Match": String(roi.revision) }, body: JSON.stringify(payload), signal: AbortSignal.timeout(15000),
         });
-        if (payload.coordinateFrame && !result.roi?.coordinateFrame) throw new Error("서버 ROI 응답에 기준좌표 정보가 없습니다.");
+        if (payload.coordinateFrame && !result.roi?.coordinateFrame) throw new Error("서버 관심 영역 응답에 기준좌표 정보가 없습니다.");
         const remote = validateRoi(roiFromReferencePayload(result.roi));
-        if (remote.id !== roi.id || remote.revision <= roi.revision) throw new Error("서버 ROI 저장 버전을 확인하세요.");
+        if (remote.id !== roi.id || remote.revision <= roi.revision) throw new Error("서버 관심 영역 저장 버전을 확인하세요.");
         if (readLocal().find((item) => item.id === roi.id)?.revision !== saved.revision) return saved;
         const confirmed = writeLocal(remote);
         storage.removeItem(localModeKey);

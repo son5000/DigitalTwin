@@ -1,0 +1,27 @@
+.palette {
+  --portal-blue: #3475e8;
+  --portal-primary: #2866d7;
+  --portal-bg: #07101f;
+  --portal-header: #07101ff7;
+  --portal-sidebar: #0b192f;
+  --portal-panel: #0c1a30;
+  --portal-surface: #11233d;
+  --portal-border: rgb(155 191 230 / 15%);
+  --portal-text: #e7f0fb;
+  --portal-muted: #8ca3bf;
+  --portal-faint: #66809f;
+  color-scheme: dark;
+}
+
+.palette[data-theme="light"] {
+  --portal-bg: #eaf1f8;
+  --portal-header: #fffffff7;
+  --portal-sidebar: #fff;
+  --portal-panel: #fff;
+  --portal-surface: #f1f5fa;
+  --portal-border: #dce6f0;
+  --portal-text: #173452;
+  --portal-muted: #526b85;
+  --portal-faint: #5f738a;
+  color-scheme: light;
+}

@@ -1,10 +1,13 @@
-import { useLayoutEffect, useId, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useId, useRef, useState } from "react";
+import { ViewerOverlayContext } from "./viewerOverlayContext";
+import ViewerPanelCloseButton from "./ViewerPanelCloseButton.jsx";
 import { CloseIcon, ChevronDownIcon } from "@/components/icons/actionIcons";
 import styles from "./ModelLayerControls.module.css";
 import ViewerOverlaySlot from "./ViewerOverlaySlot";
 import { changeSceneOverlay, sceneOverlayVisible } from "../model/sceneOverlayVisibility.js";
 
 export default function ModelLayerControls({ value = {}, onChange, hasScan, scanDefault = true, shapeDefault = true, shapeOpacity = 1, shapeLabel = "설비 외형", showSceneOverlays = false, overlayDefault = false }) {
+  const viewer = useContext(ViewerOverlayContext);
   const [open, setOpen] = useState(false);
   const rootRef = useRef(null);
   const triggerRef = useRef(null);
@@ -37,7 +40,9 @@ export default function ModelLayerControls({ value = {}, onChange, hasScan, scan
       onClick={() => setOpen((value) => !value)}>설비 화면 구성<ChevronDownIcon size={16} /></button>
     {open && <section ref={panelRef} id={id} className={styles.popover} data-viewer-layer-panel role="dialog" aria-labelledby={`${id}-title`}>
     <header className={styles.header}><h3 id={`${id}-title`}>설비 화면 구성</h3>
-      <button ref={closeRef} type="button" className={styles.close} aria-label="설비 화면 구성 닫기" onClick={close}><CloseIcon size={16} /></button>
+      {viewer
+        ? <ViewerPanelCloseButton ref={closeRef} panel="설비 화면 구성" onClose={close} compact />
+        : <button ref={closeRef} type="button" className={styles.close} aria-label="설비 화면 구성 닫기" onClick={close}><CloseIcon size={16} /></button>}
     </header>
     <div className={styles.options}>
     {[["ACTUAL", "내부", hasScan, scanDefault, 1], ["PROXY", shapeLabel, true, shapeDefault, shapeOpacity]].map(([key, label, available, visible, opacity]) => available && <div key={key} className={styles.row}>
@@ -45,7 +50,7 @@ export default function ModelLayerControls({ value = {}, onChange, hasScan, scan
       <label><span>불투명도 {Math.round((value[key]?.opacity ?? opacity) * 100)}%</span><input aria-label={`${label} 불투명도`} type="range" min="0" max="100" step="1" value={Math.round((value[key]?.opacity ?? opacity) * 100)} onChange={(event) => onChange({ ...value, [key]: { ...value[key], opacity: Number(event.target.value) / 100 } })} /></label>
     </div>)}
     {showSceneOverlays && <div className={styles.overlayOptions}>
-      {[["SENSORS", "센서"], ["CAMERAS", "비전 카메라"], ["OBSERVATIONS", "ROI · 이름표"]].map(([key, label]) => <label key={key}>
+      {[["SENSORS", "센서"], ["CAMERAS", "비전 카메라"], ["OBSERVATIONS", "관심 영역 · 이름표"]].map(([key, label]) => <label key={key}>
         <input type="checkbox" checked={sceneOverlayVisible(value, key, overlayDefault)} onChange={(event) => onChange(changeSceneOverlay(value, key, event.target.checked, overlayDefault))} />{label}
       </label>)}
     </div>}

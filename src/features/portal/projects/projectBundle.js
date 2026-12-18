@@ -145,7 +145,7 @@ export async function importProjectBundle(file, storage = window.localStorage, {
     || typeof source.project.id !== "string" || !source.project.id || !Array.isArray(source.rois)
     || ![source.assets?.equipment, source.assets?.textures, source.assets?.custom].every(Array.isArray)) throw new Error("지원하는 디지털 트윈 구성 파일이 아닙니다.");
   source.rois.forEach((roi) => {
-    if (!roi || typeof roi.id !== "string" || !roi.id) throw new Error("ROI 원문의 식별자를 확인하세요.");
+    if (!roi || typeof roi.id !== "string" || !roi.id) throw new Error("관심 영역 원문의 식별자를 확인하세요.");
     if (!source.editingSnapshot) validateRoi(roi);
   });
   const projectId = crypto.randomUUID();

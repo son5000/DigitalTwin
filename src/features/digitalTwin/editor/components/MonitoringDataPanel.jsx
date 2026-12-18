@@ -6,6 +6,7 @@ import { isObservationRoi, roiToObservationPoint } from "../model/roiMonitoring.
 import { observationReadings } from "../model/observationReadings.js";
 import { demoAudioBlob } from "../model/monitoringDemo.js";
 import ViewerThermalPreview from "./ViewerThermalPreview.jsx";
+import ViewerPanelCloseButton from "./ViewerPanelCloseButton.jsx";
 import styles from "./MonitoringRoiWorkspace.module.css";
 
 const STATUS = { UNMAPPED: "설비·함체 매핑 필요", DISCONNECTED: "서버 미연결", CONNECTING: "연결 중", CONNECTED: "수신 중", RECONNECTING: "재연결 중", ERROR: "연결 오류", DEMO: "수신 중" };
@@ -129,7 +130,7 @@ export default function MonitoringDataPanel({ section = "AUDIO", equipment, proj
   }
   const title = { AUDIO: "소리 듣기", THERMAL: "열화상", ALARMS: "경고 이벤트" }[section];
   return <>
-    <header className={styles.panelHeader}><strong>{title}</strong><button type="button" data-viewer-action aria-label={`${title} 닫기`} onClick={onClose}>닫기</button></header>
+    <header className={styles.panelHeader}><strong>{title}</strong><ViewerPanelCloseButton panel={title} onClose={onClose} /></header>
     {section === "ALARMS" && <p className={styles.connectionStatus} role="status">{STATUS[telemetry.status]}</p>}
     {section === "THERMAL" && <>
       {thermalReadouts.map((item) => <section key={item.id} className={styles.thermalReadout} aria-label={`${item.name} 온도 분포`}>
@@ -141,7 +142,7 @@ export default function MonitoringDataPanel({ section = "AUDIO", equipment, proj
       {!thermalReadouts.length && <p className={styles.hint}>{telemetry.legend ? `온도 범위 ${telemetry.legend.min} ~ ${telemetry.legend.max} ℃` : "열화상 데이터 수신 대기"}</p>}
       {!availability.THERMAL && thermalReadouts.length > 0 && <p role="status" className={styles.hint}>최신 열화상 수신 대기</p>}
       <dialog ref={detailRef} className={styles.thermalDetailDialog} onClose={() => setDetailCameraId(null)} aria-label={detailCamera ? `${detailCamera.name} 열화상 상세` : "열화상 상세"}>
-        {detailCamera && <><header className={styles.thermalDetailHeader}><div><small>열화상 카메라</small><h2>{detailCamera.name}</h2></div><button type="button" data-viewer-action onClick={() => detailRef.current?.close()}>닫기</button></header>
+        {detailCamera && <><header className={styles.thermalDetailHeader}><div><small>열화상 카메라</small><h2>{detailCamera.name}</h2></div><ViewerPanelCloseButton panel="열화상 상세" onClose={() => detailRef.current?.close()} /></header>
           <div className={styles.thermalDetailBody}><ThermalMetrics summary={detailCamera.summary} />
             {detailCamera.grid && detailCamera.summary && <ViewerThermalPreview grid={detailCamera.grid} summary={detailCamera.summary} />}
             <section><h3>온도 변화</h3><ThermalHistoryChart history={thermalHistory[detailCamera.id]} /></section>
@@ -151,16 +152,16 @@ export default function MonitoringDataPanel({ section = "AUDIO", equipment, proj
     </>}
     {(layerError || (section === "ALARMS" && telemetry.error)) && <p className={styles.error} role="alert">{layerError || telemetry.error}</p>}
     {section === "AUDIO" && <>
-    <p className={styles.hint}>표면이나 ROI를 선택할 때마다 해당 위치의 소리를 새로 요청해 재생합니다.</p>
-    <select aria-label="소리 선택 방식" value={source} onChange={(event) => { const next = event.target.value; setSource(next); setPicking(next === "SURFACE" && Boolean(equipmentId) && !sensorView); onRoiSelect(next === "ROI" ? roiId : ""); setError(""); }}><option value="SURFACE">3D 표면에서 위치 선택</option><option value="ROI">ROI 목록에서 영역 선택</option></select>
+    <p className={styles.hint}>표면이나 관심 영역을 선택할 때마다 해당 위치의 소리를 새로 요청해 재생합니다.</p>
+    <select aria-label="소리 선택 방식" value={source} onChange={(event) => { const next = event.target.value; setSource(next); setPicking(next === "SURFACE" && Boolean(equipmentId) && !sensorView); onRoiSelect(next === "ROI" ? roiId : ""); setError(""); }}><option value="SURFACE">3D 표면에서 위치 선택</option><option value="ROI">관심 영역 목록에서 선택</option></select>
     <div className={styles.audioSourceDetail}>
     {source === "SURFACE" ? <>
       <button type="button" disabled={!equipmentId || sensorView} aria-pressed={picking} onClick={() => setPicking(!picking)}>{picking ? "위치 선택 일시 중지" : "3D 표면 선택 재개"}</button>
       {sensorView && <p className={styles.hint}>자유 시점에서 위치를 선택하세요.</p>}
       {point && <small className={styles.hint}>선택 위치 · {referencePoint.position.map((value) => value.toFixed(2)).join(", ")} m</small>}
     </> : <>
-      <label>소리를 들을 영역<select aria-label="소리를 들을 ROI" value={selectedRoi?.id ?? ""} onChange={(event) => { setRoiId(event.target.value); onSimulationTargetChange?.(event.target.value); onRoiSelect(event.target.value); }}><option value="">ROI 선택</option>{audioRois.map((roi) => <option key={roi.id} value={roi.id}>{roi.name}</option>)}</select></label>
-      {!audioRois.length && <p className={styles.hint}>저장된 일반 ROI가 없습니다.</p>}
+      <label>소리를 들을 관심 영역<select aria-label="소리를 들을 관심 영역" value={selectedRoi?.id ?? ""} onChange={(event) => { setRoiId(event.target.value); onSimulationTargetChange?.(event.target.value); onRoiSelect(event.target.value); }}><option value="">관심 영역 선택</option>{audioRois.map((roi) => <option key={roi.id} value={roi.id}>{roi.name}</option>)}</select></label>
+      {!audioRois.length && <p className={styles.hint}>저장된 일반 관심 영역이 없습니다.</p>}
     </>}
     </div>
     {source === "ROI" && audioReading?.value !== null && audioReading?.value !== undefined && <div className={styles.audioSignal} role="status"><span>선택 영역의 초음파</span><strong>{audioReading.value.toFixed(1)} <small>dB</small></strong><small>{audioReading.state?.label ?? "수신 중"}</small></div>}

@@ -168,7 +168,21 @@
   border-color: color-mix(in srgb, var(--viewer-accent) 48%, var(--portal-border));
   box-shadow: var(--viewer-panel-shadow);
 }
-.controlDock [data-viewer-layer-panel] header button:hover { color: var(--viewer-accent); background: var(--menu-hover); }
+.layout button[data-viewer-close] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  flex: none;
+  min-height: 38px;
+  padding: 7px 10px;
+  color: var(--viewer-ink);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.layout button[data-viewer-close="compact"] { min-height: 32px; padding: 4px 9px; }
 .controlDock section small { color: var(--viewer-muted); }
 .layout .panelHost :is(button, summary, input, select):focus-visible { outline: 2px solid var(--viewer-accent); outline-offset: 3px; }
 .panelHost h2 { min-width: 0; }

@@ -1,7 +1,8 @@
 import { useContext, useEffect, useId, useRef, useState } from "react";
 import { getEnclosure, getEnclosureDoorControlEntries, getEnclosureDoorEntries } from "../model/equipmentEnclosure";
 import { ViewerOverlayContext } from "./viewerOverlayContext";
-import { ChevronDownIcon, CloseIcon } from "@/components/icons/actionIcons";
+import { ChevronDownIcon } from "@/components/icons/actionIcons";
+import ViewerPanelCloseButton from "./ViewerPanelCloseButton.jsx";
 import styles from "./EnclosureDoorControls.module.css";
 import ViewerOverlaySlot from "./ViewerOverlaySlot";
 
@@ -56,7 +57,7 @@ function ViewerDoorControls({ doors, onToggle }) {
       </button>}
     </div>
     {multiple && advanced && <section id={id} className={styles.doorPanel} aria-label="문별 조작">
-      <header><strong>개별 문 제어</strong><button type="button" aria-label="개별 문 제어 닫기" onClick={close}><CloseIcon size={16} /></button></header>
+      <header><strong>개별 문 제어</strong><ViewerPanelCloseButton panel="개별 문 제어" onClose={close} compact /></header>
       {doors.map((door) => <div className={styles.doorRow} key={door.id}>
         <span>{door.label}</span><small>{door.open ? "열림" : "닫힘"}</small>
         <button type="button" aria-label={`${door.label} ${door.open ? "닫기" : "열기"}`} onClick={() => onToggle(door.index, !door.open, door.side)}>{door.open ? "닫기" : "열기"}</button>

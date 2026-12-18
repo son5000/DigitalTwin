@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import styles from "./ProjectsPage.module.css";
 
-export default function ProjectThumbnail({ source, name, preview }) {
+export default function ProjectThumbnail({ source, name, preview, theme }) {
   const [position, setPosition] = useState(null);
   const triggerRef = useRef(null);
   const popupRef = useRef(null);
@@ -71,7 +71,7 @@ export default function ProjectThumbnail({ source, name, preview }) {
       onPointerEnter={(event) => { if (event.pointerType === "mouse") showPreview(); }} onPointerLeave={scheduleClose}
       onFocus={showPreview} onBlur={handleBlur} onClick={showPreview}>{image}</button>
     {position && createPortal(<div ref={popupRef} id={popupId} role="dialog" aria-label={`${name} 대표 이미지 확대`}
-      className={styles.imagePreview} style={position} onPointerEnter={cancelClose} onPointerLeave={scheduleClose} onBlur={handleBlur}>
+      className={styles.imagePreview} data-theme={theme} style={position} onPointerEnter={cancelClose} onPointerLeave={scheduleClose} onBlur={handleBlur}>
       <div className={styles.imagePreviewHeading}><span>{name}</span><button type="button" onClick={closePreview}>닫기</button></div>
       <img src={source} alt={`${name} 대표 이미지`} />
     </div>, document.body)}
