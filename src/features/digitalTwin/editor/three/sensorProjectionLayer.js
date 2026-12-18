@@ -42,8 +42,9 @@ const vertexShader = `
     vec4 world = modelMatrix * vec4(position, 1.0);
     worldNormal = normalize(worldNormalMatrix * normal);
     projected = projectorMatrix * world;
-    vec4 viewPosition = viewMatrix * world;
-    gl_Position = projectionMatrix * viewPosition;
+    // World coordinates are for sampling only. Match the receiver's depth.
+    #include <begin_vertex>
+    #include <project_vertex>
     gl_PointSize = 2.0;
   }`;
 const DEPTH_SIZE = 1024;
@@ -260,6 +261,7 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
               };
               // Three.js otherwise draws each transparent thermal scan overlay twice.
               const material = new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, transparent: true, depthWrite: false,
+                lights: false, toneMapped: false, fog: false,
                 side: THREE.DoubleSide, forceSinglePass: !surfaceMapped, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
               // Keep dense meshes continuous; sprites test only their centres and leave gaps.
               const overlay = object.isPoints ? new THREE.Points(object.geometry, material) : new THREE.Mesh(object.geometry, material);

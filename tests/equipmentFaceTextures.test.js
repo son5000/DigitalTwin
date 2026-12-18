@@ -30,6 +30,8 @@ test("defaults stay below partial live frames, survive expiry, and follow moving
   try {
     const { textureAssetRepository } = await load("api/textureAssetRepository");
     const { applyEquipmentFaceTextures } = await load("three/equipmentFaceTextures");
+    const { applyUserTextureToObject } = await load("three/userTextureRuntime");
+    const { createPresetMaterial, getPresetMaterialCacheStats } = await load("three/presetMaterial");
     const { bindSensorProjectionLayer, projectionMeshes } = await load("three/sensorProjectionLayer");
     const { generateEnclosure, updateEnclosureDoors } = await load("generators/EnclosureGenerator");
     dispose = (await load("three/disposeObject3D")).disposeObject3D;
@@ -55,6 +57,14 @@ test("defaults stay below partial live frames, survive expiry, and follow moving
     projection.update();
     const live = mesh.children[1];
     assert.ok(live.visible && base.visible && live.renderOrder > base.renderOrder);
+    for (const layer of [base, live]) {
+      assert.equal(layer.material.lights, false);
+      assert.equal(layer.material.toneMapped, false);
+      assert.equal(layer.material.fog, false);
+      assert.equal(layer.material.depthTest, true);
+      assert.equal(layer.material.depthWrite, false);
+      assert.match(layer.material.vertexShader, /#include <project_vertex>/);
+    }
     assert.ok(new THREE.Vector3(-.9, 1, .5).applyMatrix4(live.material.uniforms.projectorMatrix.value).x < 0);
     options.now += 86400000;
     projection.update();
@@ -69,10 +79,33 @@ test("defaults stay below partial live frames, survive expiry, and follow moving
     assert.deepEqual(panels.map((p) => layers(p).length), [2, 1]);
     const [whole, individual] = layers(panels[0]);
     assert.ok(whole.renderOrder < individual.renderOrder && individual.visible);
+    assert.ok(panels[0].material.isMeshPhysicalMaterial);
+    assert.ok(individual.material.uniforms.imageMap.value.isTexture);
     const before = individual.matrixWorld.clone();
     updateEnclosureDoors(doors, { ...cabinet, enclosure: { ...cabinet.enclosure, doors: [{ open: true, angle: 90 }] } });
     assert.ok(!before.equals(individual.matrixWorld));
     assert.equal(individual.parent, panels[0]);
+
+    const refs = getPresetMaterialCacheStats().activeReferences;
+    const equipment = new THREE.Group();
+    equipment.userData.domain = "EQUIPMENT";
+    for (const slot of ["body", "handle"]) {
+      const part = new THREE.Mesh(new THREE.BoxGeometry(), createPresetMaterial({ metalness: 1, opacity: 0.7 }));
+      part.userData.materialSlot = slot;
+      equipment.add(part);
+    }
+    const [body, handle] = equipment.children;
+    const original = handle.material;
+    assert.equal(body.material, original);
+    await applyUserTextureToObject(equipment, { textureAssetId: "front-image", target: "SLOT:body" });
+    assert.ok(body.material.isMeshBasicMaterial && body.material.map.isTexture);
+    assert.equal(body.material.envMap, null);
+    assert.equal(body.material.toneMapped, false);
+    assert.equal(body.material.opacity, original.opacity);
+    assert.equal(handle.material, original);
+    assert.ok(original.isMeshPhysicalMaterial && original.envMap);
+    dispose(equipment);
+    assert.equal(getPresetMaterialCacheStats().activeReferences, refs);
   } finally {
     projection?.dispose(); dispose?.(host); THREE.TextureLoader.prototype.load = prev; await vite.close();
   }

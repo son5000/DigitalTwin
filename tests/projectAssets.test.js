@@ -59,6 +59,39 @@ test("native download counts unannounced chunks, verifies while receiving and re
   await assert.rejects(readAssetDownload(stream, "/file", undefined, { native: true, maxBytes: 2 }), /2GiB/);
 });
 
+test("native downloads cross multiple storage parts without spooling a streamed response", async (t) => {
+  const data = new Uint8Array(8 * 1024 * 1024 + 123);
+  data.fill(73, 0, 4194303);
+  data.fill(111, 4194303, 8388608);
+  data.fill(67, 8388608);
+  t.mock.method(Response.prototype, "blob", () => assert.fail("native files should not use Response.blob()"));
+  const blob = await readAssetDownload(async (_url, options) => {
+    assert.equal(options.cache, "no-store");
+    return new Response(new ReadableStream({ start(c) {
+      c.enqueue(data.subarray(0, 13));
+      c.enqueue(data.subarray(13));
+      c.close();
+    } }), { headers: { "Content-Type": "application/zip" } });
+  }, "/file", undefined, { native: true, maxBytes: data.length });
+  assert.equal(blob.type, "application/zip");
+  assert.deepEqual(new Uint8Array(await blob.arrayBuffer()), data);
+  assert.equal(await sha256(blob), createHash("sha256").update(data).digest("hex"));
+});
+
+test("storage failures are distinguished from network failures and cancellation", async (t) => {
+  const download = (fetcher, signal) => readAssetDownload(fetcher, "/file", signal, { native: true, maxBytes: 10 });
+  const offline = new TypeError("Failed to fetch");
+  await assert.rejects(download(async () => { throw offline; }), (error) => error === offline);
+  const controller = new AbortController();
+  await assert.rejects(download(async () => {
+    controller.abort();
+    return new Response(new Uint8Array([1]));
+  }, controller.signal), { name: "AbortError" });
+  t.mock.method(Blob.prototype, "arrayBuffer", async () => { throw offline; });
+  await assert.rejects(download(async () => new Response(new Uint8Array([1]))),
+    (error) => error.code === "ASSET_STORAGE" && error.cause === offline);
+});
+
 test("native ZIP upload uses multipart and passes the immutable reference into the draft", async () => {
   const archive = await encodeProjectZip({ format: "digital-twin-assets", version: 2, assets: emptyAssets() });
   const archiveHash = await sha256(archive);

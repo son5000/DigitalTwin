@@ -64,6 +64,18 @@ function matchesTarget(object, target) {
   return object.userData.textureSurface === target;
 }
 
+function unlitEquipmentMaterial(source) {
+  // Keep visibility, opacity, depth settings and the borrowed preset reference.
+  // Copy only common state, so no environment, bump or specular maps carry over.
+  const material = new THREE.MeshBasicMaterial();
+  THREE.Material.prototype.copy.call(material, source);
+  material.toneMapped = false;
+  material.fog = false;
+  material.vertexColors = false;
+  source.dispose();
+  return material;
+}
+
 export async function applyUserTextureToObject(object, binding, onStatus) {
   const normalized = normalizeUserTexture(binding);
   if (!normalized) return;
@@ -79,7 +91,8 @@ export async function applyUserTextureToObject(object, binding, onStatus) {
       if (!child.geometry?.getAttribute("uv")) { missingUv = true; return; }
       const applyMaterial = (material) => {
         if (!material || material.isLineBasicMaterial) return material;
-        const clone = cloneMaterialForMutation(material);
+        const owned = cloneMaterialForMutation(material);
+        const clone = object.userData.domain === "EQUIPMENT" ? unlitEquipmentMaterial(owned) : owned;
         const texture = sourceTexture.clone();
         texture.source = sourceTexture.source;
         texture.colorSpace = THREE.SRGBColorSpace;

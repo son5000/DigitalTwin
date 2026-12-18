@@ -65,6 +65,52 @@ export function sendAssetForm(url, { body, signal }, info) {
   });
 }
 
+// A streamed Response.blob() can exhaust the browser's temporary disk budget
+// even when the download itself succeeds. Keep small, independently backed
+// parts and let ZIP slices reference them without a contiguous archive buffer.
+const PART_BYTES = 4 * 1024 * 1024;
+
+function storageError(cause) {
+  return Object.assign(new Error("프로젝트 파일을 임시로 보관할 수 없습니다.", { cause }), { code: "ASSET_STORAGE" });
+}
+
+async function readNativeParts(body, type, consume, signal) {
+  const parts = [];
+  let buffer, used = 0;
+  async function flush() {
+    if (!used) return;
+    try {
+      const part = new Blob([buffer.subarray(0, used)]);
+      // Wait for browser storage before reusing the buffer and reading more.
+      await part.slice(-1).arrayBuffer();
+      parts.push(part);
+      used = 0;
+    } catch (cause) {
+      throw storageError(cause);
+    }
+  }
+  await body.pipeTo(new WritableStream({
+    async write(chunk) {
+      consume(chunk);
+      if (!buffer) {
+        try { buffer = new Uint8Array(PART_BYTES); }
+        catch (cause) { throw storageError(cause); }
+      }
+      for (let offset = 0; offset < chunk.length;) {
+        signal.throwIfAborted();
+        const count = Math.min(PART_BYTES - used, chunk.length - offset);
+        buffer.set(chunk.subarray(offset, offset + count), used);
+        used += count;
+        offset += count;
+        if (used === PART_BYTES) await flush();
+      }
+    },
+    close: flush,
+  }), { signal });
+  try { return new Blob(parts, { type }); }
+  catch (cause) { throw storageError(cause); }
+}
+
 export async function readAssetDownload(fetcher, url, signal, { native, maxBytes }) {
   const controller = new AbortController();
   const requestSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
@@ -77,7 +123,7 @@ export async function readAssetDownload(fetcher, url, signal, { native, maxBytes
   const limitError = () => new Error(native ? "원본 자산 압축파일은 2GiB 이하여야 합니다." : "자산 파일은 512MiB 이하여야 합니다.");
   resetTimer();
   try {
-    const response = await fetcher(url, { signal: requestSignal, credentials: "same-origin", redirect: "error" });
+    const response = await fetcher(url, { signal: requestSignal, credentials: "same-origin", redirect: "error", ...(native && { cache: "no-store" }) });
     if (native) resetTimer();
     if (!response.ok) throw new Error(`서버 자산 파일을 내려받지 못했습니다 (${response.status}).`);
     if (Number(response.headers.get("content-length")) > maxBytes) {
@@ -87,18 +133,22 @@ export async function readAssetDownload(fetcher, url, signal, { native, maxBytes
     if (!response.body) throw new Error("서버 자산 파일이 비어 있습니다.");
     const hash = await createSHA256();
     let bytes = 0;
-    const stream = response.body.pipeThrough(new TransformStream({
-      transform(chunk, output) {
-        bytes += chunk.byteLength;
-        if (bytes > maxBytes) throw limitError();
-        if (native && chunk.byteLength) resetTimer();
-        hash.update(chunk);
-        output.enqueue(chunk);
-      },
-    }), { signal: requestSignal });
-    // Let the browser spool the result without retaining a JS array of all chunks.
-    const headers = { "Content-Type": response.headers.get("content-type") || "application/octet-stream" };
-    const blob = await new Response(stream, { headers }).blob();
+    function consume(chunk) {
+      bytes += chunk.byteLength;
+      if (bytes > maxBytes) throw limitError();
+      if (native && chunk.byteLength) resetTimer();
+      hash.update(chunk);
+    }
+    const type = response.headers.get("content-type") || "application/octet-stream";
+    let blob;
+    if (native) {
+      blob = await readNativeParts(response.body, type, consume, requestSignal);
+    } else {
+      const stream = response.body.pipeThrough(new TransformStream({
+        transform(chunk, output) { consume(chunk); output.enqueue(chunk); },
+      }), { signal: requestSignal });
+      blob = await new Response(stream, { headers: { "Content-Type": type } }).blob();
+    }
     requestSignal.throwIfAborted();
     computedHashes.set(blob, hash.digest("hex"));
     return blob;

@@ -41,8 +41,8 @@ export function readProjects(storage = window.localStorage) {
     projects: [...registry.projects.filter((project) => !ids.has(project.id)), ...sessions.filter((project) => project.layout)] };
 }
 
-export function cacheRemoteProject(project, storage = window.localStorage) {
-  registerSessionProject(project, {}, storage);
+export function cacheRemoteProject(project, storage = window.localStorage, assets = {}) {
+  registerSessionProject(project, assets, storage);
 }
 
 export function createProject(storage = window.localStorage) {
@@ -65,10 +65,10 @@ export function openProject(id, storage = window.localStorage) {
   activateSessionProject(id, storage);
 }
 
-export function openRemoteProject(id, layout, revision, storage = window.localStorage, serverProjectId = id) {
+export function openRemoteProject(id, layout, revision, storage = window.localStorage, serverProjectId = id, assets = {}) {
   if (!isLayout(layout) || !Number.isInteger(revision) || revision < 1) throw new Error("서버의 편집 저장본을 확인할 수 없습니다.");
   registerSessionProject({ id, layout, serverProjectId, storageMode: "SERVER", savedRevision: revision,
-    serverSavedAt: layout.savedAt, pendingSave: null }, {}, storage);
+    serverSavedAt: layout.savedAt, pendingSave: null }, assets, storage);
   activateSessionProject(id, storage);
 }
 

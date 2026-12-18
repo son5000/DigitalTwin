@@ -74,7 +74,7 @@ export function bindMonitoringLayers({ renderedEquipment, getOptions, getSensors
           const walk = (object, path) => {
             if (object.userData.monitoringOverlay) return;
             if (object.isMesh && !object.isInstancedMesh && object.geometry?.attributes.uv && (!record.meshPath || record.meshPath === path)) {
-              const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, opacity: record.kind === "VISION" && options.continuousVision ? 1 : options.opacity ?? .7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+              const material = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, fog: false, transparent: true, opacity: record.kind === "VISION" && options.continuousVision ? 1 : options.opacity ?? .7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
               const overlay = new THREE.Mesh(object.geometry, material);
               overlay.userData.monitoringOverlay = true; overlay.raycast = () => {}; overlay.renderOrder = record.kind === "THERMAL" ? 4 : 2;
               object.add(overlay); overlays.push(overlay); applied++;

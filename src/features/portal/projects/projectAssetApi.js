@@ -24,7 +24,7 @@ export async function uploadProjectAssets(projectId, layout, signal, { retry, on
   return [await uploadNativeAssetBundle(projectId, upload.archive, signal, undefined, upload.metadata)];
 }
 
-export async function loadProjectAssets(projectId, revision, layout, signal, assetManifest = []) {
+export async function loadProjectAssets(projectId, revision, layout, signal, assetManifest = [], { sessionOnly = false } = {}) {
   assertProjectId(projectId);
   if (!Number.isInteger(revision) || revision < 1) throw new Error("프로젝트 버전을 확인해 주세요.");
   validateAssetManifest(assetManifest);
@@ -53,10 +53,16 @@ export async function loadProjectAssets(projectId, revision, layout, signal, ass
   validateNativeAssets({ format: "digital-twin-assets", version: 2, assets });
   assertAssetsComplete(restoredLayout, assets);
   restoredLayout = await restoreRepresentativeImages(restoredLayout, assets.textures, signal);
-  await restoreAssetRecords(assets, { equipment: equipmentAssetRepository, textures: textureAssetRepository, custom: customAssetRepository }, signal);
+  // The caller attaches verified model and texture slices to the open project
+  // in one step. Only the shared custom catalogue needs its own repository.
+  const sessionAssets = sessionOnly && assetManifest.some(({ kind }) => kind === NATIVE_ASSET_KIND)
+    ? { equipment: assets.equipment, textures: assets.textures } : undefined;
+  await restoreAssetRecords(sessionAssets ? { equipment: [], textures: [], custom: assets.custom } : assets,
+    { equipment: equipmentAssetRepository, textures: textureAssetRepository, custom: customAssetRepository }, signal);
   if (assets.custom.length) setRuntimeCustomAssets(await customAssetRepository.list());
   signal?.throwIfAborted();
   Object.assign(layout, restoredLayout);
+  return sessionAssets;
 }
 
 export const loadViewerProjectAssets = loadProjectAssets;

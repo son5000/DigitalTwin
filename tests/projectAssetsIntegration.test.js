@@ -80,6 +80,25 @@ test("editor asset upload -> draft manifest -> clean-cache viewer restore preser
   for (const id of ["photo", "sample"]) assert.equal(await textures.get(id).blob.text(), id);
   assert.deepEqual(remote.layout.equipmentAssetBindings, layout.equipmentAssetBindings);
   assert.equal(remote.layout.hierarchy.nodes[0].metadata.representativeImage, representativeImage);
+
+  records.clear();
+  textures.clear();
+  const editor = await server.ssrLoadModule("/src/features/portal/projects/projectEditApi.js");
+  const repository = await server.ssrLoadModule("/src/features/portal/projects/projectRepository.js");
+  const session = await server.ssrLoadModule("/src/features/portal/projects/projectSession.js");
+  const opened = await editor.loadEditableProject("server-project");
+  const storage = { getItem: () => null };
+  repository.openRemoteProject("local", opened.layout, opened.revision, storage, "server-project", opened.sessionAssets);
+  assert.equal(await session.sessionAsset("equipment", "local-model").files[0].blob.text(), modelText);
+  assert.equal(await session.sessionAsset("textures", "sample").blob.text(), "sample");
+  session.removeSessionProject("local", storage);
+  assert.equal(session.sessionAsset("equipment", "local-model"), undefined);
+  const viewer = await server.ssrLoadModule("/src/features/portal/projects/projectViewerLoader.js");
+  await viewer.loadProjectForViewer("server-project", undefined, storage);
+  assert.equal(await session.sessionAsset("equipment", "local-model").files[0].blob.text(), modelText);
+  assert.equal(await session.sessionAsset("textures", "photo").blob.text(), "photo");
+  assert.equal(records.size + textures.size, 0);
+  session.removeSessionProject("server-project", storage);
 });
 
 test("server glTF asset is linked to the declared equipment and loaded with original node transforms", async () => {

@@ -1736,6 +1736,8 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "" }) {
               <EquipmentProperties equipment={editor.selectedFloorEquipment} detailAsset={null} hasCollision={false} snapCandidate={null} placementOnly showPlacementOwnership={!isEquipmentSpace} floors={buildingFloors} spaces={currentFloorSpaces} onChange={handleFloorEquipmentChange} />
             ) : (
               <MonitoringSettingsPanel
+                projectName={editor.projectName}
+                onProjectNameChange={editor.setProjectName}
                 workspaceViewControllerRef={equipmentWorkspaceViewRef}
                 cameraController={equipmentCameraControllerRef}
                 key={monitoringEquipmentId}

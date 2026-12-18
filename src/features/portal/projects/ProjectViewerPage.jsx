@@ -39,6 +39,7 @@ import { SITE_INTERACTION_MODES } from "@/features/digitalTwin/editor/constants/
 import { MOVEMENT_PLAYBACK_STATES } from "@/features/digitalTwin/editor/model/movementPath";
 import { getProjectDetails, PROJECT_STORAGE_KEY } from "./projectRepository";
 import { findLocalViewerProject, loadProjectForViewer, localViewerProject } from "./projectViewerLoader";
+import ProjectOpenFailure from "./ProjectOpenFailure";
 import { receiveViewerSession } from "./projectSession.js";
 import useViewerLiveStatus from "./useViewerLiveStatus";
 import styles from "./ProjectsPage.module.css";
@@ -57,6 +58,7 @@ function ProjectViewerContent({ projectId, requestedEquipmentId = null, operatio
   const sessionParam = new URLSearchParams(window.location.search).get("session");
   const viewerSession = sessionParam?.startsWith("viewer-session:") ? sessionParam : null;
   const [result, setResult] = useState({ loading: true });
+  const [attempt, setAttempt] = useState(0);
   const localImport = result.project?.storageMode === "LOCAL";
   useEffect(() => {
     const controller = new AbortController();
@@ -71,9 +73,9 @@ function ProjectViewerContent({ projectId, requestedEquipmentId = null, operatio
     }
     load()
       .then((project) => { if (!controller.signal.aborted) setResult({ project }); })
-      .catch((error) => { if (!controller.signal.aborted) setResult({ error: error.message }); });
+      .catch((error) => { if (!controller.signal.aborted) setResult({ error }); });
     return () => controller.abort();
-  }, [projectId, viewerSession]);
+  }, [projectId, viewerSession, attempt]);
   useEffect(() => {
     if (!localImport) return;
     let timer;
@@ -97,7 +99,11 @@ function ProjectViewerContent({ projectId, requestedEquipmentId = null, operatio
     return () => { clearTimeout(timer); window.removeEventListener("storage", refresh); window.removeEventListener("digital-twin-roi-change", refresh); };
   }, [projectId, localImport]);
   if (result.loading) return <ViewerLoadingScreen projectLoading />;
-  return result.project ? <SavedWorldViewer project={result.project} requestedEquipmentId={requestedEquipmentId} operationsSection={operationsSection} operationsRecord={operationsRecord} /> : <main className={styles.page}><div className={styles.main}><p role="alert" className={styles.notice}>{result.error}</p><button className={styles.back} onClick={() => navigateTo("/projects")}>프로젝트 목록</button></div></main>;
+  if (result.error) return <ProjectOpenFailure error={result.error} onRetry={() => {
+    setResult({ loading: true });
+    setAttempt((value) => value + 1);
+  }} />;
+  return <SavedWorldViewer project={result.project} requestedEquipmentId={requestedEquipmentId} operationsSection={operationsSection} operationsRecord={operationsRecord} />;
 }
 
 function SavedWorldViewer({ project, requestedEquipmentId, operationsSection, operationsRecord }) {

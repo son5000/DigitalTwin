@@ -36,12 +36,14 @@ export async function loadProjectForViewer(projectId, signal, storage = window.l
     throw error;
   }
   // After receiving a revision, never substitute another version if its assets fail.
-  await loadViewerProjectAssets(serverId, result.revision, result.layout, signal, result.assetManifest);
+  const sessionAssets = await loadViewerProjectAssets(serverId, result.revision, result.layout, signal, result.assetManifest,
+    { sessionOnly: !hasUnsavedChanges(local) });
   signal?.throwIfAborted();
   const project = { id: local?.id ?? serverId, serverProjectId: serverId, externalProjectId: result.externalProjectId,
     layout: result.layout, revision: result.revision, savedRevision: result.revision,
     serverSavedAt: result.layout.savedAt, storageMode: "SERVER" };
   const latest = findLocalViewerProject(projectId, storage);
-  if (!hasUnsavedChanges(latest)) cacheRemoteProject(project, storage);
+  if (!hasUnsavedChanges(latest)) cacheRemoteProject(project, storage, sessionAssets);
+  else if (sessionAssets) throw new Error("불러오는 동안 프로젝트가 변경되었습니다. 목록에서 다시 열어 주세요.");
   return project;
 }

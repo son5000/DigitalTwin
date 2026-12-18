@@ -40,6 +40,7 @@ function confirmRemoval(title, plan) {
 }
 
 export default function MonitoringSettingsPanel({
+  projectName, onProjectNameChange,
   equipment, selectedEquipmentId, singleEquipment = false, assetBindings, sensorBindings, observationPoints,
   selectedAsset: assetSelection, selectedPoint: pointSelection, selectedSensor: sensorSelection,
   onUpdateAsset, onRemoveAsset,
@@ -63,6 +64,7 @@ export default function MonitoringSettingsPanel({
   const [cameraNotice, setCameraNotice] = useState("");
   const [observationCameraId, setObservationCameraId] = useState("");
   const sensorSelectRef = useRef(null);
+  const previousProjectName = useRef(projectName);
   const panelRef = useRef(null);
   const errorId = useId();
   const selectedEquipment = equipment.find((item) => item.id === selectedEquipmentId) ?? null;
@@ -217,8 +219,14 @@ export default function MonitoringSettingsPanel({
     <p className={styles.requirements}>{tab === "BASIC" && singleEquipment ? "필수: 설비명. 대표 사진·제조사 등은 선택 사항이며 모델은 다음 단계에서 등록합니다." : tab === "ASSET" && selectedEquipment.metadata?.initialModelPending ? "필수: 관측 방식을 선택하세요." : tab === "ASSET" && modelMode === "BOTH" ? "외관 도형과 문을 설정하세요. 스캔 파일은 다음 단계에서 연결합니다." : tab === "ASSET" && modelMode === "SCAN" ? "스캔 파일을 등록하고 실제 크기·방향·위치와 기준좌표를 확인하세요." : tab === "ASSET" ? "외관의 실제 크기와 기준좌표를 확인하세요." : SETUP_REQUIREMENTS[tab]}</p>
 
     {tab === "BASIC" ? <div className={styles.content}>
-      {!singleEquipment && <div data-setup-field="model-files"><EquipmentAssetFilesPanel key={[modelAsset?.id, modelAsset?.assetId, modelAsset?.relatedSourceKey, modelAsset?.textureSourceKey].join(":")} binding={modelAsset} onUpdateAsset={onUpdateAsset} onUpload={uploadFile} uploading={uploading} uploadNotice={uploadNotice} /></div>}
       <fieldset className={styles.settingsGroup}><legend>설비 기본 정보</legend>
+      <label className={styles.field}>
+        <span>프로젝트명</span>
+        <input value={projectName} maxLength={100} required
+          onFocus={() => { previousProjectName.current = projectName; }}
+          onChange={(event) => onProjectNameChange(event.target.value)}
+          onBlur={(event) => onProjectNameChange(event.target.value.trim() || previousProjectName.current)} />
+      </label>
       {[["name", "설비명"], ["model", "모델명"], ["manufacturer", "제조사"], ["serialNumber", "일련번호"], ["assetTag", "자산 번호"]].map(([key, label]) => <label className={styles.field} key={key} data-setup-field={key === "name" ? "equipment-name" : undefined}><span>{label}{key === "name" ? " · 필수" : ""}</span><input required={key === "name"} placeholder={key === "name" && singleEquipment ? "예: 주 펌프 01" : undefined} value={key === "name" ? selectedEquipment.name : selectedEquipment.metadata?.[key] ?? ""} onChange={(event) => onUpdateEquipment?.(key === "name" ? { name: event.target.value } : { metadata: { [key]: event.target.value } })} /></label>)}
       <label className={styles.field}><span>설비 설명</span><textarea value={selectedEquipment.metadata?.description ?? ""} onChange={(event) => onUpdateEquipment?.({ metadata: { description: event.target.value } })} /></label>
       <label className={styles.uploadButton}>대표 사진 등록 (2MB 이하)<input type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadPhoto} /></label>
@@ -226,8 +234,7 @@ export default function MonitoringSettingsPanel({
       {selectedEquipment.metadata?.representativeImage && <div className={styles.photo}><img src={selectedEquipment.metadata.representativeImage} alt={`${selectedEquipment.name} 대표 사진`} /><button type="button" onClick={() => onUpdateEquipment?.({ metadata: { representativeImage: null } })}>사진 제거</button></div>}
       <dl className={styles.summary}><div><dt>설비 ID</dt><dd>{selectedEquipment.id}</dd></div><div><dt>템플릿</dt><dd>{UNIFIED_EQUIPMENT_TEMPLATE_MAP[selectedEquipment.shapeTemplateId]?.nameKo ?? selectedEquipment.shapeTemplateId}</dd></div><div><dt>층</dt><dd>{selectedEquipment.floorId}</dd></div><div><dt>연결 현황</dt><dd>자산 {scopedAssets.length} · 센서 {scopedSensors.length} · 관측 영역 {scopedPoints.length}</dd></div></dl>
       </fieldset>
-
-
+      {!singleEquipment && <div data-setup-field="model-files"><EquipmentAssetFilesPanel key={[modelAsset?.id, modelAsset?.assetId, modelAsset?.relatedSourceKey, modelAsset?.textureSourceKey].join(":")} binding={modelAsset} onUpdateAsset={onUpdateAsset} onUpload={uploadFile} uploading={uploading} uploadNotice={uploadNotice} /></div>}
     </div> : null}
 
     {["ASSET", "SCAN"].includes(tab) ? <div className={styles.content}><EquipmentModelSetupPanel phase={tab} onTexturePendingChange={onTexturePendingChange} singleEquipment={singleEquipment} equipment={selectedEquipment} binding={modelAsset} bindings={scopedAssets} onUpdateEquipment={onUpdateEquipment} onUpdateAsset={onUpdateAsset} onRemoveAsset={onRemoveAsset} onUploadAssetFiles={onUploadAssetFiles} viewerPreset={viewerPreset} onViewerPresetChange={onViewerPresetChange} onEquipmentRepresentationChange={onEquipmentRepresentationChange} cameraController={cameraController} onCoordinateFramePendingChange={handleCoordinateFramePendingChange} /></div> : null}

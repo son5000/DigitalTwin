@@ -24,7 +24,9 @@ function createOverlay(mesh, rootInverse, surface, combined, texture) {
       void main() {
         faceUv = (uvMatrix * vec4(position, 1.0)).xy;
         faceDirection = normalToEquipment * normal;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        // Match the underlying panel's vertex math, including float rounding.
+        #include <begin_vertex>
+        #include <project_vertex>
       }`,
     fragmentShader: `
       uniform sampler2D imageMap;
@@ -39,7 +41,9 @@ function createOverlay(mesh, rootInverse, surface, combined, texture) {
         gl_FragColor.a *= opacity;
         #include <colorspace_fragment>
       }`,
-    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    lights: false, toneMapped: false, fog: false,
+    transparent: true, depthTest: true, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
   });
   const overlay = new THREE.Mesh(mesh.geometry, material);
   // UV feeds use order 2 and projected camera images use 3+. Never pick this as a sensor.

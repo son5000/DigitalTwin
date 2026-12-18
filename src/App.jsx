@@ -15,6 +15,7 @@ import { createProject, openProject, openRemoteProject } from "@/features/portal
 import { activeSessionProject, isTemporaryProject } from "@/features/portal/projects/projectSession.js";
 import { projectApiBase } from "@/features/portal/projects/projectConfigurationApi";
 import { loadEditableProject } from "@/features/portal/projects/projectEditApi";
+import ProjectOpenFailure from "@/features/portal/projects/ProjectOpenFailure";
 import ProjectSaveFailureDialog from "@/features/portal/projects/ProjectSaveFailureDialog";
 import ProjectSaveProgressDialog from "@/features/portal/projects/ProjectSaveProgressDialog";
 import { allowHistoryNavigation } from "./navigationGuard.js";
@@ -33,6 +34,7 @@ function usePathname() {
 }
 
 function ProjectEditorEntry({ projectId, revision }) {
+  const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState({ ready: false, error: "" });
   useEffect(() => {
     const controller = new AbortController();
@@ -49,16 +51,19 @@ function ProjectEditorEntry({ projectId, revision }) {
         const serverId = local?.serverProjectId || projectId;
         const saved = await loadEditableProject(serverId, controller.signal);
         controller.signal.throwIfAborted();
-        openRemoteProject(local?.id || projectId, saved.layout, saved.revision, window.localStorage, serverId);
+        openRemoteProject(local?.id || projectId, saved.layout, saved.revision, window.localStorage, serverId, saved.sessionAssets);
       }
       setState({ ready: true, error: "" });
     }
     open().catch((error) => {
-      if (!controller.signal.aborted) setState({ ready: false, error: error.message });
+      if (!controller.signal.aborted) setState({ ready: false, error });
     });
     return () => controller.abort();
-  }, [projectId]);
-  if (state.error) return <main><p role="alert">편집 화면을 열지 못했습니다. {state.error}</p><a href="/projects">프로젝트 목록으로</a></main>;
+  }, [projectId, attempt]);
+  if (state.error) return <ProjectOpenFailure error={state.error} onRetry={() => {
+    setState({ ready: false, error: "" });
+    setAttempt((value) => value + 1);
+  }} />;
   return state.ready ? <DigitalTwinEditorPage customAssetRevision={revision} /> : <p role="status">편집 화면을 여는 중…</p>;
 }
 
