@@ -1,5 +1,6 @@
 import { assertProjectId, isRecord, projectApiBase, projectRequest } from "./projectConfigurationApi.js";
 import { connectionRows } from "../../digitalTwin/editor/model/sensorConnections.js";
+import { syncFrameClock } from "../../digitalTwin/editor/model/sensorFrameClock.js";
 
 export function equipmentMappingPath(projectId, equipmentId) {
   assertProjectId(projectId);
@@ -21,6 +22,7 @@ export async function loadEnclosureSnapshot(enclosureUid, viewType, signal) {
   if (typeof enclosureUid !== "string" || !enclosureUid || !["VISION", "THERMAL", "ULTRASONIC"].includes(viewType)) {
     throw new Error("함체 관측 요청을 확인해 주세요.");
   }
+  const startedAt = Date.now();
   const result = await projectRequest(`/enclosures/${encodeURIComponent(enclosureUid)}/snapshot?view_type=${viewType}`, {
     signal, cache: "no-store",
   });
@@ -28,6 +30,11 @@ export async function loadEnclosureSnapshot(enclosureUid, viewType, signal) {
     || !Array.isArray(result.observations) || !Array.isArray(result.alarms)
     || !Number.isFinite(Date.parse(result.server_time))) {
     throw new Error("서버의 함체 스냅샷 형식을 확인해 주세요.");
+  }
+  const monitoringBase = import.meta.env?.VITE_MONITORING_API_BASE?.trim();
+  if (!signal?.aborted && monitoringBase && new URL(monitoringBase, globalThis.location?.origin).origin
+    === new URL(projectApiBase, globalThis.location?.origin).origin) {
+    syncFrameClock(result.server_time, startedAt, Date.now());
   }
   return result;
 }

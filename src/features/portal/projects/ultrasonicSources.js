@@ -1,0 +1,40 @@
+import { connectionFor, deviceCapabilities } from "../../digitalTwin/editor/model/sensorConnections.js";
+
+// The device ID identifies a sensor, not a position or an ROI.
+export function ultrasonicSources(equipmentId, uid, snapshots, bindings) {
+  if (!uid) return [];
+  const snapshot = snapshots.find((s) => s.view?.view_type === "ULTRASONIC") ?? snapshots[0];
+  if (!snapshot) return [];
+  const sources = new Map();
+  for (const binding of bindings) {
+    if (!binding.equipmentIds?.includes(equipmentId) || !deviceCapabilities(binding).includes("ULTRASONIC")) continue;
+    const connection = connectionFor(binding, "ULTRASONIC");
+    if (!connection?.serverSensorId || connection.dataSource === "DEMO") continue;
+    const sensorId = String(connection.serverSensorId);
+    if (sources.has(sensorId)) continue;
+    const synthetic = connection.serialNumber?.startsWith("SYNTHETIC-ULTRASONIC-") === true;
+    const source = ultrasonicSource(snapshot, equipmentId, uid, sensorId, synthetic);
+    if (source) sources.set(sensorId, { ...source, name: binding.name });
+  }
+  return [...sources.values()];
+}
+
+export function ultrasonicSource(snapshot, equipmentId, uid, sensorId, synthetic) {
+  const slot = snapshot.slots.find((s) => s.sensor_type === "ULTRASONIC" && String(s.sensor_id) === sensorId);
+  if (slot?.slot_id == null) return null;
+  const slotId = String(slot.slot_id);
+  const readings = snapshot.observations.flatMap((observation) => {
+    if (observation.sensor_id == null && observation.slot_id == null) return [];
+    if (observation.sensor_id != null && String(observation.sensor_id) !== sensorId) return [];
+    if (observation.slot_id != null && String(observation.slot_id) !== slotId) return [];
+    const measuredAt = observation.time ?? observation.measuredAt;
+    const value = observation.level_db ?? (["US_LEVEL_DB", "ultrasound.db"].includes(observation.metric) ? observation.value : null);
+    if (!Number.isFinite(value) || !Number.isFinite(Date.parse(measuredAt))) return [];
+    const pointId = observation.roi_id ?? observation.roiId ?? observation.observationPointId;
+    return [{ equipmentId, sensorId, pointId, roiId: pointId, revision: observation.revision,
+      measurementId: observation.measurement_id ?? observation.measurementId, metric: "ultrasound.db",
+      value, unit: "dB", quality: observation.quality, measuredAt, staleAfterMs: observation.staleAfterMs,
+      dataSource: "SERVER", synthetic, spectrum: observation.spectrum, waveform: observation.waveform }];
+  }).sort((a, b) => Date.parse(b.measuredAt) - Date.parse(a.measuredAt));
+  return { equipmentId, uid, slotId, sensorId, synthetic, status: slot.status, readings };
+}

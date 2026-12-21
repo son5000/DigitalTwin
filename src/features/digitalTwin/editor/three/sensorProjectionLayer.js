@@ -4,8 +4,11 @@ import { applySensorView, fitSensorCameraNear } from "./sensorCamera.js";
 import { getCombinedDoorPanelSurface, getEnclosureSurfaces, isCombinedDoorSurface } from "../model/equipmentEnclosure.js";
 import { normalizeSensorProjection, sensorProjectionFrame, temperaturePixels } from "../model/sensorProjection.js";
 import { temperatureRegionSummary, temperatureSummary } from "../model/thermalFrame.js";
-import { isFreshMeasurement, mediaUrl } from "../model/monitoringContract.js";
-import { sensorImageTransform } from "../model/sensorImageTransform.js";
+import { editorSnapshot, snapshotUrl } from "../model/editorVisionSnapshots.js";
+import { mediaUrl } from "../model/monitoringContract.js";
+import { isFreshFrame } from "../model/sensorFrameClock.js";
+import { activeVisionSample, sensorImageTransform } from "../model/sensorImageTransform.js";
+import { connectionFor } from "../model/sensorConnections.js";
 import { observationPlane } from "../model/observationGeometry.js";
 import { projectPoint } from "../model/imageHomography.js";
 import { imageSurfaceMatrix, resolveImageSurface, regionImageSurface } from "../model/textureSurfaceMapping.js";
@@ -152,9 +155,9 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
     clearTargets(state);
     state.texture?.dispose(); state.depthLayers.forEach((layer) => layer.target.dispose()); state.depthMaterial?.dispose();
   }
-  function createState(sensor, surfaceMapped) {
+  function createState(sensor, surfaceMapped, cameraId) {
     const kind = normalizeSensorProjection(sensor.textureProjection).kind;
-    const state = { id: sensor.id, kind, surfaceMapped, depthLayers: new Map(), depthMaterial: !surfaceMapped ? new THREE.ShaderMaterial({
+    const state = { id: sensor.id, kind, surfaceMapped, cameraId, depthLayers: new Map(), depthMaterial: !surfaceMapped ? new THREE.ShaderMaterial({
       vertexShader: depthVertexShader, fragmentShader: depthFragmentShader, uniforms: { cameraFar: { value: 10 } }, side: THREE.DoubleSide,
     }) : null, camera: new THREE.PerspectiveCamera(), targets: [], generation: 0, texture: null };
     return state;
@@ -195,9 +198,14 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
         const vision = p.kind === "VISION", surfaceMapped = vision && !usesVisionCamera(sensor);
         const entry = renderedEquipment.get(p.equipmentId ?? sensor.equipmentIds?.[0]);
         if (!entry || (!surfaceMapped && !marker)) { const previous = states.get(sensor.id); if (previous) { clearState(previous); states.delete(sensor.id); } continue; }
+        const connection = vision && options.continuousVision && !options.demo && !activeVisionSample(sensor)
+          ? connectionFor(sensor, "VISION") : null;
+        const cameraId = connection?.dataSource === "DEMO" ? null : connection?.serverSensorId ?? null;
         let state = states.get(sensor.id);
-        if (state && (state.kind !== p.kind || state.surfaceMapped !== surfaceMapped)) { clearState(state); states.delete(sensor.id); state = null; }
-        if (!state) { state = createState(sensor, surfaceMapped); states.set(sensor.id, state); }
+        if (state && (state.kind !== p.kind || state.surfaceMapped !== surfaceMapped || state.cameraId !== cameraId)) {
+          clearState(state); states.delete(sensor.id); state = null;
+        }
+        if (!state) { state = createState(sensor, surfaceMapped, cameraId); states.set(sensor.id, state); }
         const combinedDoorSurface = p.surfaceId === "front-doors-outside" || p.surfaceId === "rear-doors-outside";
         const roots = [["ACTUAL", entry.actual], ["PROXY", entry.proxy]].filter(([kind, root]) => root
           && (p.target === "BOTH" || p.target === kind) && (!combinedDoorSurface || kind === "PROXY"));
@@ -210,7 +218,16 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
             (Array.isArray(object.material) ? object.material : [object.material]).map((m) => [m?.visible, m?.opacity])];
         })).map((value) => JSON.stringify(value)).join("|");
         const frame = sensorProjectionFrame(sensor, options.textures, options.now, options.demo);
-        const frameKey = frame ? JSON.stringify([frame.url, frame.measuredAt, frame.loadedAt, p.palette]) : "";
+        // A missing candidate must not clear the last decoded frame or cancel a pending image.
+        const liveVision = Boolean(cameraId && !frame?.[snapshotUrl] && !frame?.sample && frame?.dataSource !== "SIMULATION");
+        const previous = state.displayedFrame;
+        const retainVision = liveVision && previous?.sensorId === cameraId && !previous[snapshotUrl]
+          && !previous.sample && previous.dataSource !== "SIMULATION" && isFreshFrame(previous, options.now);
+        const frameKey = frame ? JSON.stringify([frame[snapshotUrl] ?? frame.url, frame.measuredAt, frame.loadedAt, p.palette]) : "";
+        // Edits and refresh status changes can wrap the same pinned grid in a new record.
+        // Keep ROI sampling tied to the displayed texture without uploading its pixels again.
+        if (frame?.[editorSnapshot] && frame.temperatureGrid && frameKey === state.frameKey
+          && state.displayedFrame?.temperatureGrid === frame.temperatureGrid) state.displayedFrame = frame;
         entry.object.updateWorldMatrix(true, false);
         marker?.updateWorldMatrix(true, false);
         // Orbiting the viewer does not alter a sensor's projection. Dense scan
@@ -220,9 +237,8 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
           ...occluderRoots.flatMap(([kind, root]) => [kind, root, root.visible, root.children.length]),
           entry.layerSource, projectionMode, options.continuousVision, options.opacity, options.demo,
           p.kind === "THERMAL" && options.hiddenThermalSensorIds?.includes(sensor.id),
-          // sensorProjectionFrame already becomes null when a live frame expires.
-          // A wall-clock tick alone must not rebuild every sensor's depth pass.
-          frameKey, frame?.temperatureGrid, state.ready, state.texture];
+          // The retained image can expire while the candidate stays unchanged.
+          frameKey, frame?.temperatureGrid, state.ready, state.texture, retainVision];
         if (state.input?.length === input.length && input.every((value, index) => value === state.input[index])) continue;
         state.input = input;
         const geometryKey = JSON.stringify([roots.map(([kind, root]) => [kind, root.uuid, root.children.length]),
@@ -274,7 +290,7 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
           }
           state.geometryKey = geometryKey;
         }
-        if (frameKey !== state.frameKey || frame?.temperatureGrid !== state.temperatureGrid) {
+        if ((frame || !liveVision) && (frameKey !== state.frameKey || frame?.temperatureGrid !== state.temperatureGrid)) {
           state.frameKey = frameKey; state.temperatureGrid = frame?.temperatureGrid; const generation = ++state.generation;
           const accept = (texture) => {
             if (disposed || generation !== state.generation) { texture.dispose(); return; }
@@ -290,13 +306,16 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
             if (pixels) { const texture = new THREE.DataTexture(pixels, frame.temperatureGrid.width, frame.temperatureGrid.height); texture.needsUpdate = true; accept(texture); }
             else { state.ready = false; state.error = "수신한 온도 분포의 유효한 픽셀을 확인하세요."; }
           } else if (frame) {
-            const url = frame.dataSource === "UPLOAD" && frame.sample ? frame.url : mediaUrl(frame.url, options.demo || sensor.dataSource === "DEMO");
+            const url = frame[snapshotUrl] ?? (frame.dataSource === "UPLOAD" && frame.sample ? frame.url : mediaUrl(frame.url, options.demo || sensor.dataSource === "DEMO"));
             new THREE.TextureLoader().load(url, accept, undefined, () => { if (!disposed && generation === state.generation) { state.error = "영상을 불러오지 못했습니다. 이미지 주소와 접근 권한을 확인하세요."; reportCommunicationError({}, { media: true }); } });
           }
         }
         const enabled = (vision && options.continuousVision) || !projectionMode || projectionMode === p.kind;
-        const show = Boolean(enabled && !(p.kind === "THERMAL" && options.hiddenThermalSensorIds?.includes(sensor.id))
-          && frame && state.ready && ((frame.sample && state.displayedFrame?.sample) || isFreshMeasurement(state.displayedFrame, options.now)));
+        const showFrame = retainVision || (frame && ((frame.sample && state.displayedFrame?.sample)
+          || (frame[editorSnapshot] && state.displayedFrame?.[editorSnapshot])
+          || (frame[snapshotUrl] && state.displayedFrame?.[snapshotUrl]) || isFreshFrame(state.displayedFrame, options.now)));
+        const show = Boolean(enabled && state.ready && showFrame
+          && !(p.kind === "THERMAL" && options.hiddenThermalSensorIds?.includes(sensor.id)));
         if (enabled && state.error) errors.push(`${sensor.name}: ${state.error}`);
         else if (enabled && !frame) errors.push(`${sensor.name}: 최신 ${p.kind === "THERMAL" ? "온도 분포·열화상" : "영상"} 수신 대기`);
         else if (enabled && !state.targets.length) errors.push(`${sensor.name}: 적용할 모델이나 면을 다시 선택하세요.`);
@@ -416,6 +435,7 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
       const sources = [];
       let pending = false, min = Infinity, max = -Infinity, sum = 0, count = 0, measuredAt = null;
       for (const sensor of getSensors() ?? []) {
+        if (point.thermalBinding?.sensorId && point.thermalBinding.sensorId !== sensor.id) continue;
         const p = normalizeSensorProjection(sensor.textureProjection);
         if (!p.enabled || p.kind !== "THERMAL" || p.opacity <= 0
           || (p.equipmentId ?? sensor.equipmentIds?.[0]) !== point.equipmentId) continue;

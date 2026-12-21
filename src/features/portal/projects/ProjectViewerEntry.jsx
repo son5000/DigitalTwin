@@ -7,6 +7,7 @@ import ViewerLoadingScreen from "../viewer/ViewerLoadingScreen";
 import { createViewerLoadingProgress } from "../viewer/viewerLoadingProgress";
 import WorldMenu from "../viewer/WorldMenu";
 import { readViewerPreferences } from "../viewer/operationsModel.js";
+import paletteStyles from "../PortalPalette.module.css";
 import portalStyles from "../viewer/ObservationPage.module.css";
 import { PROJECT_STORAGE_KEY } from "./projectRepository";
 import { getProjectName } from "../../digitalTwin/editor/model/projectMetadata.js";
@@ -79,7 +80,7 @@ function ProjectViewerContent({ projectId, requestedEquipmentId = null, operatio
   }, [projectId, localImport]);
   if (result.loading) {
     const sidebar = result.scope && result.scope !== "SINGLE_EQUIPMENT" && !requestedEquipmentId;
-    return <div className={portalStyles.page} data-theme={theme}>
+    return <div className={`${paletteStyles.palette} ${portalStyles.page}`} data-theme={theme}>
       <div className={viewerStyles.layout} data-sidebar={Boolean(sidebar)}>
         <div className={viewerStyles.loadingTools} inert aria-hidden="true">
           <WorldMenu sidebarOpen={Boolean(sidebar)} />

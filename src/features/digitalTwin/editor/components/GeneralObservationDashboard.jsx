@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { monitoringApiBase, requestPointAudio } from "../api/monitoringClient.js";
+import UltrasonicPlayer from "./UltrasonicPlayer.jsx";
+import { backendFeMode, monitoringApiBase, requestPointAudio } from "../api/monitoringClient.js";
 import { roiAudioSelection } from "../model/roiMonitoring.js";
 import { DEFAULT_FREQUENCY_BANDS } from "../model/observationProfiles.js";
 import { demoAudioBlob } from "../model/monitoringDemo.js";
@@ -221,7 +222,7 @@ export default function GeneralObservationDashboard({ roi, point, rows, equipmen
   const latestMeasurement = [ultrasound?.measuredAt, temperatures.min?.measuredAt, temperatures.average?.measuredAt, temperatures.max?.measuredAt]
     .reduce((latest, value) => Number.isFinite(Date.parse(value)) && (!latest || Date.parse(value) > Date.parse(latest)) ? value : latest, null);
   useEffect(() => {
-    if (!listening || overview || !monitoringApiBase || demo) return undefined;
+    if (backendFeMode || !listening || overview || !monitoringApiBase || demo) return undefined;
     const controller = new AbortController();
     let active = true, timer;
     const request = async () => {
@@ -291,7 +292,8 @@ export default function GeneralObservationDashboard({ roi, point, rows, equipmen
       </div>}
       <SignalChart spectrum series={spectrum} />
       <SignalChart series={waveform} />
-      {!overview && <div className={styles.audioRow}>
+      {!overview && backendFeMode && !demo && <UltrasonicPlayer equipmentId={roi.equipmentId} />}
+      {!overview && (!backendFeMode || demo) && <div className={styles.audioRow}>
         <label>청취 대역
           <select value={bandId} onChange={(event) => { setBandId(event.target.value); setAudio(null); }}>
             <option value="">전체 대역</option>{bands.map((entry) => <option value={entry.id} key={entry.id}>{entry.name} · {entry.fromHz.toLocaleString()}–{entry.toHz.toLocaleString()} Hz</option>)}

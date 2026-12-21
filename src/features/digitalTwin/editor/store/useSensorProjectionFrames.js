@@ -33,11 +33,12 @@ export default function useSensorProjectionFrames(sensors = [], suspended = fals
     return () => { disposed = true; urls.forEach((url) => URL.revokeObjectURL(url)); };
   }, [uploadKey]);
   // Moving a sensor must neither restart requests nor reload its scene.
-  const key = JSON.stringify(sensors.filter((sensor) => sensor.textureProjection?.enabled).flatMap((sensor) => {
+  // Disabling the 3D overlay should not disable the camera's temperature readout.
+  const key = JSON.stringify(sensors.filter((sensor) => sensor.textureProjection?.enabled || sensor.textureProjection?.kind === "THERMAL").flatMap((sensor) => {
     const kind = sensor.textureProjection.kind === "THERMAL" ? "THERMAL" : "VISION";
     const connection = connectionFor(sensor, kind);
     const sample = kind === "THERMAL" && activeThermalSample(sensor);
-    if (sample) return [[sensor.id, connection.serverSensorId, kind, sample.loadedAt]];
+    if (sample) return sample.loadedAt ? [[sensor.id, connection.serverSensorId, kind, sample.loadedAt]] : [];
     return live && monitoringApiBase && connection.serverSensorId && connection.dataSource !== "DEMO" && !(kind === "VISION" && activeVisionSample(sensor))
       ? [[sensor.id, connection.serverSensorId, kind, null]] : [];
   }));
@@ -56,11 +57,11 @@ export default function useSensorProjectionFrames(sensors = [], suspended = fals
       if (controller.signal.aborted) return;
       setState({ key, frames: results.map((value) => ({ ...value, quality: value.quality ?? "GOOD",
         ...(diagnostics && { response: responses.get(String(value.sensorId)) }) })) });
-      if (selected.some((item) => !item[3])) timer = setTimeout(refresh, nextSensorFrameDelay(pollMs, performance.now() - startedAt));
+      if (live && selected.some((item) => !item[3])) timer = setTimeout(refresh, nextSensorFrameDelay(pollMs, performance.now() - startedAt));
     }
     void refresh();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [key, suspended, diagnostics]);
+  }, [key, suspended, diagnostics, live]);
   return useMemo(() => {
     const frames = !suspended && state.key === key ? state.frames : [];
     return images.key === uploadKey ? [...frames, ...images.frames] : frames;

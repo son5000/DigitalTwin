@@ -1,5 +1,4 @@
 .page {
-  composes: palette from "../PortalPalette.module.css";
   --viewer-surface-top: #233446;
   --viewer-surface-bottom: #111e2d;
   --viewer-panel-top: #1b2c3e;

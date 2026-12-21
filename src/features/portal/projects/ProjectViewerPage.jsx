@@ -21,6 +21,7 @@ import ViewerServicePanel from "../viewer/ViewerServicePanel";
 import { navigateViewerService } from "../viewer/operationsNavigation";
 import useViewerOperations from "../viewer/useViewerOperations";
 import { getOperationsDirectory, readViewerPreferences } from "../viewer/operationsModel.js";
+import paletteStyles from "../PortalPalette.module.css";
 import portalStyles from "../viewer/ObservationPage.module.css";
 import { navigateTo } from "@/features/customAssets/core/customAssetNavigation";
 import SiteOverviewScene from "@/features/digitalTwin/editor/three/SiteOverviewScene";
@@ -40,6 +41,7 @@ import { SITE_INTERACTION_MODES } from "@/features/digitalTwin/editor/constants/
 import { MOVEMENT_PLAYBACK_STATES } from "@/features/digitalTwin/editor/model/movementPath";
 import { getProjectName } from "../../digitalTwin/editor/model/projectMetadata.js";
 import useViewerLiveStatus from "./useViewerLiveStatus";
+import { UltrasonicContext } from "../../digitalTwin/editor/store/ultrasonicContext.js";
 import styles from "./ProjectsPage.module.css";
 import viewerStyles from "./ProjectViewerPage.module.css";
 import TemporaryProjectNotice from "./TemporaryProjectNotice.jsx";
@@ -56,7 +58,7 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
   const simulationEquipment = useMemo(() => [...tree.nodes.values()].filter((node) => ["EQUIPMENT", "SITE_OBJECT"].includes(node.type) && getViewerEquipmentContext(tree, node)), [tree]);
   const linkedNode = requestedEquipmentId ? [...tree.nodes.values()].find((node) => node.id === requestedEquipmentId && getViewerEquipmentContext(tree, node)) : null;
   const monitoring = useRoiMonitoring(project.id);
-  const live = useViewerLiveStatus(project.externalProjectId ?? project.id, project.revision,
+  const live = useViewerLiveStatus(project.externalProjectId, project.revision,
     project.storageMode === "SERVER", tree, layout);
   const [roiTarget, setRoiTarget] = useState(null);
   const [linkNotice, setLinkNotice] = useState("");
@@ -206,11 +208,11 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
       : Object.keys(liveEquipmentStatuses).length ? `위험 ${liveSummary.DANGER ?? 0} · 주의 ${liveSummary.WARNING ?? 0} · 정상 ${liveSummary.NORMAL ?? 0} · 미확인 ${liveSummary.NO_DATA ?? 0}` : "실시간 데이터 수신 대기";
   const liveMetrics = points.flatMap((point) => (point.measurements?.length ? point.measurements : [point]).filter((measurement) => measurement.visible !== false).map((measurement) => {
     const reading = liveConnected ? live.snapshot?.measurements.find((item) => item.pointId === point.id && item.measurementId === measurement.id
-      && item.equipmentId === point.equipmentId && isFreshMeasurement(item, live.now)) : null;
+      && item.equipmentId === point.equipmentId && item.revision === (point.revision ?? 0) && isFreshMeasurement(item, live.now)) : null;
     return { key: `${point.id}:${measurement.id}`, name: point.measurements?.length > 1 ? `${point.name || "관심 영역"} · ${measurement.name || METRIC_LABELS[measurement.metric] || measurement.metric}`
       : point.name || measurement.name || METRIC_LABELS[measurement.metric] || measurement.metric,
     value: reading?.value === null || reading?.value === undefined ? "—" : typeof reading.value === "boolean" ? reading.value ? "켜짐" : "꺼짐" : String(reading.value),
-    unit: reading?.unit || measurement.unit || "", measuredAt: reading?.measuredAt ?? null };
+    unit: reading?.synthetic ? "dB · 합성 시험" : reading?.unit || measurement.unit || "", measuredAt: reading?.measuredAt ?? null };
   }));
   const notifications = useMemo(() => {
     const entries = Array.isArray(layout.notifications) ? layout.notifications : Array.isArray(layout.events) ? layout.events : EMPTY_ITEMS;
@@ -324,11 +326,12 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
     try { await navigator.clipboard.writeText(link); setLinkNotice("관제 화면 링크를 복사했습니다."); }
     catch { setLinkNotice("아래 링크를 선택해 복사하세요."); }
   }
-  if (requestedEquipmentId && !linkedNode) return <main className={styles.page}><p role="alert">이 프로젝트에서 링크의 설비를 찾을 수 없습니다.</p><a href={viewerLink(project.id)}>공간 전체 보기</a></main>;
+  if (requestedEquipmentId && !linkedNode) return <main className={`${paletteStyles.palette} ${styles.page}`}><p role="alert">이 프로젝트에서 링크의 설비를 찾을 수 없습니다.</p><a href={viewerLink(project.id)}>공간 전체 보기</a></main>;
 
-  return <div className={portalStyles.page} data-theme={theme}>
+  return <div className={`${paletteStyles.palette} ${portalStyles.page}`} data-theme={theme}>
     <TemporaryProjectNotice projectId={project.id} />
     <div className={activeService ? portalStyles.worldViewInactive : undefined} inert={Boolean(activeService)} aria-hidden={activeService ? true : undefined}>
+    <UltrasonicContext value={activeService ? null : live}>
     <ViewerOverlayContext value={overlayHosts}>
     <div ref={overlayLayoutRef} className={viewerStyles.layout} data-sidebar={sidebarVisible} data-panel={panelVisible}
       data-camera-list={Boolean((showEquipment || equipmentDetail) && layout.viewerPreset?.virtualCameras?.[equipmentId]?.length)}>
@@ -460,6 +463,7 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
       </div>
     </div>
     </ViewerOverlayContext>
+    </UltrasonicContext>
     </div>
     <ViewerServicePanel active={activeService} initialRecord={operationsRecord} onNavigate={navigateViewerService} onClose={() => setActiveService(null)} operations={operations} directory={directory} onLocate={(key) => { const node = tree.nodes.get(key); if (node) selectTreeNode(node); }} projectName={projectName}
       editorHref={`/editor?project=${encodeURIComponent(project.id)}`}

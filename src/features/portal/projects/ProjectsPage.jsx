@@ -7,6 +7,7 @@ import Brand from "../components/Brand";
 import { AddIcon, ArrowLeftIcon, SearchIcon } from "@/components/icons/actionIcons";
 import { navigateTo } from "@/features/customAssets/core/customAssetNavigation";
 import { canOpenProjectViewer, createProject, getProjectDetails, openProject, readProjects, removeProject } from "./projectRepository";
+import paletteStyles from "../PortalPalette.module.css";
 import styles from "./ProjectsPage.module.css";
 import { downloadProjectBundle, exportProjectBundle, importProjectBundle } from "./projectBundle";
 import { projectApiBase } from "./projectConfigurationApi";
@@ -183,7 +184,7 @@ export default function ProjectsPage() {
   const scopeNames = { SITE: "공간·부지", BUILDING: "건물", SINGLE_EQUIPMENT: "단일 설비", MULTI_EQUIPMENT: "다중 설비", CUSTOM: "사용자 정의" };
   const listReady = !result.loading && !serverResult.loading && !serverResult.error && !result.error;
 
-  return <div className={styles.page} data-theme={theme}>
+  return <div className={`${paletteStyles.palette} ${styles.page}`} data-theme={theme}>
     <header className={styles.header}>
       <Brand />
       <div className={styles.headerActions}>

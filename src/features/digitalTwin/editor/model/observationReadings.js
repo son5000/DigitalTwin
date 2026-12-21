@@ -2,11 +2,13 @@ import { connectionFor } from "../model/sensorConnections.js";
 import { normalizeObservationPoint } from "./equipmentDetailModel.js";
 import { getSensorReadingState } from "./equipmentSetup.js";
 import { isFreshMeasurement } from "./monitoringContract.js";
+import { isFreshFrame } from "./sensorFrameClock.js";
 import { parseTemperatureCsv, temperatureSummary } from "./thermalFrame.js";
 import { assessRules, generalRulesFor, LED_COLORS, stateLabel, statePair } from "./observationProfiles.js";
 import { gaugeReadingState } from "./gaugeReadingState.js";
 
 const temperatureCache = new WeakMap();
+const freshReading = (reading, now) => reading.projectedTemperature ? isFreshFrame(reading, now) : isFreshMeasurement(reading, now);
 function roiTemperatures(reading) {
   if (!reading || reading.temperatureScope !== "ROI") return null;
   if (!temperatureCache.has(reading)) {
@@ -22,7 +24,7 @@ function generalObservationReadings(point, item, readings, now, preview) {
   const matches = preview ? [] : readings.filter((reading) => (reading.roiId === point.id || reading.observationPointId === point.id)
     && reading.equipmentId === point.equipmentId && reading.revision === (point.revision ?? 0)
     && reading.measurementId === item.id && ["ultrasound.db", "TEMPERATURE"].includes(reading.metric)
-    && isFreshMeasurement(reading, now));
+    && freshReading(reading, now));
   const latest = (metric) => matches.filter((reading) => reading.metric === metric)
     .sort((a, b) => Date.parse(b.measuredAt) - Date.parse(a.measuredAt))[0];
   const row = (key, name, unit, value, metric, statistic = null, extra = {}) => {
@@ -53,7 +55,7 @@ export function observationReadings(point, sensors = [], readings = [], now = Da
       && reading.equipmentId === point.equipmentId && reading.revision === (point.revision ?? 0)
       && reading.measurementId === item.id && ((item.metric === "ultrasound.db" && (!sensor?.capabilityConnections || !reading.sensorId)) || reading.dataSource === "SIMULATION"
         || (connection?.serverSensorId && reading.sensorId === connection.serverSensorId))
-      && (item.metric === "vision.gaugeValue" || isFreshMeasurement(reading, now))).sort((a, b) => Date.parse(b.measuredAt) - Date.parse(a.measuredAt))[0];
+      && (item.metric === "vision.gaugeValue" || freshReading(reading, now))).sort((a, b) => Date.parse(b.measuredAt) - Date.parse(a.measuredAt))[0];
     if (item.metric === "vision.gaugeValue") return gaugeReadingState(item, reading, now, preview);
     if (["vision.switchState", "vision.valveState"].includes(item.metric) && !preview) {
       const profile = item.analysisConfig ?? {};

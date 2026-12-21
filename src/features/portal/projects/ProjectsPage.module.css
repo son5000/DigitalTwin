@@ -1,5 +1,4 @@
 .page {
-  composes: palette from "../PortalPalette.module.css";
   --gutter: 28px;
   --control-edge: color-mix(in srgb, var(--portal-muted) 45%, var(--portal-panel));
   --selected: color-mix(in srgb, var(--portal-blue) 12%, var(--portal-panel));
@@ -219,7 +218,6 @@
 .linkSelected input { margin-top: 6px; }
 .page .linkDialog .linkNotice { margin: 8px 0 0; color: var(--accent-text); font-size: 12px; }
 .imagePreview {
-  composes: palette from "../PortalPalette.module.css";
   position: fixed;
   z-index: 1000;
   display: flex;

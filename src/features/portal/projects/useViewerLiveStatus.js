@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { equipmentPath, monitoringRequest } from "../../digitalTwin/editor/api/monitoringClient.js";
 import { projectApiBase } from "./projectConfigurationApi.js";
+import { ultrasonicSources } from "./ultrasonicSources.js";
 import { reportCommunicationError } from "../viewer/viewerCommunication.js";
 import { getViewerEquipmentContext } from "../viewer/worldTreeModel.js";
 import { loadEnclosureSnapshot, loadEquipmentMapping, openViewerEvents, summarizeEnclosure } from "./projectViewerLiveApi.js";
@@ -17,7 +18,7 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
   const sensorBindings = useMemo(() => layout.sensorBindings ?? layout.observationConfig?.sensorBindings ?? [], [layout]);
 
   useEffect(() => {
-    if (!enabled || !projectApiBase || !Number.isInteger(revision) || revision < 1) return;
+    if (!enabled || !projectId || !projectApiBase || !Number.isInteger(revision) || revision < 1) return;
     let active = true, stream, reconnectTimer, pollTimer, requestVersion = 0;
     const controller = new AbortController();
     const mappings = new Map(), snapshots = new Map(), eventSequences = new Map();
@@ -32,10 +33,11 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
     };
     function report() {
       if (!active) return;
-      const equipment = [], sensors = [], alarms = [];
+      const equipment = [], sensors = [], alarms = [], audioSources = [];
       for (const equipmentId of equipmentIds) {
         const uid = mappings.get(equipmentId);
         const summary = summarizeEnclosure(equipmentId, uid ? snapshots.get(uid) ?? [] : [], sensorBindings);
+        audioSources.push(...ultrasonicSources(equipmentId, uid, snapshots.get(uid) ?? [], sensorBindings));
         equipment.push(summary.equipment);
         sensors.push(...summary.sensors);
         for (const alarm of summary.alarms) {
@@ -43,7 +45,9 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
           alarms.push({ ...alarm, name: name || equipmentId });
         }
       }
-      setState({ key, snapshot: { projectId, revision, generatedAt: new Date().toISOString(), equipment, sensors, alarms, measurements: [] },
+      const measurements = audioSources.flatMap((source) => source.readings)
+        .filter((reading) => reading.pointId && reading.measurementId && Number.isInteger(reading.revision));
+      setState({ key, snapshot: { projectId, revision, generatedAt: new Date().toISOString(), equipment, sensors, alarms, audioSources, measurements },
         status: [...mappings.values()].some(Boolean) ? "CONNECTED" : "UNMAPPED", error: "", now: Date.now() });
     }
     async function refresh() {

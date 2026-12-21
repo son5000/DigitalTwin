@@ -6,11 +6,13 @@ export function visionTestSensorId(sensor) {
   return sensor.serialNumber?.trim() === "checkguard" && getSensorCapabilities(sensor).includes("VISION") ? "4" : null;
 }
 
-export function sensorLookupPath(serialNumber, equipmentId) {
+export function sensorLookupPath(serialNumber, equipmentId, externalProjectId) {
   const serial = typeof serialNumber === "string" ? serialNumber.trim() : "";
   if (!serial) throw new Error("시리얼 번호를 입력하세요.");
   if (!equipmentId || typeof equipmentId !== "string") throw new Error("연결할 설비를 선택하세요.");
-  return `/sensors/by-serial?${new URLSearchParams({ serialNumber: serial, equipmentId })}`;
+  const projectId = typeof externalProjectId === "string" ? externalProjectId.trim() : "";
+  if (!projectId) throw new Error("프로젝트 연결 정보를 확인할 수 없습니다. 프로젝트를 다시 열어 주세요.");
+  return `/sensors/by-serial?${new URLSearchParams({ projectId, equipmentId, serialNumber: serial })}`;
 }
 
 export function normalizeSensorLookup(result, serialNumber, equipmentId) {
@@ -32,8 +34,10 @@ export function sensorLookupChanges(result, sensor, equipmentId, demo = false) {
   const sameSensor = sensor.serverSensorId === result.id && sensor.serialNumber?.trim() === result.serialNumber;
   const capabilities = getSensorCapabilities(sensor);
   const newCamera = !demo && !sensor.textureProjection && capabilities.length === 1 && capabilities[0] === "VISION";
+  const newThermal = !demo && !sensor.textureProjection && capabilities.length === 1 && capabilities[0] === "THERMAL";
   return {
     ...(newCamera && { textureProjection: visionProjectionSettings(sensor, equipmentId, "CAMERA") }),
+    ...(newThermal && { textureProjection: { enabled: true, kind: "THERMAL", equipmentId, target: "BOTH" } }),
     serverSensorId: result.id, serverKey: result.id, serialNumber: result.serialNumber,
     equipmentIds: [equipmentId], dataSource: demo ? "DEMO" : "SERVER",
     ...(!sameSensor ? { calibration: null, calibrationConfirmed: false, calibrationConfirmationFrame: null, calibrationConfirmationModel: null } : {}),

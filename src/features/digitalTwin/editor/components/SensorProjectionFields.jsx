@@ -6,11 +6,12 @@ import { getSensorCapabilities } from "../model/equipmentDetailModel";
 import { calibrationPayload, imageProcessingPayload, downloadMonitoringJson, mediaUrl } from "../model/monitoringContract";
 import { readProjects } from "@/features/portal/projects/projectRepository";
 import ImageTransformEditor from "./ImageTransformEditor";
-import useSensorProjectionFrames from "../store/useSensorProjectionFrames";
+import { snapshotUrl } from "../model/editorVisionSnapshots.js";
 import { EditorVisionFrames } from "../store/editorVisionFrames";
 import useThermalImage from "../store/useThermalImage";
 import { activeThermalSample, loadThermalSample, temperatureSummary, THERMAL_SAMPLE_URL, THERMAL_PALETTES } from "../model/thermalFrame";
 import ThermalFramePreview from "./ThermalFramePreview";
+import ViewerThermalPreview from "./ViewerThermalPreview";
 import ThermalCameraPlacement from "./ThermalCameraPlacement";
 import VisionSamplePicker from "./VisionSamplePicker";
 import { usesVisionCamera, visionProjectionSettings } from "../model/visionSurfaceBinding.js";
@@ -27,10 +28,9 @@ export default function SensorProjectionFields({ sensor, equipment, assets = [],
   const camera = usesVisionCamera(sensor);
   const connection = connectionFor(sensor, p.kind);
   const serverVision = vision && p.kind === "VISION" && Boolean(connection.serverSensorId) && connection.dataSource !== "DEMO";
-  const editorFrames = useContext(EditorVisionFrames);
-  const samples = useSensorProjectionFrames([{ ...sensor, textureProjection: { ...p, enabled: true } }], false, { live: false, uploads: false });
-  const frames = p.kind === "VISION" ? editorFrames : samples;
-  const response = frames.find((item) => item.bindingId === sensor.id);
+  const { frames, refresh } = useContext(EditorVisionFrames);
+  const serverThermal = p.kind === "THERMAL" && Boolean(connection.serverSensorId) && connection.dataSource !== "DEMO";
+  const response = frames.find((item) => item.bindingId === sensor.id && item.kind === p.kind);
   const frame = sensorProjectionFrame({ ...sensor, textureProjection: p }, frames);
   const editingSensor = frame ? { ...sensor, frameUrl: frame.url, frameMeasuredAt: frame.measuredAt, resolution: frame.resolution ?? sensor.resolution, textureProjection: p } : { ...sensor, textureProjection: p };
   const thermalImage = useThermalImage(p.kind === "THERMAL" ? frame?.temperatureGrid : null, p);
@@ -38,7 +38,7 @@ export default function SensorProjectionFields({ sensor, equipment, assets = [],
   useEffect(() => () => requestRef.current?.abort(), []);
   const sample = p.kind === "VISION" ? activeVisionSample(sensor) : null;
   const thermalSample = p.kind === "THERMAL" ? activeThermalSample(sensor) : null;
-  const source = sample?.textureAssetId ? frame?.url : p.kind === "THERMAL" ? thermalImage.source || mediaUrl(frame?.url, connection.dataSource === "DEMO") : mediaUrl(sample?.url ?? editingSensor.frameUrl, connection.dataSource === "DEMO");
+  const source = frame?.[snapshotUrl] ?? (sample?.textureAssetId ? frame?.url : p.kind === "THERMAL" ? thermalImage.source || mediaUrl(frame?.url, connection.dataSource === "DEMO") : mediaUrl(sample?.url ?? editingSensor.frameUrl, connection.dataSource === "DEMO"));
   const update = (changes) => onChange(sensor.id, { textureProjection: normalizeSensorProjection({ ...p, equipmentId: equipment.id, ...changes }) });
   function applyServerVision() {
     const mode = camera || !sensor.textureProjection ? "CAMERA" : "SURFACE";
@@ -88,23 +88,28 @@ export default function SensorProjectionFields({ sensor, equipment, assets = [],
       </label>}
       {p.kind === "VISION" && sensor.placementMode !== "IMAGE_ONLY" && !sample && <label className={styles.field}><span>참고 이미지 URL</span><input type="url" placeholder="https://…/reference.jpg" value={sensor.frameUrl ?? ""} onChange={(event) => onChange(sensor.id, { frameUrl: event.target.value })} /></label>}
       {serverVision && (sample || !p.enabled ? <button type="button" onClick={applyServerVision}>서버 영상 적용</button>
-        : <p className={styles.help}>{frame ? "서버 영상 적용 중" : "서버 영상 수신 대기"}</p>)}
+        : <p className={styles.help}>{response?.loading ? "이미지 불러오는 중…" : frame ? "서버 이미지 적용 중" : "서버 이미지 없음"}</p>)}
       {p.kind === "VISION" && !serverVision && !sample && <p className={styles.help}>이미지를 업로드하거나 샘플을 선택하세요.</p>}
       {vision && p.kind === "VISION" && <VisionSamplePicker key={sensor.id} sample={sample} onApply={applyVisionSample} onClear={() => onChange(sensor.id, { projectionSample: null })} />}
     {p.kind === "THERMAL" && <div className={styles.sampleSource}>
+      {serverThermal && !thermalSample && <button type="button" disabled={response?.loading}
+        onClick={() => refresh(connection.serverSensorId, "THERMAL")}>{response?.loading ? "불러오는 중…" : "최신 열화상 불러오기"}</button>}
       <div className={styles.actionRow}><button type="button" disabled={busy} onClick={loadTemperatureSample}>{busy ? "샘플 불러오는 중…" : thermalSample ? "열화상 CSV 다시 불러오기" : "열화상 CSV 샘플 불러오기"}</button>
         {thermalSample && <button type="button" onClick={() => { onChange(sensor.id, { thermalSample: null }); setMessage("열화상 샘플을 해제했습니다."); }}>샘플 해제</button>}</div>
-      <p className={styles.help}>{thermalSample ? `샘플 테스트 중 · ${thermalSample.width} × ${thermalSample.height}px · 실시간 수신 아님` : "thermal_sample.csv를 온도 이미지로 변환합니다. 서버 연결 없이 배치·투영을 시험할 수 있습니다."}</p>
+      {thermalSample && <p className={styles.help}>샘플 테스트 중 · {thermalSample.width} × {thermalSample.height}px · 실시간 수신 아님</p>}
     </div>}
     {message && <p className={styles.help} role="status">{message}</p>}
     {response?.error && <p className={styles.help} role="alert">{response.error}</p>}
     </fieldset>
     {p.kind === "THERMAL" && <>
       <fieldset className={styles.settingsGroup}><legend>열화상 원본·색상</legend>
-        <ThermalFramePreview grid={frame?.temperatureGrid} source={thermalImage.source} summary={thermalImage.summary} settings={p} />
-        {!source && <p className={styles.help}>열화상 CSV 샘플로 배치와 표시 방식을 설정하세요.</p>}
+        {frame?.url && !thermalImage.summary ? <ViewerThermalPreview url={source} thermalError={frame.thermalError} />
+          : <ThermalFramePreview grid={frame?.temperatureGrid} source={thermalImage.source} summary={thermalImage.summary} settings={p} />}
+        {!source && <p className={styles.help}>{serverThermal ? "열화상 영상 수신 대기" : "열화상 CSV 샘플로 배치와 표시 방식을 설정하세요."}</p>}
         <label className={styles.field}><span>색상 팔레트</span><select value={p.palette} onChange={(event) => update({ palette: event.target.value })}>{Object.entries(THERMAL_PALETTES).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label>
-        <p className={styles.help}>CSV의 유효한 최저·최고 온도를 프레임마다 자동으로 색상 범위에 적용합니다. 원본 온도는 바뀌지 않으며, 이미 색상이 입혀진 서버 이미지는 받은 색상을 사용합니다.</p>
+        {thermalImage.summary && <p className={styles.help}>최저·최고 온도에 맞춰 색상이 자동 조정됩니다.</p>}
+        {frame?.thermalError && <p className={styles.help} role="status">{frame.thermalError.message}
+          {frame.thermalError.requestId && ` (요청 ID ${frame.thermalError.requestId})`}</p>}
       </fieldset>
       <ThermalCameraPlacement sensor={sensor} equipment={equipment} onChange={onChange} cameraController={cameraController} workspaceController={workspaceController} />
     </>}
@@ -112,6 +117,7 @@ export default function SensorProjectionFields({ sensor, equipment, assets = [],
     <label className={styles.check}><input type="checkbox" checked={p.enabled} onChange={(event) => serverVision && !sensor.textureProjection && event.target.checked ? applyServerVision() : update({ enabled: event.target.checked })} />영상·온도 분포 입히기</label>
     {p.enabled && <>
       <ImageTransformEditor sensor={editingSensor} equipment={equipment} cameraController={cameraController}
+        serverFrame={response} onRefresh={(serverVision && !sample) || (serverThermal && !thermalSample) ? () => refresh(connection.serverSensorId, p.kind) : null}
         source={source} onApply={(textureProjection) => onChange(sensor.id, { textureProjection })} onExport={exportImage} />
     </>}
   </fieldset></div>;

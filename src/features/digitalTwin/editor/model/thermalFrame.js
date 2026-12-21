@@ -68,6 +68,34 @@ export function temperatureRegionSummary(grid, corners) {
   return count ? { min, max, average: sum / count, count } : null;
 }
 
+// Use visible camera pixels and exclude adjacent sensors when the ROI is bound to one camera.
+export function cameraRegionTemperature(pixels, rect, sensorId) {
+  if (!pixels || !rect) return null;
+  let min = Infinity, max = -Infinity, sum = 0, count = 0;
+  const sourceCodes = new Set();
+  const left = Math.max(0, Math.floor(rect.x * pixels.width));
+  const right = Math.min(pixels.width, Math.ceil((rect.x + rect.width) * pixels.width));
+  const top = Math.max(0, Math.floor(rect.y * pixels.height));
+  const bottom = Math.min(pixels.height, Math.ceil((rect.y + rect.height) * pixels.height));
+  for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) {
+    const u = (x + .5) / pixels.width, v = (y + .5) / pixels.height;
+    if (u < rect.x || u >= rect.x + rect.width || v < rect.y || v >= rect.y + rect.height) continue;
+    const index = y * pixels.width + x, value = pixels.values[index];
+    if (!Number.isFinite(value) || (sensorId && pixels.sources[pixels.sourceIndices[index] - 1]?.sensorId !== sensorId)) continue;
+    min = Math.min(min, value); max = Math.max(max, value); sum += value; count++;
+    sourceCodes.add(pixels.sourceIndices[index]);
+  }
+  if (count) {
+    const sources = [...sourceCodes].map((code) => pixels.sources[code - 1]).filter(Boolean);
+    const measuredAt = sources.map((source) => source.measuredAt).filter(Boolean)
+      .sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
+    return { summary: { min, max, average: sum / count, count }, sources,
+      temperatureScale: sources.length === 1 ? sources[0].temperatureScale : null,
+      measuredAt, sample: sources.every((source) => source.sample) };
+  }
+  return null;
+}
+
 export function parseTemperatureCsv(text) {
   if (typeof text !== "string" || text.length > MAX_THERMAL_CSV_BYTES) throw new Error("온도 CSV는 16MB 이하의 텍스트여야 합니다.");
   const trimmed = text.replace(/^\uFEFF/, "").trim();

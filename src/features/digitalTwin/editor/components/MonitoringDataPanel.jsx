@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { requestPointAudio } from "../api/monitoringClient";
+import { backendFeMode, requestPointAudio } from "../api/monitoringClient";
+import UltrasonicPlayer from "./UltrasonicPlayer.jsx";
 import { getEquipmentCoordinateFrame, modelToReference, modelToScanSlot, scanSlotForModelPosition, scanSlotFrame } from "../model/equipmentCoordinateFrame.js";
 import { roiAudioSelection } from "../model/roiMonitoring.js";
 import { isObservationRoi, roiToObservationPoint } from "../model/roiMonitoring.js";
@@ -84,7 +85,7 @@ export default function MonitoringDataPanel({ section = "AUDIO", equipment, proj
   const selection = useMemo(() => source === "ROI" ? selectedRoi ? roiAudioSelection(selectedRoi, equipment) : null : referencePoint, [source, selectedRoi, equipment, referencePoint]);
   const pointKey = JSON.stringify([selection, equipmentId]);
   useEffect(() => {
-    if (section !== "AUDIO" || !selection || !listening || telemetry.simulated) return;
+    if (backendFeMode || section !== "AUDIO" || !selection || !listening || telemetry.simulated) return;
     const controller = new AbortController();
     let active = true, timer, lastRevision = "";
     const poll = async () => {
@@ -135,7 +136,7 @@ export default function MonitoringDataPanel({ section = "AUDIO", equipment, proj
     {section === "THERMAL" && <>
       {thermalReadouts.map((item) => <section key={item.id} className={styles.thermalReadout} aria-label={`${item.name} 온도 분포`}>
         <div className={styles.thermalReadoutHeading}><strong>{item.name}</strong><label className={styles.thermalCameraToggle}><input type="checkbox" checked={Boolean(item.projectionEnabled) && !hiddenThermalCameraIds.includes(item.id)} disabled={!item.projectionEnabled} onChange={(event) => onThermalCameraVisibilityChange?.(item.id, event.target.checked)} aria-label={`${item.name} 월드 열화상 표시`} />{item.projectionEnabled ? "월드 표시" : "투영 미설정"}</label></div>
-        <ThermalMetrics summary={item.summary} />
+        {item.imageUrl ? <ViewerThermalPreview url={item.imageUrl} thermalError={item.thermalError} /> : <ThermalMetrics summary={item.summary} />}
         {item.grid && item.summary && <ViewerThermalPreview grid={item.grid} summary={item.summary} />}
         <button type="button" className={styles.thermalDetailButton} onClick={() => setDetailCameraId(item.id)}>상세 보기</button>
       </section>)}
@@ -143,15 +144,16 @@ export default function MonitoringDataPanel({ section = "AUDIO", equipment, proj
       {!availability.THERMAL && thermalReadouts.length > 0 && <p role="status" className={styles.hint}>최신 열화상 수신 대기</p>}
       <dialog ref={detailRef} className={styles.thermalDetailDialog} onClose={() => setDetailCameraId(null)} aria-label={detailCamera ? `${detailCamera.name} 열화상 상세` : "열화상 상세"}>
         {detailCamera && <><header className={styles.thermalDetailHeader}><div><small>열화상 카메라</small><h2>{detailCamera.name}</h2></div><ViewerPanelCloseButton panel="열화상 상세" onClose={() => detailRef.current?.close()} /></header>
-          <div className={styles.thermalDetailBody}><ThermalMetrics summary={detailCamera.summary} />
+          <div className={styles.thermalDetailBody}>{detailCamera.imageUrl ? <ViewerThermalPreview url={detailCamera.imageUrl} thermalError={detailCamera.thermalError} /> : <ThermalMetrics summary={detailCamera.summary} />}
             {detailCamera.grid && detailCamera.summary && <ViewerThermalPreview grid={detailCamera.grid} summary={detailCamera.summary} />}
-            <section><h3>온도 변화</h3><ThermalHistoryChart history={thermalHistory[detailCamera.id]} /></section>
+            {!detailCamera.imageUrl && <section><h3>온도 변화</h3><ThermalHistoryChart history={thermalHistory[detailCamera.id]} /></section>}
             <dl className={styles.thermalCameraInfo}><div><dt>식별 번호</dt><dd>{detailCamera.identifier}</dd></div><div><dt>통신 상태</dt><dd>{detailCamera.connectionStatus}</dd></div><div><dt>마지막 갱신</dt><dd>{measuredTime(detailCamera.measuredAt)}</dd></div></dl>
           </div></>}
       </dialog>
     </>}
     {(layerError || (section === "ALARMS" && telemetry.error)) && <p className={styles.error} role="alert">{layerError || telemetry.error}</p>}
-    {section === "AUDIO" && <>
+    {section === "AUDIO" && backendFeMode && !telemetry.simulated && <UltrasonicPlayer equipmentId={equipmentId} />}
+    {section === "AUDIO" && (!backendFeMode || telemetry.simulated) && <>
     <p className={styles.hint}>표면이나 관심 영역을 선택할 때마다 해당 위치의 소리를 새로 요청해 재생합니다.</p>
     <select aria-label="소리 선택 방식" value={source} onChange={(event) => { const next = event.target.value; setSource(next); setPicking(next === "SURFACE" && Boolean(equipmentId) && !sensorView); onRoiSelect(next === "ROI" ? roiId : ""); setError(""); }}><option value="SURFACE">3D 표면에서 위치 선택</option><option value="ROI">관심 영역 목록에서 선택</option></select>
     <div className={styles.audioSourceDetail}>

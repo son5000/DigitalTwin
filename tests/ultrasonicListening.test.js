@@ -1,0 +1,104 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { setImmediate } from "node:timers/promises";
+import { listenStreamUrl, pcmBuffer, startListening } from "../src/features/digitalTwin/editor/api/ultrasonicListening.js";
+import { ultrasonicSources } from "../src/features/portal/projects/ultrasonicSources.js";
+
+const source = { uid: "trial", sensorId: "6", slotId: "9" };
+const pcm = { encoding: "PCM_S16LE", sample_rate_hz: 16000, channels: 1 };
+function fixture() {
+  const events = [], removed = [], started = [], sockets = [];
+  const context = {
+    currentTime: 1, resume: async () => {}, close: async () => {},
+    createGain: () => ({ gain: {}, connect() {} }),
+    createBuffer: (count, length, rate) => {
+      const channels = Array.from({ length: count }, () => new Float32Array(length));
+      return { getChannelData: (index) => channels[index], duration: length / rate };
+    },
+    createBufferSource: () => ({ connect() {}, start: (time) => started.push(time) }),
+  };
+  let counter = 0;
+  const play = (overrides = {}) => startListening(source, (status, error) => events.push([status, error]), {
+    context, create: async () => ({ session_id: String(++counter), pcm }),
+    connect: () => {
+      const socket = { close() { this.closed = true; } };
+      sockets.push(socket);
+      return socket;
+    },
+    remove: async (id) => removed.push(id), ...overrides,
+  });
+  return { context, events, removed, started, sockets, play };
+}
+
+test("함체와 실제 센서 슬롯을 대조하고 합성 음원 및 0 dB를 구분한다", () => {
+  const sensor = { name: "복합", equipmentIds: ["A"], capabilities: ["VISION", "ULTRASONIC"], serverSensorId: "4",
+    capabilityConnections: { ULTRASONIC: { serverSensorId: "6", serialNumber: "SYNTHETIC-ULTRASONIC-CM5-TRIAL-60S" } } };
+  const snapshot = { slots: [{ sensor_id: 6, slot_id: 9, sensor_type: "ULTRASONIC", status: "ONLINE" }],
+    observations: [6, 7].map((sensor_id) => ({ sensor_id, level_db: 0, time: "2026-12-21T01:02:03Z", quality: "GOOD" })) };
+  assert.deepEqual(ultrasonicSources("B", "trial", [snapshot], [sensor]), []);
+  assert.deepEqual(ultrasonicSources("A", null, [snapshot], [sensor]), []);
+  const [item] = ultrasonicSources("A", "trial", [snapshot], [sensor]);
+  assert.equal(item.slotId, "9");
+  assert.equal(item.synthetic, true);
+  assert.equal(item.readings.length, 1);
+  assert.equal(item.readings[0].value, 0);
+  assert.equal(item.readings[0].roiId, undefined);
+});
+
+test("명시된 PCM 형식만 변환하며 외부 서버 연결과 잘못된 샘플을 차단한다", () => {
+  const { context } = fixture();
+  const bytes = Uint8Array.from([0, 128, 0, 64, 0, 0, 0, 192]).buffer;
+  const stereo = pcmBuffer(context, bytes, { ...pcm, channels: 2 });
+  assert.deepEqual([...stereo.getChannelData(0)], [-1, 0]);
+  assert.deepEqual([...stereo.getChannelData(1)], [.5, -.5]);
+  assert.throws(() => pcmBuffer(context, bytes, {}));
+  assert.throws(() => pcmBuffer(context, new ArrayBuffer(3), pcm));
+  const base = "https://example.com/api/v1";
+  assert.equal(listenStreamUrl({ ws_url: "/audio/1" }, base), "wss://example.com/audio/1");
+  assert.throws(() => listenStreamUrl({ ws_url: "wss://other.invalid" }, base));
+});
+
+test("시작·연속 재생·중복 중지·재시작·소켓 종료 시 세션별로 한 번 정리한다", async () => {
+  const f = fixture(), first = f.play();
+  await setImmediate();
+  for (let i = 0; i < 2; i++) f.sockets[0].onmessage({ data: new ArrayBuffer(3200) });
+  assert.equal(f.events[0][0], "playing");
+  assert.ok(Math.abs(f.started[1] - f.started[0] - .1) < 1e-6);
+  await Promise.all([first.stop(), first.stop()]);
+  assert.equal(f.sockets[0].closed, true);
+  f.play();
+  await setImmediate();
+  await f.sockets[1].onclose({ wasClean: true });
+  assert.deepEqual(f.removed, ["1", "2"]);
+});
+
+test("세션 생성 중 취소해도 늦게 반환된 세션을 닫고 재생하지 않는다", async () => {
+  const f = fixture();
+  let finish;
+  const player = f.play({ create: () => new Promise((resolve) => { finish = resolve; }) });
+  await setImmediate();
+  const stopping = player.stop();
+  finish({ session_id: "late" });
+  await stopping;
+  assert.deepEqual(f.removed, ["late"]);
+  assert.equal(f.sockets.length, 0);
+});
+
+test("다른 센서의 청취 세션은 재생 전에 정리한다", async () => {
+  const f = fixture();
+  f.play({ create: async () => ({ session_id: "unexpected", sensor_id: 7, slot_id: 9 }) });
+  await setImmediate();
+  assert.deepEqual(f.removed, ["unexpected"]);
+  assert.equal(f.sockets.length, 0);
+  assert.match(f.events.at(-1)[1].message, /일치하지 않습니다/);
+});
+
+test("503 응답에서는 음원이나 세션을 만들지 않으며 요청 ID를 유지한다", async () => {
+  const f = fixture();
+  f.play({ create: async () => { throw Object.assign(new Error("Not ready"), { status: 503, requestId: "r" }); } });
+  await setImmediate();
+  assert.equal(f.events.at(-1)[0], "idle");
+  assert.equal(f.events.at(-1)[1].requestId, "r");
+  assert.deepEqual(f.removed, []);
+  assert.equal(f.sockets.length, 0);
+});

@@ -4,7 +4,7 @@
 
 ## 1. 역할과 구현 상태
 
-**에디터는 사용할 센서의 존재·소속을 확인하고 현실의 설치 위치를 배치한다. 실제 측정값·영상·통신 상태는 뷰어에서 조회한다.**
+**2026-12-21 반영** · 에디터는 센서 연결 시 배치와 보정에 필요한 데이터를 한 번 받고, 이후 사용자가 요청할 때 갱신한다. 뷰어는 실시간으로 갱신한다. [운영 확인 결과](../integration/sensor-live-handoff-2026-12-21.md)
 
 | 구분 | 책임 |
 |---|---|
@@ -19,19 +19,20 @@
 - 배치용 샘플·사용자가 지정한 참고 이미지·로컬 원본 자산은 유지한다. 실시간 수신 성공으로 표시하지 않는다.
 - 뷰어의 기존 W02/WSS·FE02 조회는 유지한다.
 - **백엔드 추가 확인/구현:** 미소속 센서 정상 조회, 명시적인 equipmentId null, 저장 시 소속 충돌 검사, 운영 CORS.
-- 운영 확인은 미등록 검증 번호의 GET 404/OPTIONS 204까지다. 실제 센서 정상 조회·저장·뷰어 수신 왕복은 미검증이다.
+- 2026-12-21 운영에서 등록 센서 3종의 GET 200을 확인했다. 프로젝트 저장과 장비 변경은 실행하지 않았다.
 
 아래 백엔드 필요 동작은 구현 요청/인수 기준이다. 운영 서버에 이미 모두 구현됐다는 뜻이 아니다.
 
 ## 2. 요청
 
 ```http
-GET https://checklab.co.kr/api/fe/v1/sensors/by-serial?serialNumber=CAM-001&equipmentId=equipment-1
+GET https://checklab.co.kr/api/fe/v1/sensors/by-serial?projectId=external-id&equipmentId=equipment-1&serialNumber=CAM-001
 ```
 
 | 항목 | 규칙 |
 |---|---|
 | 환경변수 | `VITE_MONITORING_API_BASE=https://checklab.co.kr/api/fe/v1` |
+| projectId | 필수. 함체 매핑에 등록된 `externalProjectId`. 서버의 프로젝트 조회용 UUID로 대체하지 않는다. |
 | serialNumber | 필수 string. 앞뒤 공백만 제거. 대소문자·선행 0·중간 공백 보존. URLSearchParams 인코딩 |
 | equipmentId | 연결하려는 현재 프론트 `equipment.id`. 함체 UID나 센서 ID가 아니다 |
 | HTTP | GET, 본문 없음, JSON Content-Type 강제 지정 없음, cache:no-store, 10초 제한, 화면 종료 시 취소 |
@@ -96,7 +97,7 @@ equipmentId 생략·빈 문자열·undefined는 미소속으로 해석하지 않
 4. 타 설비 소속이면 실제 다른 ID를 반환하거나 409 오류를 반환한다. 프론트는 어느 경우에도 연결하지 않는다.
 5. 같은 설비이면 다시 확인할 수 있다. 같은 센서 재확인은 기존 수동 배치·보정 확인을 초기화하지 않는다.
 
-H51은 `GET /api/v1/equipment-mappings?projectId={externalProjectId}&equipmentId={equipment.id}`로 함체를 찾는다. 현재 FE01에는 projectId를 전송하지 않는다. 서버가 프로젝트 없이 equipmentId를 유일하게 해석할 수 없다면 **모호한 요청은 409로 차단**하고 프로젝트 문맥 추가를 합의해야 한다. 다른 프로젝트의 동일 equipmentId를 현재 설비로 간주하면 안 된다. 이번 프론트는 합의되지 않은 추가 파라미터를 임의로 보내지 않는다.
+H51은 `GET /api/v1/equipment-mappings?projectId={externalProjectId}&equipmentId={equipment.id}`로 함체를 찾는다. FE01과 H51에 같은 프로젝트·설비 식별자를 사용한다. 외부 프로젝트 ID가 누락되면 임의 값을 생성하지 않는다.
 
 ## 5. 편집 상태·저장 계약
 
@@ -156,7 +157,7 @@ position/rotation/capabilities/fieldOfView는 **사용자가 설정한 구성값
 
 W02 함체 상태가 모든 ROI 실측 연동을 의미하지는 않는다. 기존 sensor/slot/ROI 매핑과 timestamp/quality 계약 및 공동 검증은 계속 필요하다. 이번 변경이 모든 ROI 분석 API를 새로 완성했다는 뜻은 아니다.
 
-에디터에서는 실제 센서 영상·측정 폴링/SSE와 실측 미리보기를 중단한다. 샘플·사용자가 지정한 참고 이미지 접근은 정적 배치 자료로 유지하고 실시간 값으로 표시하지 않는다.
+에디터에서는 비전·열화상 프레임과 초음파 측정값을 최초 1회 조회하고 수동 갱신한다. 자동 폴링이나 청취 세션은 시작하지 않는다. 샘플·사용자 지정 이미지는 실측과 구분한다.
 
 ## 7. 오류·CORS·실서버 확인 범위
 
@@ -174,7 +175,7 @@ W02 함체 상태가 모든 ROI 실측 연동을 의미하지는 않는다. 기�
 - [ ] 센서 없음 404, 소속 필드 누락·시리얼 불일치 차단.
 - [ ] 상세 응답의 측정·영상·사양을 에디터로 가져오지 않음.
 - [ ] 센서 전환/취소/중복 입력 시 잘못된 바인딩 갱신 없음.
-- [ ] 에디터 실측 폴링 없음, 뷰어만 저장 ID로 수신.
+- [x] 에디터 최초 1회 및 수동 조회, 뷰어에서만 실시간 갱신.
 - [ ] 저장 시 소속 재검사·경쟁 방지, 재접속 후 ID/배치 복원.
 - [ ] 운영 Origin에서 FE01/FE02/미디어 및 오류 CORS 확인.
 

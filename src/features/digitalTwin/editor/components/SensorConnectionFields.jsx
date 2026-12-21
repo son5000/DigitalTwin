@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { EditorVisionFrames } from "../store/editorVisionFrames";
 import { readProjects } from "@/features/portal/projects/projectRepository";
+import { activeSessionProject } from "@/features/portal/projects/projectSession.js";
 import { projectApiBase } from "@/features/portal/projects/projectConfigurationApi";
 import { getSensorFrame, lookupSensor, monitoringApiBase, saveSensorCalibration } from "../api/monitoringClient";
 import { calibrationPayload, downloadMonitoringJson, validateCalibration } from "../model/monitoringContract";
@@ -20,6 +22,12 @@ export default function SensorConnectionFields({ sensor, equipment, sensors, ass
   const controller = useRef(null);
   useEffect(() => () => controller.current?.abort(), [sensor.id, equipment.id]);
   const connected = Boolean(sensor.serverSensorId);
+  const { frames, refresh } = useContext(EditorVisionFrames);
+  const capabilities = getSensorCapabilities(sensor);
+  const data = frames.filter((item) => item.bindingId === sensor.id && item.sensorId === sensor.serverSensorId && capabilities.includes(item.kind) && !item.sample);
+  const ultrasound = data.find((item) => item.kind === "ULTRASONIC");
+  const loading = data.some((item) => item.loading);
+  const dataError = data.find((item) => item.error)?.error;
   const demoConnection = sensor.dataSource === "DEMO";
   const testId = visionTestSensorId(sensor);
   const testConnected = testId && demoConnection && sensor.serverSensorId === testId;
@@ -31,7 +39,7 @@ export default function SensorConnectionFields({ sensor, equipment, sensors, ass
   const frameKey = referenceFrameKey(payload.coordinateFrame);
   const confirmed = sensor.calibrationConfirmed === true && (!payload.coordinateFrame || sensor.calibrationConfirmationFrame === frameKey) && (!(sensor.surfaceMount || sensor.scanSlotMount) || sensor.calibrationConfirmationModel === payload.model.version);
   async function connect(demo = false) {
-    if (busy || (connected && demoConnection && !testConnected)) return;
+    if (busy || loading || (connected && demoConnection && !testConnected)) return;
     const serialNumber = sensor.serialNumber?.trim();
     if (!serialNumber) { setMessage("시리얼 번호를 입력하세요."); return; }
     const testCase = serialNumber === "testcase";
@@ -45,7 +53,8 @@ export default function SensorConnectionFields({ sensor, equipment, sensors, ass
       if (testId && !frame?.url) throw new Error("테스트 영상의 이미지 주소가 없습니다.");
       const result = frame ? { id: frame.sensorId, serialNumber }
         : testCase ? { id: `demo:testcase:${sensor.id}`, serialNumber, equipmentId: equipment.id }
-        : demo ? demoSensor(serialNumber, equipment.id, sensor.deviceKind ?? "VISION") : await lookupSensor(serialNumber, equipment.id, request.signal, setResponse);
+        : demo ? demoSensor(serialNumber, equipment.id, sensor.deviceKind ?? "VISION")
+          : await lookupSensor(serialNumber, equipment.id, activeSessionProject()?.externalProjectId, request.signal, setResponse);
       if (request.signal.aborted) return;
       if (connected && String(sensor.serverSensorId) !== result.id)
         throw new Error("조회한 센서 ID가 현재 연결된 센서와 다릅니다. 기존 연결을 유지합니다.");
@@ -54,6 +63,7 @@ export default function SensorConnectionFields({ sensor, equipment, sensors, ass
       if (!connected) onChange(sensor.id, sensorLookupChanges(result, sensor, equipment.id, useDemo));
       setLookup(result);
       if (frame) setTestFrame(frame);
+      if (connected && !useDemo) await Promise.all(capabilities.map((kind) => refresh?.(sensor.serverSensorId, kind)));
     } catch (error) { if (!request.signal.aborted) setMessage(sensorLookupErrorMessage(error)); }
     finally { if (!request.signal.aborted) setBusy(false); }
   }
@@ -96,9 +106,17 @@ export default function SensorConnectionFields({ sensor, equipment, sensors, ass
       {details?.edgeNodeId != null && <div><dt>엣지 노드 ID</dt><dd>{details.edgeNodeId}</dd></div>}
       {details?.slotId != null && <div><dt>슬롯 ID</dt><dd>{details.slotId}</dd></div>}
       <div><dt>사용 설비</dt><dd>{equipment.name || equipment.id}</dd></div>
+      {ultrasound && <>
+        <div><dt>초음파{ultrasound.synthetic && " · 합성 시험"}</dt><dd>
+          {Number.isFinite(ultrasound.value) && (!ultrasound.quality || ultrasound.quality === "GOOD")
+            ? `${ultrasound.value.toFixed(1)} dB` : ultrasound.loading ? "불러오는 중…" : ultrasound.status === "UNMAPPED" ? "연결 정보 없음" : "측정값 없음"}
+        </dd></div>
+        {ultrasound.measuredAt && <div><dt>측정 시각</dt><dd>{new Date(ultrasound.measuredAt).toLocaleString("ko-KR", { hour12: false })}</dd></div>}
+      </>}
     </dl> : <p className={styles.help}>{testId ? "4번 카메라의 테스트 영상을 불러옵니다." : "센서 존재 여부와 다른 설비의 연결 여부를 확인합니다."}</p>}
     <SensorResponseDetails title={testId ? "테스트 영상 응답" : "센서 조회 응답"} response={response} />
-    {connected && !demoConnection && <button type="button" disabled={busy || !sensor.serialNumber?.trim()} onClick={() => connect()}>{busy ? "조회 중…" : "센서 정보 다시 조회"}</button>}
+    {connected && !demoConnection && <button type="button" disabled={busy || loading || !sensor.serialNumber?.trim()} onClick={() => connect()}>{busy || loading ? "조회 중…" : "최신 데이터 불러오기"}</button>}
+    {dataError && <p role="alert" className={styles.help}>{dataError}</p>}
     {testConnected && <div className={styles.photo}>
       {testFrame && <>
         <img src={testFrame.url} alt="비전 카메라 테스트 영상" onError={() => {

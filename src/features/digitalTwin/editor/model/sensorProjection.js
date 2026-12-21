@@ -1,5 +1,7 @@
+import { editorSnapshot, snapshotUrl } from "./editorVisionSnapshots.js";
 import { connectionFor } from "./sensorConnections.js";
 import { isFreshMeasurement, mediaUrl } from "./monitoringContract.js";
+import { isFreshFrame } from "./sensorFrameClock.js";
 import { activeVisionSample, normalizeSensorProjection } from "./sensorImageTransform.js";
 import { activeThermalSample, isTemperatureFrame } from "./thermalFrame.js";
 export { normalizeSensorProjection } from "./sensorImageTransform.js";
@@ -18,10 +20,15 @@ export function sensorProjectionFrame(sensor, records, now = Date.now(), demo = 
   if (thermalSample) return (records ?? []).find((record) => record.bindingId === sensor.id && record.kind === "THERMAL"
     && record.sample === true && record.loadedAt === thermalSample.loadedAt && isTemperatureFrame(record.temperatureGrid)) ?? null;
   const connection = connectionFor(sensor, settings.kind);
+  if (connection.serverSensorId) {
+    const snapshot = records?.find((record) => (record[editorSnapshot] || record[snapshotUrl]) && record.bindingId === sensor.id
+      && record.sensorId === connection.serverSensorId && record.kind === settings.kind);
+    if (snapshot) return snapshot;
+  }
   const matches = (records ?? []).filter((record) => record.kind === settings.kind
     && !record.sample && record.dataSource !== "SAMPLE"
     && ((connection.serverSensorId && record.sensorId === connection.serverSensorId) || (record.bindingId === sensor.id && (!sensor.capabilityConnections || !record.sensorId || record.sensorId === connection.serverSensorId)))
-    && isFreshMeasurement(record, now));
+    && isFreshFrame(record, now));
   const record = matches.sort((a, b) => Date.parse(b.measuredAt) - Date.parse(a.measuredAt))[0];
   if (record && (mediaUrl(record.url, demo) || (settings.kind === "THERMAL" && isTemperatureFrame(record.temperatureGrid)))) return record;
   if (settings.kind === "VISION" && mediaUrl(sensor.frameUrl, sensor.dataSource === "DEMO")

@@ -1,22 +1,26 @@
 import { viewerFetch } from "../../../portal/viewer/viewerCommunication.js";
 import { validateCalibration, validateTelemetry, mediaUrl } from "../model/monitoringContract.js";
 import { validTemperatureGrid } from "../model/sensorProjection.js";
+import { syncFrameClock } from "../model/sensorFrameClock.js";
 import { MAX_THERMAL_CSV_BYTES, parseTemperatureCsv } from "../model/thermalFrame.js";
+import { decodeThermalRaw, thermalRawSize } from "../model/thermalRaw.js";
 import { textureAssetRepository } from "./textureAssetRepository.js";
 import { normalizeSensorLookup, sensorLookupPath } from "../model/sensorLookup.js";
 
 export const monitoringApiBase = (import.meta.env?.VITE_MONITORING_API_BASE || "").trim().replace(/\/+$/, "");
-const backendFeMode = monitoringApiBase.endsWith("/api/fe/v1");
+export const backendFeMode = monitoringApiBase.endsWith("/api/fe/v1");
 function requireLegacyMonitoring(feature) {
   if (backendFeMode) throw new Error(`${feature} API는 현재 백엔드의 FE 경로에 없습니다. 별도 연동이 필요합니다.`);
 }
 export async function monitoringRequest(path, options = {}, onResponse) {
   if (!monitoringApiBase) throw new Error("관측 서버가 연결되지 않았습니다.");
+  const startedAt = Date.now();
   const response = await viewerFetch(`${monitoringApiBase}${path}`, {
     credentials: "same-origin", ...options,
     signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(10000)]) : AbortSignal.timeout(10000),
     headers: { ...(options.body ? { "Content-Type": "application/json" } : {}), ...options.headers },
   });
+  const receivedAt = Date.now();
   const body = response.status === 204 ? null : await response.json().catch((error) => {
     if (response.ok) throw error;
     return null;
@@ -31,10 +35,13 @@ export async function monitoringRequest(path, options = {}, onResponse) {
     Object.assign(error, { status: response.status, code: body?.error?.code, fields: body?.error?.fields, requestId: body?.request_id ?? response.headers.get("x-request-id") });
     throw error;
   }
+  if (options.cache === "no-store" && !options.signal?.aborted) {
+    syncFrameClock(body?.server_time, startedAt, receivedAt, response.headers.get("date"));
+  }
   return body;
 }
-export async function lookupSensor(serialNumber, equipmentId, signal, onResponse) {
-  const result = await monitoringRequest(sensorLookupPath(serialNumber, equipmentId), { signal, cache: "no-store" }, onResponse);
+export async function lookupSensor(serialNumber, equipmentId, externalProjectId, signal, onResponse) {
+  const result = await monitoringRequest(sensorLookupPath(serialNumber, equipmentId, externalProjectId), { signal, cache: "no-store" }, onResponse);
   const identity = normalizeSensorLookup(result, serialNumber, equipmentId);
   const { status, edgeNodeId, slotId } = result.sensor ?? result.data.sensor;
   // Connection diagnostics belong to the current lookup, not the saved sensor configuration.
@@ -52,10 +59,60 @@ export async function saveSensorCalibration(payload, revision = 0, signal) {
   if (!Number.isInteger(result?.revision) || result.revision <= revision) throw new Error("서버의 보정 저장 버전을 확인하세요.");
   return result;
 }
+async function loadThermalRaw(frame, signal) {
+  const size = thermalRawSize(frame);
+  const url = mediaUrl(frame.rawUrl);
+  if (!url || typeof frame.frameIdentifier !== "string" || !frame.frameIdentifier.trim()) {
+    throw new Error("열화상 원본 주소 또는 촬영 식별자가 없습니다.");
+  }
+  const response = await viewerFetch(url, {
+    cache: "no-store", credentials: "same-origin",
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10000)]) : AbortSignal.timeout(10000),
+  });
+  const requestId = response.headers.get("x-request-id");
+  const returnedId = response.headers.get("x-frame-identifier");
+  const type = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+  const reader = response.body?.getReader();
+  try {
+    if (!response.ok) throw new Error(`열화상 원본을 불러오지 못했습니다 (${response.status}).`);
+    if (!reader || type !== "application/octet-stream") throw new Error("열화상 원본 응답 형식이 올바르지 않습니다.");
+    if (returnedId && returnedId !== frame.frameIdentifier) throw new Error("열화상 원본의 촬영 정보가 일치하지 않습니다.");
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (offset + value.length > size) throw new Error("열화상 원본이 예상 크기를 초과했습니다.");
+      bytes.set(value, offset);
+      offset += value.length;
+    }
+    return decodeThermalRaw(bytes.subarray(0, offset), frame);
+  } catch (error) {
+    await reader?.cancel().catch(() => {});
+    throw Object.assign(error, { status: response.status, requestId });
+  } finally {
+    reader?.releaseLock();
+  }
+}
+
 export async function getSensorFrame(sensorId, signal, kind, onResponse) {
   const result = await monitoringRequest(`/sensors/${encodeURIComponent(sensorId)}/frame${kind ? `?kind=${encodeURIComponent(kind)}` : ""}`, { signal, cache: "no-store" }, onResponse);
   if (result?.sensorId !== sensorId || !Number.isFinite(Date.parse(result.measuredAt))) throw new Error("센서 영상 응답 형식을 확인하세요.");
-  if (result.temperatureCsv != null || result.temperatureCsvUrl != null) {
+  if (result.kind === "THERMAL" && kind !== "VISION" && result.rawUrl != null) {
+    try {
+      result.temperatureGrid = await loadThermalRaw(result, signal);
+    } catch (error) {
+      // Only the JPEG supplied for this capture may substitute for a failed RAW download.
+      const imageUrl = mediaUrl(result.url);
+      if (signal?.aborted || error.name === "AbortError" || !imageUrl || imageUrl === mediaUrl(result.rawUrl)) throw error;
+      delete result.temperatureGrid;
+      result.thermalError = {
+        message: error.name === "Error" ? error.message : "온도 데이터를 불러오지 못했습니다.",
+        status: error.status, requestId: error.requestId,
+      };
+    }
+    delete result.temperatureCsv;
+  } else if (result.temperatureCsv != null || result.temperatureCsvUrl != null) {
     let csv = result.temperatureCsv;
     if (csv == null) {
       const url = mediaUrl(result.temperatureCsvUrl);

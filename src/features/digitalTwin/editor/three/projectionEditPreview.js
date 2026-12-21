@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { snapshotUrl } from "../model/editorVisionSnapshots.js";
 import { sensorProjectionFrame } from "../model/sensorProjection.js";
 import { bindSensorProjectionLayer } from "./sensorProjectionLayer.js";
 
@@ -30,7 +31,7 @@ export function createProjectionEditPreview({ renderer, scene, camera, projectio
     if (!canvas.parentElement?.clientWidth || !Number.isFinite(aspect) || aspect <= 0) return;
     const width = Math.max(1, Math.round(Math.min(1024, 768 * aspect, canvas.parentElement.clientWidth * 1.25)));
     const height = Math.max(1, Math.round(width / aspect));
-    const inputs = [canvas, projection, direction, width, height, sourceOffset, frame?.url, frame?.measuredAt, frame?.temperatureGrid,
+    const inputs = [canvas, projection, direction, width, height, sourceOffset, frame?.[snapshotUrl] ?? frame?.url, frame?.measuredAt, frame?.temperatureGrid,
       entry.actual, entry.proxy, entry.loading, entry.actualScans?.size, entry.layerSource, markers.get(sensorId)];
     if (previous && inputs.every((input, i) => previous[i] === input)) return;
     const context = canvas.getContext("2d");

@@ -12,7 +12,7 @@ export function parseProjectConfiguration(result, projectId) {
   if (!Array.isArray(project.layout.hierarchy?.nodes)) throw new Error("서버 프로젝트에 공간·설비 구성(hierarchy.nodes)이 없습니다. 에디터의 전체 저장본으로 다시 저장해 주세요.");
   const layout = project.layout;
   const observationConfig = layout.observationConfig ?? {};
-  return { projectId: project.id, externalProjectId: project.externalProjectId ?? project.id,
+  return { projectId: project.id, externalProjectId: project.externalProjectId ?? null,
     revision: project.revision, assetManifest: validateAssetManifest(project.assetManifest ?? []),
     layout: { ...layout,
       equipmentAssetBindings: layout.equipmentAssetBindings ?? observationConfig.equipmentAssetBindings ?? [],

@@ -58,7 +58,7 @@ function ProjectEditorEntry({ projectId, revision }) {
           });
         });
         controller.signal.throwIfAborted();
-        openRemoteProject(local?.id || projectId, saved.layout, saved.revision, window.localStorage, serverId, saved.sessionAssets);
+        openRemoteProject(local?.id || projectId, saved.layout, saved.revision, window.localStorage, serverId, saved.sessionAssets, saved.externalProjectId);
       }
     }
     // Load editor code alongside the project, but only mount it with verified assets.

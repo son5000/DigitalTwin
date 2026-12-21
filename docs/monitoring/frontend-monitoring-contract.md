@@ -184,7 +184,7 @@ SSE 연결 시 최신 스냅샷을 다시 조회한다. 재연결 시 미확인 
 
 스캔의 뒤집힌 정점 법선을 이유로 열화상을 제거하지 않고 양면 깊이 렌더링으로 첫 표면을 판정한다. 가림은 선형 카메라 거리와 수신 표면의 기울기를 보정해 비교하며, 스캔과 도형의 깊이 버퍼를 분리해 서로의 대체 외형이 투영을 차단하지 않도록 한다. 같은 모델 안의 실제 가림은 유지한다. 하위 메시의 위치·회전·가시성이 바뀌면 깊이 버퍼를 갱신한다.
 
-기존 `GET /sensors/{sensorId}/frame?kind=THERMAL` JSON 응답에서 `sensorId`, `kind:THERMAL`, `measuredAt`(ISO 실측 시각), `quality:GOOD`를 제공한다. 온도 데이터는 다음 셋 중 하나를 사용한다. 현재 프론트엔드에서 지원하는 계약이며 실제 서버는 별도 구현한다.
+2026-12-21 · `GET /api/fe/v1/sensors/{sensorId}/frame?kind=THERMAL` 응답에서 P1은 [동일 촬영 건의 RAW](../integration/thermal-raw-handoff-2026-12-21.md)를 우선 사용한다. `sensorId`, `kind`, `measuredAt`을 유지하고, 명시된 품질이 유효하지 않은 프레임은 측정에 사용하지 않는다. JPEG만 있으면 영상만 표시한다. RAW가 없는 기존 온도 배열·CSV 응답도 지원한다.
 
 ```json
 {

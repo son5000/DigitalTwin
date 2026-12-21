@@ -123,11 +123,12 @@ test("equipment without a persistent photo is skipped when resolving the card im
 test("remote draft activation preserves the previous working world and revision", () => {
   const storage = storageWith(world("기존 월드"));
   const firstId = readProjects(storage).activeId;
-  openRemoteProject("server-id", world("서버 초안"), 3, storage);
+  openRemoteProject("server-id", world("서버 초안"), 3, storage, "server-id", {}, "external-id");
   assert.equal(readProjects(storage).activeId, "server-id");
   assert.equal(readProjects(storage).projects.find((project) => project.id === firstId).layout.hierarchy.nodes[0].name, "기존 월드");
   assert.equal(readProjects(storage).projects.find((project) => project.id === "server-id").savedRevision, 3);
   markProjectSavedRevision("server-id", world("서버 초안"), 4, storage);
+  assert.equal(readProjects(storage).projects.find((project) => project.id === "server-id").externalProjectId, "external-id");
   assert.equal(readProjects(storage).projects.find((project) => project.id === "server-id").savedRevision, 4);
 });
 

@@ -23,7 +23,10 @@ export function normalizeSensorProjection(source = {}) {
     enabled: source.enabled === true,
     kind: source.kind === "THERMAL" ? "THERMAL" : "VISION",
     ...(source.kind !== "THERMAL" && source.visionMapping === "CAMERA" && { visionMapping: "CAMERA" }),
-    target: ["ACTUAL", "PROXY", "BOTH"].includes(source.target) ? source.target : "PROXY",
+    // Older thermal bindings can contain just { kind, enabled }. Include the
+    // interior scan in that case, still respecting the camera depth pass.
+    target: ["ACTUAL", "PROXY", "BOTH"].includes(source.target) ? source.target
+      : source.kind === "THERMAL" && source.target == null ? "BOTH" : "PROXY",
     equipmentId: typeof source.equipmentId === "string" ? source.equipmentId : null,
     surfaceId: typeof source.surfaceId === "string" ? source.surfaceId : "",
     meshPath: typeof source.meshPath === "string" ? source.meshPath : null,

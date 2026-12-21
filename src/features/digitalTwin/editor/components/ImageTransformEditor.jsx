@@ -1,3 +1,4 @@
+import VisionRefreshButton from "./VisionRefreshButton";
 import { useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { downloadCorrectedImage } from "../model/correctedImage.js";
 import { regionImageSurface, resolveImageSurface } from "../model/textureSurfaceMapping.js";
@@ -41,7 +42,7 @@ function PrecisionField({ label, value, unit, step, min = -Infinity, max = Infin
   </div>;
 }
 
-export default function ImageTransformEditor({ sensor: savedSensor, equipment, cameraController, source, onApply, onExport }) {
+export default function ImageTransformEditor({ sensor: savedSensor, equipment, cameraController, source, onApply, onExport, serverFrame, onRefresh }) {
   const [draft, setDraft] = useState(null);
   const isOpen = draft !== null;
   const p = draft ?? savedSensor.textureProjection;
@@ -334,6 +335,7 @@ export default function ImageTransformEditor({ sensor: savedSensor, equipment, c
       onCancel={(event) => { event.preventDefault(); closeEditor(); }}>
       <header>
         <div><h2 id={`${id}-title`}>정밀 이미지 편집</h2><p>{sensor.name}{pixelUnits && ` · ${width} × ${height} px`}</p></div>
+        {onRefresh && <VisionRefreshButton frame={serverFrame} onRefresh={onRefresh} disabled={exporting} />}
         <nav className={styles.tabs} aria-label="이미지 편집 항목">
           {[["PLACE", "적용면·배치"], ["CROP", "잘라내기"], ["PERSPECTIVE", "원근 보정"]].map(([value, label]) =>
             <button key={value} type="button" aria-pressed={tab === value} onClick={() => switchTab(value)}>{label}</button>)}

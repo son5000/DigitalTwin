@@ -4,6 +4,7 @@ import { reportCommunicationError } from "../../../portal/viewer/viewerCommunica
 import { resultPositionToModel } from "../model/equipmentCoordinateFrame.js";
 import { getEnclosureScanSlot } from "../model/equipmentEnclosure.js";
 import { isFreshMeasurement, mediaUrl } from "../model/monitoringContract.js";
+import { isFreshFrame } from "../model/sensorFrameClock.js";
 import { createSensorHeatmap } from "./sensorHeatmap.js";
 
 // Server-generated UV textures only. Do not infer UVs or sensor measurements.
@@ -26,9 +27,9 @@ export function bindMonitoringLayers({ renderedEquipment, getOptions, getSensors
       previousOptions = options; previousModel = model; previousSecond = second;
       const representation = entry?.actual?.visible ? "ACTUAL" : "PROXY";
       const records = (options.textures ?? []).filter((record) => (record.kind === options.mode || (options.continuousVision && record.kind === "VISION")) && record.mapping === "UV");
-      const valid = (records ?? []).filter((record) => record.equipmentId === options.equipmentId && isFreshMeasurement(record, options.now)
+      const valid = (records ?? []).filter((record) => record.equipmentId === options.equipmentId && isFreshFrame(record, options.now)
         && record.modelVersion === options.model?.version && record.representation === representation);
-      const mismatched = !valid.length && (records ?? []).some((record) => record.equipmentId === options.equipmentId && isFreshMeasurement(record, options.now) && (record.modelVersion !== options.model?.version || record.representation !== representation));
+      const mismatched = !valid.length && (records ?? []).some((record) => record.equipmentId === options.equipmentId && isFreshFrame(record, options.now) && (record.modelVersion !== options.model?.version || record.representation !== representation));
       const hotspots = (options.hotspots ?? []).filter((record) => record.equipmentId === options.equipmentId && isFreshMeasurement(record, options.now) && record.modelVersion === options.model?.version && record.representation === representation);
       const next = JSON.stringify([model?.uuid, options.mode, options.continuousVision, options.opacity, valid, hotspots, sensors.map((sensor) => [sensor.id, connectionFor(sensor, "ULTRASONIC").serverSensorId, sensor.heatmap]), options.equipment?.metadata?.coordinateFrame, options.point, mismatched]);
       if (next === identity) return;

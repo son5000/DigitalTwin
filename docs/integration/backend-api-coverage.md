@@ -6,6 +6,10 @@
 
 2026-11-30 검토: 최근 변경은 기존 저장 경로에서 내부 공간 `scanSlot.kind=INTERIOR`, `interiorPartition`, `doorControlMode`, `scanAppearance`, 카메라별 `projectionSample` 및 모델·재질·텍스처 전체 묶음을 보존하는 작업이다. 별도 밝기·문 제어 API는 필요 없다. [최신 변경 및 인수 조건](editor-scan-viewer-update-2026-11-25.md)을 함께 전달한다. native API의 BE 반영 보고와 실제 FE 왕복 검증을 아래에서 구분한다.
 
+## 2026-12-21 센서 연결과 관제
+
+고압차단기반에서 외부 프로젝트 ID를 사용한 센서 3종 조회, 비전 JPEG와 열화상 RAW의 연속 수신을 확인했다. 에디터는 최초 1회와 수동 갱신, 뷰어는 실시간 갱신을 사용한다. 초음파 슬롯은 OFFLINE이며 청취 세션의 정상 응답은 검증 전이다. [운영 확인 및 남은 요청](sensor-live-handoff-2026-12-21.md) · [P1 RAW 계약](thermal-raw-handoff-2026-12-21.md)
+
 ## 2026-12-16 단일 설비 관제 점검
 
 조명용 변압기반 최신 저장본 한 건에서 확인했다. 이번 화면 변경은 기존 API 경로와 프로젝트 저장 형식을 유지한다.
@@ -45,7 +49,7 @@
 | `GET /api/v1/equipment-mappings?projectId=...&equipmentId=...` (H51) | 뷰어 → `loadEquipmentMapping` | 연결. 미등록 404는 매핑 필요로 표시. 매핑 생성/변경 UI는 없음. |
 | `GET /api/v1/enclosures/{uid}/snapshot?view_type=...` (W02) | 뷰어 → `loadEnclosureSnapshot` | 연결. 함체·슬롯·최근 관찰·활성 경고로 요약 상태를 표시. ROI별 KPI와 모델 바인딩은 아직 연결 안 됨. |
 | `WSS /api/v1/events` (W03) | 뷰어 → `useViewerLiveStatus` | 연결. 함체별 SUBSCRIBE, seq 중복 배제, 알림 후 W02 재조회, 폴링 복구. 브라우저 handshake/Origin 실검증 필요. |
-| `GET /api/fe/v1/sensors/by-serial` (FE01) | 센서 연결 → `lookupSensor` | 2026-11-23 최소 확인: id/serialNumber/equipmentId만 검증. 에디터는 배치 구성, 실시간 조회는 뷰어. 미소속 정상 응답·저장 시 소속 재검사·운영 CORS 보완 필요. [단일 전달 계약](../api/sensor-serial-lookup-api.md) 참고. |
+| `GET /api/fe/v1/sensors/by-serial` (FE01) | 센서 연결 → `lookupSensor` | 외부 프로젝트 ID와 설비 ID, 시리얼을 함께 전달한다. [센서 조회 계약](../api/sensor-serial-lookup-api.md) |
 | `GET /api/fe/v1/sensors/{id}/frame?kind=...` (FE02) | 영상·텍스처 → `getSensorFrame` | 연결. 서버가 주는 `/api/v1/media` 상대 경로를 백엔드 호스트로 해석. |
 | `GET /api/v1/media` (W14) | FE02가 반환한 URL을 브라우저가 사용 | 간접 연결. 프레임·CSV 본문 접근과 CORS 실검증 필요. |
 
@@ -75,7 +79,7 @@
 | 표시 자산 생성·별도 표시 구성 | `POST /display-assets`; `POST/GET /display-configurations`; `POST /display-configurations/validate` | 기존 표시 ZIP 생성·업로드는 미연결. 표시 자산 GET/멤버 복원은 위 1절에 구현됨. 에디터 원본은 신규 원본 ZIP 계약을 사용. |
 | 영상 변화 판독 | `GET/PUT /rois/{id}/change-analysis`; `GET/POST .../evaluations` | 분석 설정 버전·원본 JPEG·평가 결과를 서버 모델로 연결. |
 | 레버·게이지 판독 | 각각 `GET/PUT /rois/{id}/lever-analysis` 및 `/gauge-analysis`, `GET/POST .../evaluations` | 각 판독 UI의 설정·평가·이력을 서버 응답으로 연결. WSS 통지로 평가 결과를 추정하지 않음. |
-| 청취 | `POST /enclosures/{uid}/listen-sessions`; `DELETE /listen-sessions/{session_id}` | 세션 응답의 오디오 URL/명령 상태를 이용한 시작·종료. 기존 위치별 `/audio`와 본문이 다름. |
+| 청취 | `POST /enclosures/{uid}/listen-sessions`; `DELETE /listen-sessions/{session_id}` | FE 모드에서 WebSocket PCM 재생 및 세션 정리를 구현했다. 운영 503으로 성공 응답 형식은 대조가 필요하다. |
 
 ## 2026-12-01 SDK 전달 문서 대조
 

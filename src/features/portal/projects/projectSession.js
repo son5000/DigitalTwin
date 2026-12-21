@@ -110,7 +110,9 @@ export function registerSessionProject(project, assets, storage = window.localSt
   state.serverBundles.delete(project.id);
   if (assets.serverBundle && assets.serverBundle.projectId === project.serverProjectId
     && assets.serverBundle.revision === project.savedRevision) state.serverBundles.set(project.id, assets.serverBundle);
-  state.projects.set(project.id, { ...project, sessionOnly: true, storageMode: project.storageMode ?? "LOCAL" });
+  // New projects send their original local UUID on creation. Server IDs are not mapping keys.
+  const externalProjectId = project.externalProjectId ?? (project.serverProjectId || project.storageMode === "SERVER" ? null : project.id);
+  state.projects.set(project.id, { ...project, externalProjectId, sessionOnly: true, storageMode: project.storageMode ?? "LOCAL" });
   state.values.set(`${ROI_PREFIX}${project.id}`, JSON.stringify(project.layout?.importedRois ?? []));
   state.values.delete(`${ROI_PREFIX}${project.id}:local`);
   for (const kind of Object.keys(files)) for (const asset of assets[kind] ?? []) files[kind].set(asset.id, { owner: project.id, asset });

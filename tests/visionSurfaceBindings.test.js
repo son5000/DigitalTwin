@@ -1,4 +1,5 @@
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { createServer } from "vite";
@@ -12,6 +13,7 @@ import { imageSurfaceMatrix, resolveImageSurface } from "../src/features/digital
 import { getSetupStepValidation } from "../src/features/digitalTwin/editor/model/equipmentSetup.js";
 import { createEquipmentCoordinateFrame } from "../src/features/digitalTwin/editor/model/equipmentCoordinateFrame.js";
 import { fetchProjectionFrames } from "../src/features/digitalTwin/editor/model/sensorFramePolling.js";
+import { createEditorSnapshots, snapshotUrl } from "../src/features/digitalTwin/editor/model/editorVisionSnapshots.js";
 import { sensorProjectionFrame } from "../src/features/digitalTwin/editor/model/sensorProjection.js";
 import { canShareVisionSource, visionProjectionSettings, usesVisionCamera } from "../src/features/digitalTwin/editor/model/visionSurfaceBinding.js";
 import { sensorLookupChanges } from "../src/features/digitalTwin/editor/model/sensorLookup.js";
@@ -27,7 +29,57 @@ const imageConnection = (id, projection = {}) => normalizeSensorBinding({ id, na
   placementMode: "IMAGE_ONLY", capabilities: ["VISION"], serialNumber: "VISION-01", serverSensorId: "device-01",
   textureProjection: normalizeSensorProjection({ enabled: true, kind: "VISION", equipmentId: equipment.id, target: "ACTUAL", ...projection }) });
 
-test("server vision uses a hidden camera pose, depth and FOV, then switches to a picked surface", async () => {
+test("editor pins one image per server camera across edits, retries only on demand and releases old images", async (t) => {
+  const calls = [];
+  const cache = createEditorSnapshots(async (id) => {
+    calls.push(id);
+    if (calls.length === 3) throw new Error("offline");
+    return { frame: { sensorId: id, url: "/latest.jpg", kind: "VISION" }, blob: new Blob([String(calls.length)]) };
+  });
+  t.after(cache.dispose);
+  cache.sync(["a", "b"], ["a", "a"]);
+  await setImmediate();
+  const first = cache.getSnapshot().get("a");
+  cache.sync(["a", "b"], []);
+  cache.sync(["a", "b"], ["a", "b"]);
+  await setImmediate();
+  assert.deepEqual(calls, ["a", "b"]);
+  assert.equal(cache.getSnapshot().get("a"), first);
+  await Promise.all([cache.refresh("a"), cache.refresh("a")]);
+  cache.sync(["a", "b"], ["a"]);
+  assert.equal(calls.length, 3);
+  assert.ok(cache.getSnapshot().get("a").error);
+  assert.equal(await (await fetch(cache.getSnapshot().get("a")[snapshotUrl])).text(), "1");
+  await cache.refresh("a");
+  const latest = cache.getSnapshot().get("a");
+  assert.equal(await (await fetch(latest[snapshotUrl])).text(), "4");
+  assert.equal(JSON.stringify(latest).includes("blob:"), false);
+  await assert.rejects(fetch(first[snapshotUrl]));
+  cache.sync(["b"], ["b"]);
+  await assert.rejects(fetch(latest[snapshotUrl]));
+  assert.deepEqual(calls, ["a", "b", "a", "a"]);
+});
+
+test("editor ignores disconnected requests and keeps a failed initial lookup idle", async (t) => {
+  let resolveOld, attempts = 0;
+  const cache = createEditorSnapshots(async () => {
+    attempts++;
+    if (attempts === 1) return new Promise((resolve) => { resolveOld = resolve; });
+    throw new Error("offline");
+  });
+  t.after(cache.dispose);
+  cache.sync(["a"], ["a"]);
+  cache.sync([], []);
+  cache.sync(["a"], ["a"]);
+  resolveOld({ frame: { sensorId: "a" }, blob: new Blob() });
+  await setImmediate();
+  cache.sync(["a"], ["a"]);
+  assert.equal(attempts, 2);
+  assert.ok(cache.getSnapshot().get("a").error);
+  assert.equal(cache.getSnapshot().get("a")[snapshotUrl], undefined);
+});
+
+test("server cameras respect FOV and surface selection and refresh thermal JPEGs on the scan", async () => {
   const server = await createServer({ configFile: false, envDir: false, server: { middlewareMode: true, hmr: false, ws: false, watch: null },
     optimizeDeps: { noDiscovery: true, include: [] }, resolve: { alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) } } });
   const host = new THREE.Group(), scan = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), new THREE.MeshBasicMaterial());
@@ -77,6 +129,43 @@ test("server vision uses a hidden camera pose, depth and FOV, then switches to a
     options.now += 61000;
     layer.update();
     assert.equal(layer.isVisible("cam"), false);
+    const { snapshotUrl: editorUrl } = await server.ssrLoadModule("/src/features/digitalTwin/editor/model/editorVisionSnapshots.js");
+    const loaded = [];
+    THREE.TextureLoader.prototype.load = (src, accept) => { loaded.push(src); accept(new THREE.Texture()); };
+    options.textures = [{ ...options.textures[0], bindingId: "cam", [editorUrl]: "blob:first" }];
+    layer.update();
+    options.now += 600000;
+    layer.update();
+    assert.equal(layer.isVisible("cam"), true);
+    assert.equal(pick().frame[editorUrl], "blob:first");
+    options.textures = [{ ...options.textures[0], [editorUrl]: "blob:next" }];
+    layer.update();
+    assert.deepEqual(loaded, ["blob:first", "blob:next"]);
+    options.textures = JSON.parse(JSON.stringify(options.textures));
+    layer.update();
+    assert.equal(layer.isVisible("cam"), false);
+
+    const thermal = { ...local, id: "thermal", capabilities: ["THERMAL"], serverSensorId: "5", dataSource: "SERVER",
+      textureProjection: { enabled: true, kind: "THERMAL", equipmentId: "E1" } };
+    markers.update({ sensors: [thermal] });
+    layer.dispose();
+    layer = bindSensorProjectionLayer({ renderer, renderedEquipment, markers: markers.markers, getOptions: () => options, getSensors: () => [thermal] });
+    options.mode = "THERMAL";
+    let previous;
+    for (const file of ["first.jpg", "second.jpg"]) {
+      options.now += 2000;
+      const url = "https://example.com/" + file;
+      options.textures = [{ sensorId: "5", kind: "THERMAL", quality: "GOOD", measuredAt: new Date(options.now).toISOString(), url }];
+      layer.update();
+      assert.equal(loaded.at(-1), url);
+      assert.equal(layer.isVisible("thermal"), true);
+      const overlay = scan.children.find((child) => child.userData.thermalProjection);
+      assert.ok(overlay?.visible);
+      const texture = overlay.material.uniforms.imageMap.value;
+      assert.ok(texture?.isTexture);
+      assert.notEqual(texture, previous);
+      previous = texture;
+    }
   } finally {
     layer?.dispose(); markers?.dispose(); THREE.TextureLoader.prototype.load = originalLoad;
     for (const mesh of [scan, blocker]) { mesh.geometry.dispose(); mesh.material.dispose(); }
@@ -253,6 +342,53 @@ test("named ZIP folders round trip surface settings, legacy ZIPs still load, and
   assert.equal(projectBundleName({ layout: { name: "전기/설비:1" } }), "전기_설비_1");
   const ambiguous = await writeProjectArchive(["one/project.json", "two/project.json"].map((path) => ({ path, blob: new Blob(["{}"] ) })));
   await assert.rejects(decodeProjectFile(ambiguous, () => {}), /하나만/);
+});
+
+test("viewer keeps the last valid camera texture across missing frames and failed loads until replacement or expiry", async () => {
+  const server = await createServer({ configFile: false, envDir: false, server: { middlewareMode: true, hmr: false, ws: false, watch: null },
+    optimizeDeps: { noDiscovery: true, include: [] }, resolve: { alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) } } });
+  const load = THREE.TextureLoader.prototype.load, requests = [];
+  const scene = new THREE.Scene(), scan = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 1), new THREE.MeshBasicMaterial());
+  scene.add(scan);
+  const sensor = imageConnection("viewer"), now = Date.now(), options = { continuousVision: true };
+  const frame = (ms) => ({ sensorId: sensor.serverSensorId, kind: "VISION", quality: "GOOD",
+    measuredAt: new Date(now + ms).toISOString(), url: `https://example.com/${ms}.jpg` });
+  let layer;
+  const update = (ms, ...textures) => {
+    options.now = now + ms;
+    options.textures = textures;
+    layer.update();
+    return layer.isVisible(sensor.id) ? scan.children[0].material.uniforms.imageMap.value : null;
+  };
+  try {
+    const { bindSensorProjectionLayer } = await server.ssrLoadModule("/src/features/digitalTwin/editor/three/sensorProjectionLayer.js");
+    THREE.TextureLoader.prototype.load = (url, accept, progress, fail) => requests.push({ accept, fail });
+    layer = bindSensorProjectionLayer({ renderer: {}, renderedEquipment: new Map([[equipment.id, { object: scene, actual: scan, item: equipment }]]),
+      markers: new Map(), getSensors: () => [sensor], getOptions: () => options });
+    const first = new THREE.Texture(), second = new THREE.Texture();
+    assert.equal(update(0, frame(0)), null);
+    requests[0].accept(first);
+    assert.equal(update(1000, frame(0)), first);
+    assert.equal(update(2000, frame(8000)), first);
+    assert.equal(requests.length, 1);
+    assert.equal(update(3000, frame(8000)), first);
+    requests[1].fail();
+    assert.equal(update(4000), first);
+    assert.equal(update(5000, frame(9000)), first);
+    assert.equal(update(6000), first);
+    requests[2].accept(second);
+    assert.equal(update(9000), second);
+    assert.equal(update(25000), null);
+    update(26000, frame(26000));
+    requests[3].accept(new THREE.Texture());
+    assert.ok(update(27000));
+    sensor.serverSensorId = "device-02";
+    assert.equal(update(28000), null);
+  } finally {
+    layer?.dispose(); THREE.TextureLoader.prototype.load = load;
+    scan.geometry.dispose(); scan.material.dispose();
+    await server.close();
+  }
 });
 
 test("3D edit preview isolates the draft from the world, skips unchanged frames and releases its overlay", async () => {
