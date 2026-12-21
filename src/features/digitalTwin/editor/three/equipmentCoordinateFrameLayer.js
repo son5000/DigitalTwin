@@ -1,12 +1,13 @@
 import * as THREE from "three";
-import { equipmentBounds, frontLowerLeft, getEquipmentCoordinateFrame } from "../model/equipmentCoordinateFrame.js";
-import { getEnclosureInteriorScanEntries, getEnclosureScanSlot } from "../model/equipmentEnclosure.js";
+import { equipmentBounds, sensorEquipmentFrame } from "../model/equipmentCoordinateFrame.js";
+import { equipmentReferenceLabel, referenceSpaces, sensorReference, spaceReferenceLabel } from "../model/sensorReference.js";
 import { disposeObject3D } from "./disposeObject3D.js";
 
-export function bindEquipmentCoordinateFrame({ renderer, camera, controls, renderedEquipment, getEquipment, getStage, getBinding, theme = "dark" }) {
+export function bindEquipmentCoordinateFrame({ renderer, camera, controls, renderedEquipment, getEquipment, getStage, getBinding, getSelectedSensor, theme = "dark" }) {
   let preview = null, picker = null, down = null, previousKey = "", helper = null;
   let previousSlotKey = "", slotHelper = null;
   let slotMarkers = [], hoveredSlot = null;
+  let cachedEquipment, cachedSensor, slots = [], activeKey, equipmentFrame;
   const canvas = renderer.domElement;
   const raycaster = new THREE.Raycaster();
   function bounds() {
@@ -72,33 +73,37 @@ export function bindEquipmentCoordinateFrame({ renderer, camera, controls, rende
   window.addEventListener("blur", cancel);
   function clear() { if (helper) { helper.removeFromParent(); disposeObject3D(helper); helper = null; } }
   function clearSlots() { clearHover(); slotMarkers = []; if (slotHelper) { slotHelper.removeFromParent(); disposeObject3D(slotHelper); slotHelper = null; } }
-  function label(axis, text, color, position) {
-    const image = document.createElement("canvas"); image.width = 320; image.height = 64;
+  function label(axis, text, color, position, parent = helper, active = false) {
+    const image = document.createElement("canvas"); image.width = 480; image.height = 64;
     const context = image.getContext("2d");
     const light = theme === "light";
-    const width = axis === "O" ? 154 : 116;
+    const badge = axis.length > 1 ? 54 : 27;
+    context.font = "650 12px system-ui, sans-serif";
+    const width = text ? Math.min(238, Math.ceil(context.measureText(text).width) + badge + 22) : badge + 3;
     context.scale(2, 2);
-    context.fillStyle = light ? "rgba(247,250,251,.96)" : "rgba(9,18,25,.94)";
+    context.fillStyle = active ? "#1555b5" : light ? "rgba(247,250,251,.96)" : "rgba(9,18,25,.94)";
     context.strokeStyle = light ? "rgba(50,72,84,.30)" : "rgba(205,225,234,.24)";
     context.lineWidth = 1;
     context.beginPath(); context.roundRect(.5, .5, width - 1, 27, 4); context.fill(); context.stroke();
     context.fillStyle = color;
-    context.beginPath(); context.roundRect(1.5, 1.5, 27, 25, [3, 0, 0, 3]); context.fill();
+    context.beginPath(); context.roundRect(1.5, 1.5, badge, 25, [3, 0, 0, 3]); context.fill();
     context.fillStyle = light ? "#10242e" : "#071116";
     context.font = "800 12px ui-monospace, SFMono-Regular, Consolas, monospace";
     context.textAlign = "center"; context.textBaseline = "middle";
-    context.fillText(axis, 15, 14.5);
-    context.fillStyle = light ? "#18313d" : "#eef5f7";
-    context.font = "650 11px system-ui, sans-serif";
+    context.fillText(axis, badge / 2 + 1.5, 14.5);
+    context.fillStyle = active ? "#ffffff" : light ? "#18313d" : "#eef5f7";
+    context.font = "650 12px system-ui, sans-serif";
     context.textAlign = "left";
-    context.fillText(text, 37, 14.5);
+    context.fillText(text, badge + 10, 14.5);
     const texture = new THREE.CanvasTexture(image); texture.colorSpace = THREE.SRGBColorSpace;
     texture.generateMipmaps = false; texture.minFilter = THREE.LinearFilter; texture.magFilter = THREE.LinearFilter;
-    texture.repeat.set(width / 160, 1);
+    texture.repeat.set(width / 240, 1);
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: false, depthWrite: false, toneMapped: false, fog: false }));
-    sprite.position.copy(position); sprite.userData.coordinateLabel = true; sprite.userData.pixelWidth = width; sprite.userData.pixelHeight = 28; helper.add(sprite);
+    sprite.position.copy(position); sprite.userData.coordinateLabel = true; sprite.userData.pixelWidth = width; sprite.userData.pixelHeight = 32;
+    parent.add(sprite);
+    return sprite;
   }
-  function slotTooltip(door, slot, marker, size) {
+  function slotTooltip(name, slot, marker) {
     const image = document.createElement("canvas"); image.width = 480; image.height = 96;
     const context = image.getContext("2d"); context.scale(2, 2);
     const light = theme === "light";
@@ -108,14 +113,14 @@ export function bindEquipmentCoordinateFrame({ renderer, camera, controls, rende
     context.fillStyle = "#e7b66d"; context.fillRect(1, 1, 3, 44);
     context.fillStyle = light ? "#18313d" : "#eef5f7";
     context.font = "650 11px system-ui, sans-serif";
-    context.fillText(`${door.label} · 공간 기준 (0, 0, 0)`, 12, 18);
+    context.fillText(`${name} · (0, 0, 0)`, 12, 18);
     context.fillStyle = light ? "#48616b" : "#b9cbd1";
     context.font = "10px ui-monospace, SFMono-Regular, Consolas, monospace";
-    context.fillText(`설비 X ${slot.origin.x.toFixed(2)}  Y ${slot.origin.y.toFixed(2)}  Z ${slot.origin.z.toFixed(2)} m`, 12, 35);
+    context.fillText(`모델 X ${slot.origin.x.toFixed(2)}  Y ${slot.origin.y.toFixed(2)}  Z ${slot.origin.z.toFixed(2)} m`, 12, 35);
     const texture = new THREE.CanvasTexture(image); texture.colorSpace = THREE.SRGBColorSpace;
     texture.generateMipmaps = false; texture.minFilter = THREE.LinearFilter; texture.magFilter = THREE.LinearFilter;
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: false, depthWrite: false, toneMapped: false, fog: false }));
-    sprite.position.set(size * 1.5, size * 2.5, 0);
+    sprite.center.set(.1, -.8);
     sprite.userData.coordinateLabel = true; sprite.userData.pixelWidth = 240; sprite.userData.pixelHeight = 48;
     sprite.visible = false; marker.add(sprite);
     return sprite;
@@ -135,38 +140,54 @@ export function bindEquipmentCoordinateFrame({ renderer, camera, controls, rende
       const equipment = getEquipment(), stage = getStage(), entry = renderedEquipment.get(equipment?.id);
       const enabled = entry && ["ASSET", "SCAN", "SENSOR", "POINT"].includes(stage);
       if (!enabled) { if (picker) cancel(); clearHover(); if (helper) helper.visible = false; if (slotHelper) slotHelper.visible = false; return; }
-      const frame = preview ?? getEquipmentCoordinateFrame(equipment);
-      const key = JSON.stringify([equipment.id, frame, equipment.dimensions]);
-      if (key !== previousKey || !helper) {
+      const sensor = stage === "SENSOR" ? getSelectedSensor?.() : null;
+      const equipmentChanged = equipment !== cachedEquipment;
+      if (equipmentChanged) {
+        slots = referenceSpaces(equipment);
+        equipmentFrame = sensorEquipmentFrame(equipment);
+        cachedEquipment = equipment;
+      }
+      if (equipmentChanged || cachedSensor !== sensor) {
+        cachedSensor = sensor;
+        activeKey = sensor ? sensorReference(sensor, equipment, slots).key : "EQUIPMENT";
+      }
+      const frame = preview ?? equipmentFrame;
+      const previewChanged = preview && (preview.origin.some((v, i) => v !== equipmentFrame.origin[i])
+        || preview.rotation.some((v, i) => v !== equipmentFrame.rotation[i]));
+      const key = JSON.stringify([equipment.id, frame, equipment.dimensions, activeKey === "EQUIPMENT", Boolean(preview)]);
+      if (key !== previousKey || helper?.parent !== entry.object) {
         previousKey = key; clear(); helper = new THREE.Group();
-        const fallback = frontLowerLeft(equipmentBounds(equipment));
-        helper.position.fromArray(frame?.origin ?? [fallback.x, fallback.y, fallback.z]); helper.rotation.fromArray([...(frame?.rotation ?? [0, 0, 0]), "XYZ"]);
+        helper.position.fromArray(frame.origin); helper.rotation.fromArray([...frame.rotation, "XYZ"]);
         const size = Math.max(.15, Math.min(1, (equipment.dimensions?.height ?? 1) * .24));
         const axes = new THREE.AxesHelper(size); helper.add(axes);
         label("Z", "정면", "#79b8ef", new THREE.Vector3(0, 0, size * 1.5));
-        label("O", "기준점 · 0, 0, 0", theme === "light" ? "#78909c" : "#a8bac3", new THREE.Vector3(0, -size * .18, 0));
+        const active = activeKey === "EQUIPMENT";
+        label("O", previewChanged ? "설비 기준좌표 · 미리보기" : equipmentReferenceLabel(equipment),
+          active ? "#99d6ff" : "#a8bac3", new THREE.Vector3(), helper, active).center.set(.1, 1.23);
         helper.traverse((object) => { object.userData.monitoringOverlay = true; object.raycast = () => {}; object.renderOrder = 1000; if (object.material) { object.material.depthTest = false; object.material.depthWrite = false; } });
         entry.object.add(helper);
       }
       helper.visible = true;
-      const slots = getEnclosureInteriorScanEntries(equipment).map((space) => ({
-        door: space, slot: getEnclosureScanSlot(equipment, space.index, space.side, space.kind),
-      })).filter(({ slot }) => slot);
-      const slotKey = JSON.stringify([equipment.id, slots.map(({ door, slot }) => [door.label, slot.origin, slot.rotationY, slot.dimensions])]);
-      if (slotKey !== previousSlotKey) {
+      const slotKey = activeKey;
+      if (equipmentChanged || slotKey !== previousSlotKey || (slotHelper && slotHelper.parent !== entry.object)) {
         previousSlotKey = slotKey; clearSlots();
         if (slots.length) {
           slotHelper = new THREE.Group();
-          for (const { door, slot } of slots) {
+          for (const [index, slot] of slots.entries()) {
             const marker = new THREE.Group();
             marker.position.set(slot.origin.x, slot.origin.y, slot.origin.z);
             marker.rotation.y = slot.rotationY;
             const size = Math.max(.04, Math.min(.1, Math.min(slot.dimensions.width, slot.dimensions.height) * .14));
             marker.add(new THREE.AxesHelper(size));
-            const point = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color: "#e7b66d" }));
+            const active = slot.id === activeKey;
+            const color = active ? "#99d6ff" : "#e7b66d";
+            const point = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color }));
             marker.add(point);
-            const tooltip = slotTooltip(door, slot, marker, size);
-            slotMarkers.push({ marker, point, tooltip });
+            const tag = label(`${slot.physicalKey ? "기준" : "공간"} ${index + 1}`,
+              active ? slot.label : slot.physicalKey ? slot.label.split(" · ")[0] : "", color, new THREE.Vector3(), marker, active);
+            tag.center.set(slot.physicalKey && slot.side === "REAR" ? 1.08 : -.08, .13);
+            const tooltip = slotTooltip(spaceReferenceLabel(slot, index), slot, marker);
+            slotMarkers.push({ marker, point, tooltip, tag, active });
             slotHelper.add(marker);
           }
           slotHelper.traverse((object) => {
@@ -175,6 +196,10 @@ export function bindEquipmentCoordinateFrame({ renderer, camera, controls, rende
               material.depthTest = false; material.depthWrite = false;
             }
           });
+          for (const { tag, active, tooltip } of slotMarkers) {
+            tag.renderOrder = active ? 1002 : 1001;
+            tooltip.renderOrder = 1003;
+          }
           entry.object.add(slotHelper);
         }
       }

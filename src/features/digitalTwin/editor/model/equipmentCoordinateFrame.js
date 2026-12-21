@@ -1,5 +1,5 @@
 import { Euler, Quaternion, Vector3 } from "three";
-import { getEnclosureDoorEntries, getEnclosureScanSlot, scanSlotPositionToModel, scanSlotModelToPosition } from "./equipmentEnclosure.js";
+import { getEnclosure, getEnclosureDoorEntries, getEnclosureInteriorScanEntries, getEnclosureScanSlot, scanSlotPositionToModel, scanSlotModelToPosition } from "./equipmentEnclosure.js";
 
 const vector = (value) => Array.isArray(value) ? new Vector3(...value) : new Vector3(value?.x ?? 0, value?.y ?? 0, value?.z ?? 0);
 const plain = (value) => ({ x: value.x, y: value.y, z: value.z });
@@ -54,6 +54,31 @@ export function scanSlotFrame(equipment, slot) {
     dimensions: slot.dimensions, unit: "m", axes: { right: "+X", up: "+Y", inward: "-Z" } };
 }
 
+// A through compartment has one scan and one physical ID, but two measurement
+// frames. The rear view reverses X and Z, keeping the same floor and cell index.
+export function referenceSpaces(equipment) {
+  const spaces = getEnclosureInteriorScanEntries(equipment).filter((slot) => Object.values(slot.dimensions).every((n) => n > .001));
+  const cabinet = getEnclosure(equipment);
+  if (cabinet.bodyLayout !== "SINGLE" || !cabinet.doorCount || !cabinet.rear.doorCount) return spaces;
+  return spaces.flatMap((space, index) => {
+    const { origin, dimensions } = space;
+    const name = spaces.length === 1 ? "공용 공간" : `공간 ${index + 1}`;
+    const shared = { ...space, physicalKey: space.id, physicalLabel: name };
+    return [
+      { ...shared, label: `앞면 · ${name}` },
+      { ...shared, id: `INTERIOR:REAR:${space.index}`, side: "REAR", label: `뒷면 · ${name}`, rotationY: Math.PI,
+        origin: { x: origin.x + dimensions.width, y: origin.y, z: origin.z - dimensions.depth } },
+    ];
+  });
+}
+
+export function resultSlot(equipment, scanSlot) {
+  if (scanSlot?.kind === "INTERIOR") {
+    return referenceSpaces(equipment).find((slot) => slot.side === scanSlot.side && slot.index === scanSlot.index);
+  }
+  return getEnclosureScanSlot(equipment, scanSlot?.index, scanSlot?.side, scanSlot?.kind);
+}
+
 export function modelRotationToReference(rotation, frame) {
   const q = new Quaternion().setFromEuler(new Euler(rotation?.x ?? 0, rotation?.y ?? 0, rotation?.z ?? 0, "XYZ"));
   const euler = new Euler().setFromQuaternion(orientation(frame).invert().multiply(q), "XYZ");
@@ -82,6 +107,13 @@ export function createEquipmentCoordinateFrame(equipment, origin, yaw, originMod
 
 export function referenceFrameKey(frame) { return frame ? `${frame.id}:${frame.version}` : "MODEL_LOCAL"; }
 
+export function sensorEquipmentFrame(equipment) {
+  const saved = getEquipmentCoordinateFrame(equipment);
+  if (saved) return saved;
+  const origin = frontLowerLeft(equipmentBounds(equipment.enclosure?.enabled ? { dimensions: getEnclosure(equipment) } : equipment));
+  return { ...createEquipmentCoordinateFrame(equipment, origin, 0, "FRONT_LOWER_LEFT"), id: `sensor-default:${equipment.id}` };
+}
+
 export function sensorReferencePose(sensor, equipment, mounted) {
   const frame = getEquipmentCoordinateFrame(equipment);
   let position = vector(mounted?.position ?? sensor.position);
@@ -103,11 +135,12 @@ export function mapSurfaceCoordinates(surface, frame, toReference = true) {
 export function resultPositionToModel(record, equipment) {
   if (record.coordinateSpace === "SCAN_SLOT") {
     if (record.equipmentId !== equipment.id) throw new Error("다른 설비의 서랍 좌표입니다.");
-    const slot = getEnclosureScanSlot(equipment, record.scanSlot?.index, record.scanSlot?.side, record.scanSlot?.kind);
+    const slot = resultSlot(equipment, record.scanSlot);
     if (!slot || !Array.isArray(record.position) || record.position.length !== 3 || !record.position.every(Number.isFinite)) throw new Error("수신한 서랍 기준좌표를 확인하세요.");
     return Object.values(scanSlotToModel(record.position, slot));
   }
-  const frame = getEquipmentCoordinateFrame(equipment);
+  const frame = record.coordinateFrame?.id === `sensor-default:${equipment.id}`
+    ? sensorEquipmentFrame(equipment) : getEquipmentCoordinateFrame(equipment);
   if (!Array.isArray(record.position) || record.position.length !== 3 || !record.position.every(Number.isFinite)) throw new Error("수신 좌표를 확인하세요.");
   if (!record.coordinateFrame) {
     if (frame) throw new Error("수신 좌표에 설비 기준좌표 정보가 없습니다.");

@@ -1,6 +1,9 @@
 import { connectionFor } from "../model/sensorConnections.js";
 import { getEnclosureScanSlot, getSensorMountPose } from "./equipmentEnclosure.js";
 import { getSensorCapabilities } from "./equipmentDetailModel.js";
+import { normalizeUltrasonicArray } from "./ultrasonicArray.js";
+import { ultrasonicPlacement } from "./ultrasonicPlacement.js";
+import { cameraReferenceFields } from "./sensorReference.js";
 import { getEquipmentCoordinateFrame, scanSlotFrame, sensorReferencePose, validateCoordinateFrame } from "./equipmentCoordinateFrame.js";
 import { normalizeSensorProjection } from "./sensorImageTransform.js";
 import { imageAnalysisTransform } from "./imageAnalysisContract.js";
@@ -45,6 +48,9 @@ export function calibrationPayload(projectId, equipment, sensor, assets = []) {
   const slot = sensor.scanSlotMount ? getEnclosureScanSlot(equipment, sensor.scanSlotMount.index, sensor.scanSlotMount.side, sensor.scanSlotMount.kind) : null;
   const mountingIssue = (sensor.surfaceMount || sensor.scanSlotMount) && (!mounted || mounted.adjusted) ? "부착면·서랍과 센서 위치를 다시 확인하세요." : "";
   const payload = { schemaVersion: slot ? 3 : coordinateFrame ? 2 : 1, projectId, equipmentId: equipment.id, sensorId: sensor.serverSensorId,
+    ...(sensor.referenceKey && { referenceKey: sensor.referenceKey }),
+    ...(getSensorCapabilities(sensor).includes("ULTRASONIC") ? { ultrasonicArray: normalizeUltrasonicArray(sensor.ultrasonicArray),
+      ultrasonicPlacement: ultrasonicPlacement(sensor, equipment) } : cameraReferenceFields(sensor, equipment)),
     ...(coordinateFrame ? { coordinateFrame } : {}),
     ...(sensor.capabilityConnections && { capabilityConnections: sensor.capabilityConnections }),
     serialNumber: sensor.serialNumber, bindingId: sensor.id, capabilities: getSensorCapabilities(sensor), model: modelReference(equipment, assets),
@@ -79,6 +85,8 @@ export function imageProcessingPayload(projectId, equipment, sensor, assets = []
 export function validateCalibration(payload) {
   if (payload.coordinateFrame) validateCoordinateFrame(payload.coordinateFrame, payload.equipmentId);
   if (payload.mountingIssue) throw new Error(payload.mountingIssue);
+  if (payload.referenceKey && !payload.referencePose && !payload.ultrasonicPlacement) throw new Error("센서의 기준 좌표를 다시 선택하세요.");
+  if (payload.ultrasonicArray && !payload.ultrasonicPlacement) throw new Error("초음파 센서의 설치 공간을 다시 선택하세요.");
   if (!payload.sensorId || !payload.serialNumber || !payload.equipmentId || !payload.projectId) throw new Error("먼저 시리얼 번호로 센서를 조회하세요.");
   if ([...payload.pose.position, ...payload.pose.rotation, ...payload.equipmentTransform.position, ...payload.equipmentTransform.rotation].some((value) => !Number.isFinite(value))) throw new Error("위치와 방향을 올바르게 입력하세요.");
   const { fieldOfView, aspectRatio, near, far } = payload.camera;

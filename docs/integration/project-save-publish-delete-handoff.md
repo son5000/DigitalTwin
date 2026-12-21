@@ -567,3 +567,52 @@ npm run build
 - 프로젝트 조회·저장에는 서버 프로젝트 ID를 사용한다. FE01 시리얼 조회와 H51 함체 매핑의 `projectId`에는 프로젝트 응답의 `externalProjectId`를 전달한다. 저장 후에도 이 값과 설비 ID, 기능별 센서 연결을 유지한다.
 - 에디터의 최초 조회 및 수동 갱신 결과는 편집 중에만 유지한다. 영상 임시 주소, RAW 온도 배열, 초음파 측정값과 청취 세션은 프로젝트 저장·내보내기 대상에 추가하지 않는다. 사용자가 지정한 기준 이미지의 기존 자산 저장 방식은 유지한다.
 - [센서별 운영 확인과 초음파 요청](sensor-live-handoff-2026-12-21.md) · [열화상 RAW 계약](thermal-raw-handoff-2026-12-21.md). 이번 변경에 따른 프로젝트 저장 API나 DB 컬럼 추가 요청은 없다.
+
+## 22. 초음파 8채널 배열 및 설치 공간
+
+### 22.1. 저장·조회
+
+- 기존 `PUT /api/v1/projects/{projectId}/draft`의 `layout.sensorBindings[]`와 `layout.observationConfig.sensorBindings[]`에 동일한 값을 담는다. 두 배열을 중복 집계하지 않는다. 프로젝트 조회 시 아래 필드를 원형대로 반환한다.
+- `ultrasonicArray`는 편집 설정이다. `orientation`은 `HORIZONTAL` 또는 `VERTICAL`이며 센서 정면 기준 `firstChannelSide`는 가로에서 `LEFT/RIGHT`, 세로에서 `TOP/BOTTOM`이다. 기존 데이터는 가로, 1번 왼쪽, 공간 자동 판정으로 연다.
+- `ultrasonicPlacement`는 저장 시 부착 위치와 기준좌표로 다시 계산한 값이다. 설치 기준이 사라졌거나 부착 위치가 유효하지 않으면 `null`이다. 이때는 위치 계산 대상에서 제외하고 편집 설정을 보존한다.
+- 물리 센서 하나를 배치 한 건으로 저장한다. 8개 채널을 별도 센서로 등록하지 않는다. 기능별 연결이 있으면 `capabilityConnections.ULTRASONIC.serverSensorId`를, 공통 연결이면 `serverSensorId`를 사용한다.
+
+### 22.2. 그룹과 좌표
+
+- 같은 프로젝트의 같은 저장본에서 `equipmentId`와 `spaceId` 모두 일치하는 센서끼리 묶는다. `spaceId`는 문자열 전체로 비교한다. 문이 여러 개여도 내부가 하나면 같은 공간이다. `spaceKey`는 `AUTO`, `EQUIPMENT` 또는 실제 내부 구획 ID다. 자동 판정은 센서 중심이 속한 구획을 사용하고 구획 밖에서는 설비 기준을 사용한다.
+- 새 초음파 센서는 개별 그룹으로 시작한다. 같은 설치 공간의 센서 목록에서 선택한 센서만 현재 그룹에 합류하고, 선택 해제 시 해당 센서는 독립 그룹으로 분리된다. `groupName`은 FE가 발급한 그룹 식별자다. 기존 이름과 빈 값도 유지하며 서버에서는 표시 이름이나 센서 순번으로 그룹을 추정하지 않는다.
+- `position`은 센서 본체 중심의 [x, y, z] 미터 좌표다. 오른쪽 +X, 위 +Y, 안쪽 −Z다. `channelAxis`는 1번에서 8번 방향, `forward`는 센서 정면 방향의 단위벡터다. 두 벡터 모두 position과 같은 좌표계를 사용한다. `markerDiameter`는 화면 모형 크기다. 실측 채널 간격이 필요한 분석에는 장치 규격을 사용한다.
+- `SCAN_SLOT`은 해당 구획 정면에서 본 왼쪽 아래 앞 모서리가 원점이다. `scanSlot`에 `kind: "INTERIOR"`, `side`, `index`를 담고 `slotFrame`에 원점·방향·크기를 담는다. `EQUIPMENT_LOCAL`은 설비에서 지정한 `coordinateFrame`을 사용한다. 미설정 시 설비 왼쪽 아래 앞 모서리가 기본 원점이다.
+- 예시로 설비 `cab`의 첫 앞 구획 A그룹에 세로로 설치하고 1번이 아래인 경우 다음 값을 보낸다. 공통 필드와 `slotFrame`은 생략했다.
+
+```json
+{
+  "ultrasonicArray": {
+    "orientation": "VERTICAL", "firstChannelSide": "BOTTOM",
+    "spaceKey": "INTERIOR:FRONT:0", "groupName": "A"
+  },
+  "ultrasonicPlacement": {
+    "equipmentId": "cab", "spaceId": "cab:INTERIOR:FRONT:0:GROUP:A",
+    "coordinateSpace": "SCAN_SLOT", "scanSlot": { "kind": "INTERIOR", "side": "FRONT", "index": 0 },
+    "position": [0.25, 1, -0.1], "channelCount": 8,
+    "channelAxis": [0, 1, 0], "forward": [0, 0, -1]
+  }
+}
+```
+
+### 22.3. 발생 위치 반환
+
+기존 관측 응답의 `hotspots[]`에 센서 식별자와 `equipmentId`, `coordinateSpace`, 해당 `scanSlot` 또는 `coordinateFrame`을 유지한다. `position`에는 같은 기준점에서 계산한 **소음 발생 위치**를 담는다. 센서 중심을 다시 더하지 않는다. 기존 모델 버전·표시 대상·측정 시각·유효시간 검증을 유지한다.
+
+### 22.4. 센서별 기준 좌표 선택
+
+- `sensorBindings[].referenceKey`가 없으면 기존 기본값을 사용한다. 초음파는 설치 공간, 나머지 센서의 기준점 표시는 설비 기준을 따른다. `EQUIPMENT`는 설비 원점, `INTERIOR:FRONT:0` 등은 내부 구획의 원점을 고정 선택한 값이다. 화면의 공간 번호와 설비 좌표 버전은 식별자로 사용하지 않는다.
+- 기준 좌표 변경은 부착 위치나 설치 공간을 바꾸지 않는다. 초음파의 `ultrasonicPlacement.physicalKey`와 `spaceId`는 실제 설치 공간과 그룹을 나타낸다. `position`, `channelAxis`, `forward`는 선택한 기준에 맞추어 변환된다. 같은 그룹에 다른 기준을 사용하는 센서가 있으면 각 기준의 원점과 회전을 적용해 공통 좌표계로 환산한 뒤 계산한다.
+- 비전·열화상에서 기준을 직접 선택하면 `referencePose`에 `equipmentId`, `position`, `coordinateSpace`와 해당 `coordinateFrame` 또는 `scanSlot`·`slotFrame`을 담는다. 기존 보정용 `pose`, `surfaceMount`, `scanSlotMount`는 유지한다. 선택한 구획이 사라지면 환산값은 `null`이며 재선택이 필요하다.
+
+### 22.5. 앞뒤 문으로 접근하는 공용 공간
+
+- `SINGLE` 구조에 앞문과 뒷문이 모두 있으면 물리 구획마다 앞·뒤 기준을 제공한다. 스캔 등록과 초음파 그룹은 물리 구획 단위로 유지한다. 앞뒤가 분리된 `BACK_TO_BACK` 구조의 기존 공간 구분은 유지한다.
+- 공용 구획의 앞·뒤 기준은 각각 `INTERIOR:FRONT:{index}`, `INTERIOR:REAR:{index}`다. 같은 구획의 `physicalKey`는 두 기준 모두 기존 앞면 구획 ID다. `scanSlot.side`는 좌표 계산 방향이며 같은 공간 여부는 `physicalKey`, 같은 그룹 여부는 `spaceId`로 판단한다.
+- 양쪽에서 정면으로 본 내부 왼쪽 아래가 각각의 원점이다. 뒷면 기준은 앞면 기준에서 Y축으로 180° 회전한다. 내부 폭 W와 깊이 D를 미터로 두면 앞면 좌표 (x, y, z)의 뒷면 좌표는 (W − x, y, −D − z)다. 방향 벡터는 X·Z 부호만 반전한다.
+- 기본값은 설치 면을 따라가며 뒷문 센서도 앞 기준을 명시할 수 있다. 이때 부착 위치는 유지된다. 비전·열화상도 공용 공간에서는 자동 선택된 기준의 `referencePose`를 전송한다. 관측 결과는 실제 계산에 사용한 `scanSlot.side`와 `index`, `kind: "INTERIOR"`를 함께 반환한다.

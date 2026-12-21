@@ -1,4 +1,4 @@
-import { getSensorCapabilities, SENSOR_DEVICE_CAPABILITIES } from "./equipmentDetailModel.js";
+import { createId, getSensorCapabilities, SENSOR_DEVICE_CAPABILITIES } from "./equipmentDetailModel.js";
 
 const identity = (value = {}) => ({
   serialNumber: value.serialNumber ?? "", serverSensorId: value.serverSensorId ?? null,
@@ -46,6 +46,9 @@ export function connectionChanges(sensor, kind, changes) {
 export function capabilityChanges(sensor, capabilities) {
   const kinds = deviceCapabilities({ capabilities });
   const changes = { capabilities, ...invalidate };
+  if (kinds.includes("ULTRASONIC") && !getSensorCapabilities(sensor).includes("ULTRASONIC")) {
+    changes.ultrasonicArray = { groupName: createId("US_GROUP") };
+  }
   if (sensor.capabilityConnections) {
     const entries = kinds.map((kind) => [kind, identity(sensor.capabilityConnections[kind])]);
     Object.assign(changes, entries[0]?.[1] ?? identity(), {

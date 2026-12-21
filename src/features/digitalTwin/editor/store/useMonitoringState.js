@@ -163,6 +163,7 @@ export default function useMonitoringState({ equipment, viewerPreset, setViewerP
     if (!Object.hasOwn(SENSOR_DEVICE_CAPABILITIES, kind)) return null;
     const additions = Array.from({ length: count }, (_, index) => normalizeSensorBinding({
       id: createId("SENSOR_BINDING"), equipmentIds: [equipmentId], capabilities: [kind],
+      ...(kind === "ULTRASONIC" && { ultrasonicArray: { groupName: createId("US_GROUP") } }),
       name: SENSOR_DEVICE_CAPABILITIES[kind], serverKey: "", mountMode: "EQUIPMENT",
       surfaceMount: surface ? { equipmentId, surfaceId: surface.id, u: surface.width * (index + 1) / (count + 1), v: surface.height / 2, offset: .025 } : null,
       position: { x: 0, y: (host?.dimensions?.height ?? 2) / 2, z: (host?.dimensions?.depth ?? 1) / 2 + .025 }, rotation: { x: 0, y: 0, z: 0 }, fieldOfView: 50, aspectRatio: 16 / 9, near: 0.1, far: 10,
@@ -177,11 +178,13 @@ export default function useMonitoringState({ equipment, viewerPreset, setViewerP
     return items.map((item) => {
       const patch = byId.get(item.id);
       const changes = patch?.connectionKind ? connectionChanges(item, patch.connectionKind, patch.values) : patch;
+      const arrayMoved = changes?.ultrasonicArray && ["orientation", "firstChannelSide", "spaceKey"]
+        .some((key) => changes.ultrasonicArray[key] !== item.ultrasonicArray?.[key]);
       return changes ? normalizeSensorBinding({
         ...item, ...changes,
         heatmap: changes.heatmap ? { ...item.heatmap, ...changes.heatmap } : item.heatmap,
         sensorType: changes.sourceType ?? changes.sensorType ?? item.sensorType,
-        calibrationConfirmed: ["surfaceMount", "scanSlotMount", "position", "rotation", "mountMode", "fieldOfView", "aspectRatio", "near", "far", "capabilities"].some((key) => key in changes) ? false : changes.calibrationConfirmed ?? item.calibrationConfirmed,
+        calibrationConfirmed: arrayMoved || ["surfaceMount", "scanSlotMount", "position", "rotation", "mountMode", "referenceKey", "fieldOfView", "aspectRatio", "near", "far", "capabilities"].some((key) => key in changes) ? false : changes.calibrationConfirmed ?? item.calibrationConfirmed,
         position: changes.position ? { ...item.position, ...changes.position } : item.position,
         rotation: changes.rotation ? { ...item.rotation, ...changes.rotation } : item.rotation,
       }) : item;

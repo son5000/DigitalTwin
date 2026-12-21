@@ -917,6 +917,7 @@ export default function EquipmentObservationScene({
     };
     const stopFit = () => { allowDetailedFit = false; focusRuntime.cameraFocus = null; };
     const coordinateLayer = bindEquipmentCoordinateFrame({ renderer, camera, controls, renderedEquipment, theme,
+      getSelectedSensor: () => sensorStateRef.current?.sensors.find((item) => item.id === sensorStateRef.current?.selectedSensorId),
       getEquipment: () => coordinateEquipmentRef.current, getStage: () => editorStageRef.current, getBinding: (id) => detailedBindings.get(id)?.at(-1) });
     const focusedDoorSource = () => sceneInputsRef.current.equipmentList.find((item) => item.id === focusEquipment?.id)
       ?? (sceneInputsRef.current.equipment?.id === focusEquipment?.id ? sceneInputsRef.current.equipment : null);

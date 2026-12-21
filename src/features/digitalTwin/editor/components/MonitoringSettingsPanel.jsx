@@ -2,6 +2,7 @@ import { cameraPlacementChanges, capabilityChanges, connectionModeChanges, conne
 import ObservationRoiFields from "./ObservationRoiFields";
 import SensorProjectionFields from "./SensorProjectionFields";
 import SensorMountFields from "./SensorMountFields";
+import UltrasonicArrayFields from "./UltrasonicArrayFields";
 import SensorAlignmentFields from "./SensorAlignmentFields";
 import { planSensorAlignment } from "../model/sensorAlignment.js";
 import { isImageOnlyBinding } from "../model/visionSurfaceBinding.js";
@@ -348,6 +349,7 @@ export default function MonitoringSettingsPanel({
         {sensorSection === "PLACEMENT" && !isImageOnlyBinding(selectedSensor) && <fieldset className={styles.settingsGroup}><legend>월드의 센서 설치 위치</legend>
           <p className={styles.help}>실제 설치 위치와 방향을 표시합니다. 비전 이미지의 크기·회전·적용면에는 영향을 주지 않습니다.</p>
           <SensorMountFields equipment={selectedEquipment} sensor={selectedSensor} onChange={onUpdateSensor} />
+          {selectedKinds.includes("ULTRASONIC") && <UltrasonicArrayFields equipment={selectedEquipment} sensor={selectedSensor} sensors={scopedSensors} onChange={onUpdateSensor} />}
           <SensorAlignmentFields key={selectedEquipment.id} equipment={selectedEquipment} sensors={scopedSensors} selectedSensor={selectedSensor} onApply={onUpdateSensors} />
           <fieldset className={styles.settingsGroup}><legend>설치 방향</legend>
             <div className={styles.rangeGrid}>{["x", "y", "z"].map((axis) => <NumericField displayPrecision={2} key={axis} label={`${axis.toUpperCase()}축 회전`} unit="°" step={.1} value={(selectedSensor.rotation?.[axis] ?? 0) * 180 / Math.PI} onChange={(value) => onUpdateSensor(selectedSensor.id, { rotation: { [axis]: value * Math.PI / 180 } })} />)}</div>

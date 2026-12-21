@@ -1,8 +1,7 @@
 import { connectionFor } from "../model/sensorConnections.js";
 import * as THREE from "three";
 import { reportCommunicationError } from "../../../portal/viewer/viewerCommunication.js";
-import { resultPositionToModel } from "../model/equipmentCoordinateFrame.js";
-import { getEnclosureScanSlot } from "../model/equipmentEnclosure.js";
+import { resultPositionToModel, resultSlot } from "../model/equipmentCoordinateFrame.js";
 import { isFreshMeasurement, mediaUrl } from "../model/monitoringContract.js";
 import { isFreshFrame } from "../model/sensorFrameClock.js";
 import { createSensorHeatmap } from "./sensorHeatmap.js";
@@ -54,7 +53,7 @@ export function bindMonitoringLayers({ renderedEquipment, getOptions, getSensors
           if (Array.isArray(hotspot.normal) && hotspot.normal.length === 3 && hotspot.normal.every(Number.isFinite) && Math.hypot(...hotspot.normal) > 1e-6) {
             normal = new THREE.Vector3(...hotspot.normal);
             if (hotspot.coordinateSpace === "SCAN_SLOT") {
-              const slot = getEnclosureScanSlot(options.equipment ?? entry.item, hotspot.scanSlot?.index, hotspot.scanSlot?.side, hotspot.scanSlot?.kind);
+              const slot = resultSlot(options.equipment ?? entry.item, hotspot.scanSlot);
               if (slot) normal.applyAxisAngle(new THREE.Vector3(0, 1, 0), slot.rotationY);
             } else if (hotspot.coordinateFrame) normal.applyEuler(new THREE.Euler(...hotspot.coordinateFrame.rotation));
           }

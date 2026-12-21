@@ -1,4 +1,29 @@
 import * as THREE from "three";
+import { channelAxis, CHANNEL_COUNT } from "../model/ultrasonicArray.js";
+
+export function createUltrasonicModel(settings, selected) {
+  const model = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1, 1 / 3, 1 / 3),
+    new THREE.MeshStandardMaterial({ color: selected ? 0xe5b74d : 0xc7d3d9, metalness: .3, roughness: .55 }));
+  model.add(body);
+  const port = new THREE.CircleGeometry(.041, 20);
+  const decal = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 };
+  const black = new THREE.MeshBasicMaterial({ color: 0x080a0c, ...decal });
+  for (let i = 0; i < CHANNEL_COUNT; i++) {
+    const dot = new THREE.Mesh(port, black);
+    dot.position.set((i - (CHANNEL_COUNT - 1) / 2) * .115, 0, 1 / 6);
+    dot.userData.channel = i + 1;
+    model.add(dot);
+  }
+  // The wraparound blue stripe identifies channel 1 from either side of the bar.
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(.028, 1 / 3, 1 / 3), new THREE.MeshBasicMaterial({ color: 0x1764d6, ...decal }));
+  stripe.position.x = -.471;
+  model.add(stripe);
+  const right = new THREE.Vector3(...channelAxis(settings));
+  const front = new THREE.Vector3(0, -1, 0);
+  model.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, front.clone().cross(right), front));
+  return model;
+}
 
 // Models are authored facing +Z, then oriented to the existing sensor -Y axis.
 // Their longest dimension is one unit; markerDiameter remains the display size.

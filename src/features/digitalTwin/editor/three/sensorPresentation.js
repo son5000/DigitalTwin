@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { getSensorMarkerDiameter, getSensorAppearance, getSensorCapabilities } from "../model/equipmentDetailModel.js";
-import { createSensorModel } from "./sensorModels.js";
+import { createSensorModel, createUltrasonicModel } from "./sensorModels.js";
 
 export const SENSOR_FORWARD = Object.freeze([0, -1, 0]);
 
@@ -11,7 +11,9 @@ export function createSensorMarker(sensor, selected = false) {
   const capabilities = getSensorCapabilities(sensor);
   const appearance = getSensorAppearance(sensor, capabilities);
   const thermal = capabilities.includes("THERMAL") && !capabilities.includes("VISION");
-  body.add(createSensorModel(appearance, selected, thermal));
+  body.add(appearance === "BOX_SENSOR" && capabilities.includes("ULTRASONIC")
+    ? createUltrasonicModel(sensor.ultrasonicArray, selected)
+    : createSensorModel(appearance, selected, thermal));
   body.scale.setScalar(diameter);
   marker.add(body);
   marker.userData.markerDiameter = diameter;

@@ -1,4 +1,5 @@
 import { serializeTerrain } from "@/features/digitalTwin/editor/terrain/TerrainPersistence";
+import { serializeSensorPlacements } from "../model/ultrasonicPlacement.js";
 import { LAYOUT_STORAGE_KEY } from "@/features/digitalTwin/editor/model/layoutInitialization";
 import { readProjects, roiStorageKey } from "../../../portal/projects/projectRepository.js";
 import { retainedRois } from "../../../portal/projects/projectRawRois.js";
@@ -13,6 +14,7 @@ export function serializeLayout(layout) {
     observationPoints: layout.observationPoints ?? [],
     serverBindings: layout.serverBindings ?? [],
   };
+  const sensorBindings = serializeSensorPlacements(layout, observationConfig.sensorBindings ?? []);
   const equipmentAssetBindings = (observationConfig.equipmentAssetBindings ?? []).map((binding) => {
     const sanitized = { ...binding };
     delete sanitized.objectUrl;
@@ -74,12 +76,12 @@ export function serializeLayout(layout) {
     observationConfig: {
       ...observationConfig,
       equipmentAssetBindings,
-      sensorBindings: observationConfig.sensorBindings ?? [],
+      sensorBindings,
       observationPoints: observationConfig.observationPoints ?? [],
       serverBindings: observationConfig.serverBindings ?? [],
     },
     equipmentAssetBindings,
-    sensorBindings: observationConfig.sensorBindings ?? [],
+    sensorBindings,
     observationPoints: observationConfig.observationPoints ?? [],
     serverBindings: observationConfig.serverBindings ?? [],
   };

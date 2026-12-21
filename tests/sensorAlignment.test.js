@@ -8,6 +8,7 @@ import { getSensorMountPose, getSensorMountSurfaces, sensorRotationTowardEquipme
 import { normalizeEquipmentDetailSnapshot, normalizeSensorBinding, createId, SENSOR_DEVICE_CAPABILITIES } from "../src/features/digitalTwin/editor/model/equipmentDetailModel.js";
 import { planMonitoringRemoval } from "../src/features/digitalTwin/editor/model/monitoringRelations.js";
 import { resolveImageObservation } from "../src/features/digitalTwin/editor/model/imageObservation.js";
+import { ultrasonicGroupChange, ultrasonicGroupOptions, ultrasonicPlacement, serializeSensorPlacements } from "../src/features/digitalTwin/editor/model/ultrasonicPlacement.js";
 
 const equipment = { id: "E", dimensions: { width: 1.2, height: 1, depth: .6 }, enclosure: { enabled: false } };
 const sensors = Array.from({ length: 3 }, (_, i) => normalizeSensorBinding({ id: `S${i}`, equipmentIds: ["E"], name: `센서 ${i}`,
@@ -57,6 +58,42 @@ test("상태 훅에서 삭제 취소는 원본을 유지하고 승인 시 선택
   assert.equal(preset().virtualCameras.E.length, 0);
   for (const key of ["selectedObservationPoint", "selectedSensorBinding", "selectedServerBinding"]) assert.equal(next[key], null);
   for (const key of ["sensorBindings", "serverBindings", "observationPoints"]) assert.equal(next[key].length, 0);
+});
+
+test("초음파 그룹에서 여러 센서를 선택하고 저장·복원 후 다른 센서 기준으로 분리한다", () => {
+  const { render } = createMonitoringHarness();
+  const { actions } = render();
+  actions.addMonitoringDevice("E", "ULTRASONIC", 4);
+  actions.addMonitoringDevice("E", "VISION");
+  actions.addMonitoringDevice("E", "THERMAL");
+  const [a, b, c, d] = render().sensorBindings;
+  const options = (id) => {
+    const items = render().sensorBindings;
+    const anchor = items.find((item) => item.id === id);
+    return ultrasonicGroupOptions(anchor, items, equipment, [], ultrasonicPlacement(anchor, equipment));
+  };
+  function select(anchor, target, checked) {
+    const option = options(anchor.id).find(({ item }) => item.id === target.id);
+    const current = render().sensorBindings.find((item) => item.id === anchor.id);
+    render().actions.updateMonitoringDevice(target.id, ultrasonicGroupChange(current, option, checked));
+  }
+  assert.equal(options(a.id).length, 3);
+  assert.ok(options(a.id).every((option) => !option.checked));
+  actions.updateMonitoringDevice(b.id, { calibrationConfirmed: true });
+  select(a, b, true);
+  select(a, c, true);
+  const saved = serializeSensorPlacements({ equipmentByFloorId: { floor: [equipment] } }, render().sensorBindings);
+  assert.equal(saved[1].calibrationConfirmed, true);
+  assert.deepEqual(saved[1].surfaceMount, b.surfaceMount);
+  const ids = saved.slice(0, 4).map((item) => item.ultrasonicPlacement.spaceId);
+  assert.equal(new Set(ids.slice(0, 3)).size, 1);
+  assert.notEqual(ids[0], ids[3]);
+  actions.hydrateMonitoringState(JSON.parse(JSON.stringify({ sensorBindings: saved })));
+  assert.equal(options(b.id).filter((o) => o.checked).length, 2);
+  select(b, c, false);
+  assert.ok(options(a.id).find((o) => o.item.id === b.id).checked);
+  assert.ok(options(c.id).every((o) => !o.checked));
+  assert.ok(options(d.id).every((o) => !o.checked));
 });
 
 test("실제 상태 훅에서 복수 센서 생성·일괄 변경·되돌리기는 위치와 광학값을 복원한다", () => {

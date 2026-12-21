@@ -1,4 +1,5 @@
 import { normalizeHeatmap } from "./sensorHeatmap.js";
+import { normalizeUltrasonicArray } from "./ultrasonicArray.js";
 import { normalizeScanAppearance } from "./scanAppearance.js";
 
 export const EQUIPMENT_DETAIL_VERSION = 1;
@@ -15,6 +16,7 @@ export const SENSOR_CAPABILITIES = Object.freeze({
 });
 export const SENSOR_DEVICE_CAPABILITIES = Object.freeze({ ULTRASONIC: "초음파", THERMAL: "열화상", VISION: "비전 카메라" });
 export function getSensorAppearance(sensor = {}, capabilities = getSensorCapabilities(sensor)) {
+  if (capabilities[0] === "ULTRASONIC") return "BOX_SENSOR";
   if (capabilities.includes("VISION") || capabilities.includes("THERMAL")) return "BULLET_CAMERA";
   if (capabilities.includes("ULTRASONIC")) return "BOX_SENSOR";
   // Preserve legacy models for bindings without a supported device capability.
@@ -130,7 +132,7 @@ export function normalizeSensorBinding(device = {}) {
   const equipmentIds = device.equipmentIds ?? (device.equipmentId ? [device.equipmentId] : []);
   const capabilities = device.placementMode === "IMAGE_ONLY" ? ["VISION"] : getSensorCapabilities(device);
   const sensorType = capabilities.some((value) => ["VISION", "THERMAL"].includes(value)) ? "CAMERA" : "SENSOR";
-  return {
+  const binding = {
     ...device,
     id: device.id ?? createId("SENSOR_BINDING"),
     equipmentIds,
@@ -154,6 +156,13 @@ export function normalizeSensorBinding(device = {}) {
     far: Number(device.far ?? device.range ?? 10),
     observationPointIds: device.observationPointIds ?? [],
   };
+  // The wire pose is derived from the current mount and space, never edit a saved copy.
+  delete binding.ultrasonicPlacement;
+  delete binding.referencePose;
+  if (!device.referenceKey || binding.placementMode === "IMAGE_ONLY") delete binding.referenceKey;
+  if (capabilities.includes("ULTRASONIC")) binding.ultrasonicArray = normalizeUltrasonicArray(device.ultrasonicArray);
+  else delete binding.ultrasonicArray;
+  return binding;
 }
 
 export function getSensorMarkerDiameter(sensor = {}) {

@@ -144,6 +144,30 @@ test("serializer retains unknown root and observation fields, replaces deleted a
   assert.deepEqual(saved.sensorBindings, []); assert.equal(saved.objectUrl, undefined); assert.equal(saved.equipmentAssetBindings[0].objectUrl, undefined);
 });
 
+test("초음파 배열과 공간 기준 좌표가 draft 본문과 복원 후 재저장에 동일하게 반영된다", async () => {
+  const { createProjectConfigurationPayload } = await server.ssrLoadModule("/src/features/portal/projects/projectConfigurationApi.js");
+  const { normalizeEquipmentDetailSnapshot } = await server.ssrLoadModule("/src/features/digitalTwin/editor/model/equipmentDetailModel.js");
+  const { layout } = fixture();
+  layout.equipmentByFloorId = { floor: [{ id: "cab", enclosure: { enabled: true, width: 1, height: 2, depth: 1, thickness: .02 } }] };
+  const ultrasonicArray = { orientation: "VERTICAL", firstChannelSide: "BOTTOM", spaceKey: "INTERIOR:FRONT:0", groupName: "A" };
+  layout.observationConfig.sensorBindings = [{ id: "sensor", equipmentIds: ["cab"], mountMode: "EQUIPMENT",
+    position: { x: -.23, y: 1.02, z: .38 }, rotation: { x: Math.PI / 2, y: 0, z: 0 }, capabilities: ["ULTRASONIC"],
+    serverSensorId: "6", ultrasonicArray, ultrasonicPlacement: { position: [99, 99, 99] } }];
+  const saved = serializer.serializeLayout(layout);
+  const body = JSON.parse(JSON.stringify(createProjectConfigurationPayload(saved, 7)));
+  assert.deepEqual(body.layout.sensorBindings, body.layout.observationConfig.sensorBindings);
+  const entry = body.layout.sensorBindings[0];
+  assert.deepEqual(entry.ultrasonicArray, ultrasonicArray);
+  assert.equal(entry.serverSensorId, "6");
+  assert.deepEqual(entry.ultrasonicPlacement.position, [.25, 1, -.1]);
+  assert.deepEqual(entry.ultrasonicPlacement.channelAxis, [0, 1, 0]);
+  assert.equal(entry.ultrasonicPlacement.spaceId, "cab:INTERIOR:FRONT:0:GROUP:A");
+  const restored = normalizeEquipmentDetailSnapshot(body.layout.observationConfig);
+  const again = serializer.serializeLayout({ ...body.layout, observationConfig: restored }).sensorBindings[0];
+  assert.deepEqual(again.ultrasonicArray, entry.ultrasonicArray);
+  assert.deepEqual(again.ultrasonicPlacement, entry.ultrasonicPlacement);
+});
+
 test("raw polygon ROI survives remote activation unchanged without calling monitoring", () => {
   const f = fixture();
   const roi = { id: "polygon", equipmentId: "equipment", name: "표면", revision: 7, updatedAt: "original",
