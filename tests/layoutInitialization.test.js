@@ -3,6 +3,16 @@ import test from "node:test";
 
 import { initializeLayout, LAYOUT_INITIALIZATION_STATUS, readLocalLayout } from "../src/features/digitalTwin/editor/model/layoutInitialization.js";
 
+test("편집기는 열린 프로젝트 구성을 다시 직렬화하지 않고 독립된 사본으로 시작한다", async () => {
+  const sessionLayout = { hierarchy: { nodes: [{ id: "cabinet" }] } };
+  const storage = { getItem() { assert.fail("session layout should not be read again"); } };
+  const result = await initializeLayout({ storage, sessionLayout });
+  assert.equal(result.source, "SESSION");
+  assert.deepEqual(result.layout, sessionLayout);
+  result.layout.hierarchy.nodes[0].id = "edited";
+  assert.equal(sessionLayout.hierarchy.nodes[0].id, "cabinet");
+});
+
 function storageWith(value) { return { getItem: () => value }; }
 
 test("정상 로컬 관측 구성을 복원한다", () => {

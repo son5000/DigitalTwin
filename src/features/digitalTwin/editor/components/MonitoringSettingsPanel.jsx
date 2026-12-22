@@ -21,7 +21,7 @@ import { NumericFieldPrecisionContext } from "./numericFieldPrecision.js";
 import { SETUP_REQUIREMENTS, canSkipEquipmentSetupStep, getEquipmentModelMode, getEquipmentSetup, getEquipmentSetupSteps, updateEquipmentSetup, getSetupStepValidation } from "../model/equipmentSetup";
 import styles from "./MonitoringSettingsPanel.module.css";
 import SensorConnectionFields from "./SensorConnectionFields";
-import EquipmentAssetFilesPanel from "./EquipmentAssetFilesPanel";
+import EquipmentAssetFilesPanel, { EquipmentAssetFilesDetails } from "./EquipmentAssetFilesPanel";
 import EquipmentModelSetupPanel from "./EquipmentModelSetupPanel";
 import { equipmentScanBindings } from "../model/equipmentScanBindings.js";
 import VirtualCameraFields from "./VirtualCameraFields";
@@ -128,7 +128,7 @@ export default function MonitoringSettingsPanel({
     };
   }, [stepError, selectedEquipment, scopedAssets, sensorSelection?.id, pointSelection?.id, sensorSection, errorId]);
 
-  if (!selectedEquipment) return <section className={styles.panel}><div className={styles.emptyState}><strong>관측 설비를 등록하세요</strong><p>상단 ‘설비 추가’에서 카탈로그 설비를 선택하거나 OBJ·PLY 파일을 직접 등록할 수 있습니다.</p></div></section>;
+  if (!selectedEquipment) return <section className={styles.panel}><div className={styles.emptyState}><strong>관측 설비를 등록하세요</strong><p>상단 ‘설비 추가’에서 카탈로그 설비를 선택하거나 OBJ·PLY·GLB 파일을 직접 등록할 수 있습니다.</p></div></section>;
   const selectedAsset = scopedAssets.find((item) => item.id === assetSelection?.id);
   const activeScans = equipmentScanBindings(selectedEquipment, scopedAssets);
   const modelAsset = activeScans.find((item) => item.id === selectedAsset?.id) ?? activeScans.at(-1);
@@ -241,10 +241,10 @@ export default function MonitoringSettingsPanel({
 
     {["ASSET", "SCAN"].includes(tab) ? <div className={styles.content}><EquipmentModelSetupPanel phase={tab} onTexturePendingChange={onTexturePendingChange} singleEquipment={singleEquipment} equipment={selectedEquipment} binding={modelAsset} bindings={scopedAssets} onUpdateEquipment={onUpdateEquipment} onUpdateAsset={onUpdateAsset} onRemoveAsset={onRemoveAsset} onUploadAssetFiles={onUploadAssetFiles} viewerPreset={viewerPreset} onViewerPresetChange={onViewerPresetChange} onEquipmentRepresentationChange={onEquipmentRepresentationChange} cameraController={cameraController} onCoordinateFramePendingChange={handleCoordinateFramePendingChange} /></div> : null}
     {singleEquipment && modelAsset && (tab === "SCAN" || tab === "ASSET" && modelMode === "SCAN") &&
-      <details className={styles.optionalModelSettings}><summary>등록된 모델·재질·텍스처 파일 관리</summary>
+      <EquipmentAssetFilesDetails className={styles.optionalModelSettings} summary="등록된 모델·재질·텍스처 파일 관리">
         <EquipmentAssetFilesPanel key={[modelAsset.id, modelAsset.assetId, modelAsset.relatedSourceKey, modelAsset.textureSourceKey].join(":")}
           binding={modelAsset} onUpdateAsset={onUpdateAsset} uploading={uploading} uploadNotice={uploadNotice} showUpload={false} />
-      </details>}
+      </EquipmentAssetFilesDetails>}
 
     {tab === "REVIEW" ? <div className={styles.content}>
       <section className={styles.finalView} aria-labelledby="final-view-title">

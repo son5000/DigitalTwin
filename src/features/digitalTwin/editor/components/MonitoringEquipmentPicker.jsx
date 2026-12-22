@@ -6,7 +6,7 @@ import { UNIFIED_EQUIPMENT_TEMPLATE_MAP } from "@/features/digitalTwin/editor/co
 
 import styles from "./MonitoringEquipmentPicker.module.css";
 
-const ACCEPTED_ASSET_TYPES = ".obj,.ply,.mtl,.jpg,.jpeg,.png,.webp";
+import { SCAN_ACCEPT } from "../model/equipmentAssetFiles.js";
 
 export default function MonitoringEquipmentPicker({
   equipment = [],
@@ -57,8 +57,8 @@ export default function MonitoringEquipmentPicker({
           </div> : <p className={styles.emptyNotice}>아직 등록된 설비가 없습니다. 카탈로그 또는 보유 파일로 첫 설비를 등록하세요.</p>}
 
           <div className={styles.actions}>
-            {required && <div><strong>보유한 3D 파일이 있나요?</strong><p>OBJ · PLY 모델과 재질·이미지 파일을 함께 등록할 수 있습니다.</p></div>}
-            <label className={styles.uploadButton}>3D 파일로 직접 등록<input type="file" multiple accept={ACCEPTED_ASSET_TYPES} onChange={handleUpload} /></label>
+            {required && <div><strong>보유한 3D 파일이 있나요?</strong><p>OBJ, PLY, GLB 모델을 등록할 수 있습니다.</p></div>}
+            <label className={styles.uploadButton}>3D 파일로 직접 등록<input type="file" multiple accept={SCAN_ACCEPT} onChange={handleUpload} /></label>
           </div>
           {notice ? <p className={styles.notice} role="status">{notice}</p> : null}
         </div>

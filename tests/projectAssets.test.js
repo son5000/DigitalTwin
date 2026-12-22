@@ -10,6 +10,8 @@ import { readProjectArchive } from "../src/features/portal/projects/projectArchi
 import { createProjectConfigurationPayload } from "../src/features/portal/projects/projectConfigurationApi.js";
 import { parseProjectConfiguration } from "../src/features/portal/projects/projectViewerApi.js";
 import { equipmentScanBindings } from "../src/features/digitalTwin/editor/model/equipmentScanBindings.js";
+import { installViewerStorage } from "./fixtures/viewerStorage.js";
+import { removeAbandonedViewerFiles } from "../src/features/portal/projects/viewerArchiveFile.js";
 
 const hash = "a".repeat(64);
 const emptyAssets = () => ({ equipment: [], textures: [], custom: [] });
@@ -82,6 +84,39 @@ test("native downloads cross multiple storage parts without spooling a streamed 
   assert.equal(blob.type, "application/zip");
   assert.deepEqual(new Uint8Array(await blob.arrayBuffer()), data);
   assert.equal(await sha256(blob), createHash("sha256").update(data).digest("hex"));
+});
+
+test("viewer archive scratch files batch writes, exclude active tabs and release on failure", async (t) => {
+  const { files, held, storage } = installViewerStorage(t);
+  const stale = "scan-00000000-0000-0000-0000-000000000000.zip";
+  files.set(stale, []);
+  files.set("other.zip", []);
+  const data = new Uint8Array(4 * 1024 * 1024 + 42).fill(55);
+  const release = [];
+  const download = (options = {}, headers) => readAssetDownload(async () => new Response(data, { headers }), "/file",
+    undefined, { native: true, onViewerFile: (dispose) => release.push(dispose), maxBytes: data.byteLength, ...options });
+  const blob = await download();
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+  await removeAbandonedViewerFiles();
+  assert.equal(files.has(stale), false);
+  assert.deepEqual([...files.values()].at(-1).map((part) => part.length), [4194304, 42]);
+  assert.deepEqual(new Uint8Array(await blob.arrayBuffer()), data);
+  assert.equal(await sha256(blob), createHash("sha256").update(data).digest("hex"));
+  await download();
+  await removeAbandonedViewerFiles();
+  assert.equal(held.size, 2);
+  assert.equal(files.size, 3);
+  for (const dispose of release) dispose();
+  await tick();
+  await assert.rejects(download({ maxBytes: 10 }), /2GiB/);
+  await tick();
+  assert.equal(held.size, 0);
+  assert.deepEqual([...files.keys()], ["other.zip"]);
+  await download({}, { "Content-Length": String(data.length) });
+  await download({ onViewerFile: undefined });
+  storage.getDirectory = async () => { throw new Error("denied"); };
+  assert.equal((await download()).size, data.length);
+  assert.equal(release.length, 2);
 });
 
 test("storage failures are distinguished from network failures and cancellation", async (t) => {

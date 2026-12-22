@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import * as THREE from "three";
 import { simulationProjectionSensor, simulationTemperatureGrid } from "../src/features/digitalTwin/editor/model/viewerSimulation.js";
 
-test("dense thermal receivers retain triangles and respect sensor FOV, rotation and moving occluders", async () => {
+test("dense thermal receivers retain triangles and respect sensor FOV, rotation and moving occluders", async (t) => {
   const vite = await createServer({ configFile: false, envDir: false, server: { middlewareMode: true, hmr: false, ws: false, watch: null },
     optimizeDeps: { noDiscovery: true, include: [] }, resolve: { alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) } } });
   const geometry = new THREE.BufferGeometry();
@@ -28,7 +28,8 @@ test("dense thermal receivers retain triangles and respect sensor FOV, rotation 
     render(scene, camera) { scene.updateMatrixWorld(true); assert.equal(camera.fov, 50); assert.equal(camera.aspect, 1); depthNear = camera.near; depthPasses++; } };
   try {
     const { bindSensorProjectionLayer } = await vite.ssrLoadModule("/src/features/digitalTwin/editor/three/sensorProjectionLayer.js");
-    layer = bindSensorProjectionLayer({ renderer, renderedEquipment: new Map([["E", { object: host, actual, proxy, item: { id: "E" } }]]), markers: new Map([["thermal", marker]]), getOptions: () => options, getSensors: () => [sensor] });
+    const sensors = [sensor], markers = new Map([["thermal", marker]]);
+    layer = bindSensorProjectionLayer({ renderer, renderedEquipment: new Map([["E", { object: host, actual, proxy, item: { id: "E" } }]]), markers, getOptions: () => options, getSensors: () => sensors });
     layer.update();
     const overlay = receiver.children.find((o) => o.userData.thermalProjection);
     assert.ok(overlay.isMesh); assert.equal(overlay.geometry, geometry); assert.equal(overlay.geometry.index.count, 3);
@@ -69,6 +70,17 @@ test("dense thermal receivers retain triangles and respect sensor FOV, rotation 
       const ndc = new THREE.Vector3().fromBufferAttribute(vertices, i).applyMatrix4(line.matrixWorld).applyMatrix4(projector.copy(overlay.material.uniforms.projectorMatrix.value));
       assert.ok(Math.abs(Math.abs(ndc.x) - 1) < 1e-5 && Math.abs(Math.abs(ndc.y) - 1) < 1e-5, "Guide edges coincide with FOV limits even under parent scaling");
     }
+    const second = new THREE.Group();
+    second.rotation.copy(marker.rotation); second.position.x = .2; host.add(second);
+    sensors.push({ ...sensor, id: "second" }); markers.set("second", second);
+    options.textures.push({ ...options.textures[0], bindingId: "second" });
+    layer.update(); layer.update();
+    const traversal = t.mock.method(receiver, "updateWorldMatrix");
+    layer.update();
+    assert.equal(traversal.mock.callCount(), 1, "Both cameras reuse one occluder check on an unchanged scan");
+    const beforeMove = depthPasses;
+    blocker.position.x += .1; layer.update();
+    assert.equal(depthPasses, beforeMove + 2, "A moving door updates both cameras' individual depths");
     layer.dispose(); layer = null; assert.equal(disposed, false, "Overlay disposal must preserve the original scan");
   } finally { guide?.dispose(); layer?.dispose(); geometry.dispose(); receiver.material.dispose(); blocker.geometry.dispose(); blocker.material.dispose(); await vite.close(); }
 });

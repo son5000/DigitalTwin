@@ -2,7 +2,8 @@ import { cacheRemoteProject, readProjects } from "./projectRepository.js";
 import { projectApiBase } from "./projectConfigurationApi.js";
 import { loadViewerProjectConfiguration } from "./projectViewerApi.js";
 import { loadViewerProjectAssets } from "./projectAssetApi.js";
-import { isTemporaryProject } from "./projectSession.js";
+import { bindSessionArchive, getSessionProject, isTemporaryProject, removeSessionProject } from "./projectSession.js";
+import { removeAbandonedViewerFiles } from "./viewerArchiveFile.js";
 
 export function localViewerProject(project) {
   return { ...project, revision: project.savedRevision ?? project.revision,
@@ -24,6 +25,8 @@ export async function loadProjectForViewer(projectId, signal, storage = window.l
     return localViewerProject(local);
   }
   const serverId = local?.serverProjectId ?? projectId;
+  // Run in parallel with the API call, even if this revision has no large ZIP.
+  void removeAbandonedViewerFiles().catch(() => {});
   let result;
   try {
     result = await loadViewerProjectConfiguration(serverId, signal);
@@ -38,14 +41,28 @@ export async function loadProjectForViewer(projectId, signal, storage = window.l
   // After receiving a revision, never substitute another version if its assets fail.
   signal?.throwIfAborted();
   loading?.configuration(result.layout);
-  const sessionAssets = await loadViewerProjectAssets(serverId, result.revision, result.layout, signal, result.assetManifest,
-    { sessionOnly: !hasUnsavedChanges(local), onProgress: loading?.assets });
-  signal?.throwIfAborted();
-  const project = { id: local?.id ?? serverId, serverProjectId: serverId, externalProjectId: result.externalProjectId,
-    layout: result.layout, revision: result.revision, savedRevision: result.revision,
-    serverSavedAt: result.layout.savedAt, storageMode: "SERVER" };
-  const latest = findLocalViewerProject(projectId, storage);
-  if (!hasUnsavedChanges(latest)) cacheRemoteProject(project, storage, sessionAssets);
-  else if (sessionAssets) throw new Error("불러오는 동안 프로젝트가 변경되었습니다. 목록에서 다시 열어 주세요.");
-  return project;
+  let release;
+  try {
+    const sessionAssets = await loadViewerProjectAssets(serverId, result.revision, result.layout, signal, result.assetManifest, {
+      sessionOnly: !hasUnsavedChanges(local), onProgress: loading?.assets,
+      onViewerFile: signal && ((dispose) => { release = dispose; }),
+    });
+    signal?.throwIfAborted();
+    const project = { id: local?.id ?? serverId, serverProjectId: serverId, externalProjectId: result.externalProjectId,
+      layout: result.layout, revision: result.revision, savedRevision: result.revision,
+      serverSavedAt: result.layout.savedAt, storageMode: "SERVER" };
+    const latest = findLocalViewerProject(projectId, storage);
+    if (!hasUnsavedChanges(latest)) cacheRemoteProject(project, storage, sessionAssets);
+    else if (sessionAssets) throw new Error("불러오는 동안 프로젝트가 변경되었습니다. 목록에서 다시 열어 주세요.");
+    if (release) {
+      const opened = getSessionProject(project.id, storage);
+      bindSessionArchive(sessionAssets, signal, release, () => {
+        if (getSessionProject(project.id, storage) === opened) removeSessionProject(project.id, storage);
+      });
+    }
+    return project;
+  } catch (error) {
+    release?.();
+    throw error;
+  }
 }

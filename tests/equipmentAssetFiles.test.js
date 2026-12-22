@@ -6,10 +6,21 @@ import { describeEquipmentAssetFiles } from "../src/features/digitalTwin/editor/
 
 const source = await readFile(new URL("../src/features/digitalTwin/editor/model/equipmentAssetFiles.js", import.meta.url), "utf8");
 
-test("설비 로컬 자산은 OBJ PLY MTL과 안전한 이미지 형식을 구분한다", () => {
-  assert.match(source, /OBJ.*PLY.*MTL.*JPG.*JPEG.*PNG.*WEBP/);
-  assert.match(source, /PRIMARY_EXTENSIONS/);
-  assert.match(source, /POINT_CLOUD/);
+test("설비 파일은 모델과 이미지 원본을 구분하고 MTL 단독 등록을 거부한다", () => {
+  const describe = (...names) => describeEquipmentAssetFiles(names.map((name) => file(name)));
+  for (const ext of ["jpg", "jpeg", "png", "webp"]) {
+    assert.equal(describe("scan." + ext).assetType, "IMAGE");
+  }
+  assert.equal(describe("scan.mtl").ok, false);
+  assert.equal(describe("scan.svg").ok, false);
+  assert.equal(describe("scan.ply").usageType, "POINT_CLOUD");
+  const model = describe("scan.png", "scan.mtl", "scan.GLB");
+  assert.equal(model.primary.name, "scan.GLB");
+  assert.equal(model.assetType, "GLB");
+  assert.equal(model.usageType, "MODEL");
+  assert.equal(model.displayMode, "ACTUAL");
+  assert.equal(model.relatedMaterial, null);
+  assert.equal(model.relatedTexture, null);
 });
 
 test("설비 파일 레코드는 Blob을 레이아웃이 아닌 별도 저장소에 보관한다", () => {

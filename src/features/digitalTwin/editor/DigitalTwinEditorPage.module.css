@@ -347,6 +347,12 @@
 }
 
 
+:global([data-theme="dark"]) .editor :is(.sceneArea, .workspaceNavigation) {
+  --world-control-selected: #203b5c;
+  --state-selected: var(--world-control-selected);
+  --state-selected-border: #5989c2;
+}
+
 .workspaceNavigation {
   width: fit-content;
   max-width: 100%;

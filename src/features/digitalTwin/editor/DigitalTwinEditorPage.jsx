@@ -85,7 +85,7 @@ import {
   OBSERVATION_SCOPE_TYPES,
   resolveObservationEquipmentId,
 } from "@/features/digitalTwin/editor/model/observationWorkflow";
-import { createLocalEquipmentAssetRecord } from "@/features/digitalTwin/editor/model/equipmentAssetFiles";
+import { createLocalEquipmentAssetRecord, fileExtension, SCAN_MODEL_EXTENSIONS } from "@/features/digitalTwin/editor/model/equipmentAssetFiles";
 import { saveEquipmentScanFiles } from "./api/equipmentScanUpload.js";
 import { getEquipmentSetup, hasEquipmentModelPreview, updateEquipmentSetup } from "@/features/digitalTwin/editor/model/equipmentSetup";
 
@@ -418,7 +418,7 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "", initia
   useEffect(() => {
     let cancelled = false;
     async function initializeEditor() {
-      const result = await initializeLayout({ storage: getSessionStorage() });
+      const result = await initializeLayout({ storage: getSessionStorage(), sessionLayout: activeSessionProject()?.layout });
       if (cancelled) return;
       if (result.status !== LAYOUT_INITIALIZATION_STATUS.ERROR && !exitSnapshotRef.current) exitSnapshotRef.current = captureEditorSnapshot();
       if (result.status === LAYOUT_INITIALIZATION_STATUS.SUCCESS) {
@@ -838,9 +838,9 @@ export default function DigitalTwinEditorPage({ customAssetRevision = "", initia
       setMonitoringEquipmentNotice(prepared.message);
       return;
     }
-    const models = Array.from(files).filter((file) => /\.(obj|ply)$/i.test(file.name));
+    const models = Array.from(files).filter((file) => SCAN_MODEL_EXTENSIONS.has(fileExtension(file.name)));
     if (models.length !== 1) {
-      setMonitoringEquipmentNotice("OBJ 또는 PLY 모델 한 개와 관련 MTL·이미지 파일을 선택하세요.");
+      setMonitoringEquipmentNotice("OBJ, PLY 또는 GLB 모델 한 개를 선택하세요.");
       return;
     }
     const equipmentId = handleMonitoringEquipmentAdd("CABINET_SINGLE");

@@ -144,7 +144,7 @@
 .autoConnectButton.active {
   border-color: rgb(var(--color-accent-rgb) / 68%);
   color: var(--color-accent-strong);
-  background: rgb(var(--color-accent-rgb) / 13%);
+  background: var(--world-control-selected, rgb(var(--color-accent-rgb) / 13%));
 }
 
 .cameraResetButton:hover,

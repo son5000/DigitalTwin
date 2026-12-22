@@ -70,7 +70,7 @@ function fitCamera(camera, controls, object) {
 }
 function scanVertexCount(object) {
   let count = 0;
-  object.traverse((child) => { if (child.isMesh || child.isPoints) count += child.geometry?.getAttribute("position")?.count ?? 0; });
+  object.traverse((child) => { if (child.isMesh || child.isPoints) count += child.geometry?.index?.count ?? child.geometry?.getAttribute("position")?.count ?? 0; });
   return count;
 }
 
@@ -444,15 +444,37 @@ export default function EquipmentObservationScene({
         const scans = new Map();
         actual.userData.releaseAssetSources = () => scans.forEach((scan) => scan.revoke());
         let firstError = null;
+        const progress = scanBindings.map(() => 0);
+        function report(index, fraction) {
+          if (!snapshotRequest?.loading || disposed || controller.signal.aborted) return;
+          progress[index] = fraction;
+          snapshotRequest.loading.models(progress.reduce((sum, n) => sum + n, 0) / progress.length);
+        }
+        function load(index, parallelScan = false) {
+          return loadBindingObject(scanBindings[index], {
+            signal: controller.signal, parallelScan, onProgress: (fraction) => report(index, fraction),
+          });
+        }
+        // Parse both sides concurrently on capable desktops but always attach
+        // them in saved order so surface paths and projection targets stay stable.
+        const pair = !overview && navigator.hardwareConcurrency >= 6 && navigator.deviceMemory >= 8
+          && scanBindings.length === 2 && scanBindings.every((b) =>
+            b.sourceType === "UPLOAD" && (b.assetType === "OBJ" || b.assetType === "GLB"));
+        const second = pair ? load(1, true).then((loaded) => ({ loaded }), (error) => ({ error })) : null;
+        const discardSecond = () => second.then(({ loaded }) => {
+          if (loaded) { disposeObject3D(loaded.object); loaded.revoke(); }
+        });
+        if (second) controller.signal.addEventListener("abort", discardSecond, { once: true });
         for (const [index, binding] of scanBindings.entries()) {
           if (disposed || controller.signal.aborted) return;
           try {
-            const loaded = await loadBindingObject(binding, {
-              signal: controller.signal,
-              onProgress: (fraction) => {
-                if (!disposed && !controller.signal.aborted) snapshotRequest?.loading?.models((index + fraction) / scanBindings.length);
-              },
-            });
+            let loaded;
+            if (index === 1 && second) {
+              controller.signal.removeEventListener("abort", discardSecond);
+              const result = await second;
+              if (!result.loaded) throw result.error;
+              loaded = result.loaded;
+            } else loaded = await load(index);
             if (disposed || controller.signal.aborted) { disposeObject3D(loaded.object); loaded.revoke(); return; }
             const aligned = new THREE.Group();
             aligned.userData.scanSlot = binding.scanSlot ?? null;
@@ -471,9 +493,9 @@ export default function EquipmentObservationScene({
             scans.set(binding.id, { aligned, object: loaded.object, vertices: scanVertexCount(loaded.object), revoke: loaded.revoke, sourceSignature: scanSourceSignature(binding) });
             entry.scanAlignmentKeys.set(binding.id, scanAlignmentSignature(binding, entry.item));
             setScanLoadState(entry.item.id, `스캔 ${scans.size}/${scanBindings.length}개 표시 중…`);
-            snapshotRequest?.loading?.models((index + 1) / scanBindings.length);
-            // Show the first scan immediately; the remaining worker jobs stay sequential.
-            if (scans.size === 1) {
+            report(index, 1);
+            // A single scan is fitted and scheduled once just after this loop.
+            if (scans.size === 1 && scanBindings.length > 1) {
               worldBounds.copy(new THREE.Box3().setFromObject(root)).union(new THREE.Box3().setFromObject(floor));
               invalidateWorldSnapshot(snapshotRequest);
               requestSnapshot();
@@ -1376,7 +1398,7 @@ export default function EquipmentObservationScene({
         },
         isLoadingModel: isDetailedLoading,
         isReady: () => ![...renderedEquipment.values()].some((entry) => entry.loading || entry.pendingScans.size)
-          && projectionLayer.isReady(),
+          && projectionLayer.isReady({ waitForLive: !snapshotRequest.loading }),
         getSource: () => {
           const roots = snapshotRequest.scope === "SINGLE_EQUIPMENT"
             ? [renderedEquipment.get(snapshotRequest.targetId)?.object]

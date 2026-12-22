@@ -1,4 +1,5 @@
 import { createSHA256 } from "hash-wasm";
+import { openViewerArchiveFile } from "./viewerArchiveFile.js";
 
 // The server allows 120 s without upload bytes and 1,800 s for validation
 // or the next download read. Allow extra time for the server's error response.
@@ -74,16 +75,20 @@ function storageError(cause) {
   return Object.assign(new Error("프로젝트 파일을 임시로 보관할 수 없습니다.", { cause }), { code: "ASSET_STORAGE" });
 }
 
-async function readNativeParts(body, type, consume, signal) {
+async function readNativeParts(body, type, consume, signal, scratch) {
   const parts = [];
   let buffer, used = 0;
   async function flush() {
     if (!used) return;
     try {
-      const part = new Blob([buffer.subarray(0, used)]);
-      // Wait for browser storage before reusing the buffer and reading more.
-      await part.slice(-1).arrayBuffer();
-      parts.push(part);
+      const bytes = buffer.subarray(0, used);
+      if (scratch) await scratch.write(bytes);
+      else {
+        const part = new Blob([bytes]);
+        // Wait for browser storage before reusing the buffer and reading more.
+        await part.slice(-1).arrayBuffer();
+        parts.push(part);
+      }
       used = 0;
     } catch (cause) {
       throw storageError(cause);
@@ -107,14 +112,14 @@ async function readNativeParts(body, type, consume, signal) {
     },
     close: flush,
   }), { signal });
-  try { return new Blob(parts, { type }); }
+  try { return scratch ? await scratch.finish(type) : new Blob(parts, { type }); }
   catch (cause) { throw storageError(cause); }
 }
 
-export async function readAssetDownload(fetcher, url, signal, { native, maxBytes, onBytes }) {
+export async function readAssetDownload(fetcher, url, signal, { native, maxBytes, onBytes, onViewerFile }) {
   const controller = new AbortController();
   const requestSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
-  let timer;
+  let timer, scratch;
   function resetTimer() {
     clearTimeout(timer);
     timer = setTimeout(() => controller.abort(new DOMException("자산 다운로드가 지연되고 있습니다.", "TimeoutError")),
@@ -145,7 +150,9 @@ export async function readAssetDownload(fetcher, url, signal, { native, maxBytes
     const type = response.headers.get("content-type") || "application/octet-stream";
     let blob;
     if (native) {
-      blob = await readNativeParts(response.body, type, consume, requestSignal);
+      if (onViewerFile && (!total || total > 256 * 1024 * 1024)) scratch = await openViewerArchiveFile();
+      blob = await readNativeParts(response.body, type, consume, requestSignal, scratch);
+      if (blob.size !== bytes) throw storageError(new Error("Incomplete asset download"));
     } else {
       const stream = response.body.pipeThrough(new TransformStream({
         transform(chunk, output) { consume(chunk); output.enqueue(chunk); },
@@ -154,7 +161,11 @@ export async function readAssetDownload(fetcher, url, signal, { native, maxBytes
     }
     requestSignal.throwIfAborted();
     computedHashes.set(blob, hash.digest("hex"));
+    if (scratch) onViewerFile(scratch.release);
     return blob;
+  } catch (error) {
+    scratch?.release();
+    throw error;
   } finally {
     clearTimeout(timer);
   }

@@ -40,9 +40,9 @@ export async function verifyAssetBlob(blob, expectedHash, expectedSize, { native
 }
 
 // Pin file downloads to API paths. Never follow an arbitrary URL from a manifest.
-export async function downloadAssetFile(path, signal, { base = projectApiBase, fetcher = viewerFetch, native = false, onBytes } = {}) {
+export async function downloadAssetFile(path, signal, { base = projectApiBase, fetcher = viewerFetch, native = false, onBytes, onViewerFile } = {}) {
   if (!base) throw new Error("프로젝트 API 주소가 설정되지 않았습니다.");
-  return readAssetDownload(fetcher, `${base}${path}`, signal, { native, maxBytes: native ? MAX_ARCHIVE_BYTES : MAX_REMOTE_ASSET_BYTES, onBytes });
+  return readAssetDownload(fetcher, `${base}${path}`, signal, { native, maxBytes: native ? MAX_ARCHIVE_BYTES : MAX_REMOTE_ASSET_BYTES, onBytes, onViewerFile });
 }
 
 export function checkNativeUploadSize(fileBytes, metadataBytes = 0) {
@@ -115,9 +115,9 @@ export async function downloadNativeAssetBundle(reference, signal, download = do
   return (await downloadNativeArchive(reference, signal, { download })).blob;
 }
 
-export async function downloadNativeArchive(reference, signal, { download = downloadAssetFile, onBytes } = {}) {
+export async function downloadNativeArchive(reference, signal, { download = downloadAssetFile, onBytes, onViewerFile } = {}) {
   assertAssetReference(reference);
-  const blob = await download(`/project-assets/${encodeURIComponent(reference.asset_id)}/file`, signal, { native: true, onBytes });
+  const blob = await download(`/project-assets/${encodeURIComponent(reference.asset_id)}/file`, signal, { native: true, onBytes, onViewerFile });
   await verifyAssetBlob(blob, reference.archive_sha256, undefined, { native: true, signal });
   const archive = await readProjectArchive(blob);
   const manifest = await archive.read("project.json", "application/json", signal);

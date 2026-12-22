@@ -5,6 +5,50 @@ import { restoreScanGeometry } from "../src/features/digitalTwin/editor/three/sc
 import { parseObjStream } from "../src/features/digitalTwin/editor/three/scanObjStream.js";
 
 const buffer = (text) => new TextEncoder().encode(text).buffer;
+
+function largeObjSource(text) {
+  const bytes = new TextEncoder().encode(text);
+  return { size: 8 * 1024 * 1024, stream: () => new ReadableStream({ start(controller) {
+    for (let i = 0; i < bytes.length; i += 11) controller.enqueue(bytes.slice(i, i + 11));
+    controller.close();
+  } }) };
+}
+
+const texturedObj = [
+  "mtllib 배전반.mtl", "o panel", "v -0.5 0 0", "v 1 0 0", "v 1 1 0", "v 0 1 0",
+  "vt 0 0", "vt 1 0", "vt 1 1", "vt 0 1", "vn 0 0 1", "vn 0 0 -1",
+  "usemtl panel", "f 1/1/1 2/2/1 3/3/1 4/4/1",
+].join("\r\n");
+
+test("대형 OBJ 인덱싱은 UV 경계, 법선, 재질 그룹 및 삼각형 순서를 보존한다", async () => {
+  const text = texturedObj + "\r\ns off\r\nusemtl edge\r\nf 1/2/1 3/3/2 4/4/1\r\ng next\r\nf 1/1/1 2/2/1 3/3/1";
+  const info = { materialLines: [] };
+  const indexed = await parseObjStream(largeObjSource(text), info);
+  const original = await parseObjStream(new Blob([text]));
+  assert.deepEqual(info, { materialLines: ["mtllib 배전반.mtl"], hasUv: true });
+  assert.equal(indexed.length, 2);
+  assert.equal(indexed[0].geometry.attributes.position.count, 6);
+  const material = ({ name, flatShading }) => [name, flatShading];
+  for (const [i, { geometry, materials }] of indexed.entries()) {
+    assert.deepEqual(materials.map(material), original[i].materials.map(material));
+    assert.deepEqual(geometry.groups, original[i].geometry.groups);
+    for (const key of ["position", "normal", "uv"]) {
+      const { array, itemSize } = geometry.attributes[key];
+      const expanded = [...geometry.index.array].flatMap((id) => [...array.subarray(id * itemSize, (id + 1) * itemSize)]);
+      assert.deepEqual(expanded, [...original[i].geometry.attributes[key].array]);
+    }
+  }
+});
+
+test("대형 혼합 OBJ는 일반 경로에서 선과 점을 유지하고 재질을 중복 등록하지 않는다", async () => {
+  const info = { materialLines: [] };
+  const parts = await parseObjStream(largeObjSource(texturedObj + "\nl 1 2\np 3\nf -3 -2 -1"), info);
+  assert.deepEqual(parts.map(({ kind }) => kind), ["Mesh", "LineSegments", "Points"]);
+  assert.equal(parts[0].geometry.attributes.position.count, 9);
+  assert.deepEqual(info.materialLines, ["mtllib 배전반.mtl"]);
+  await assert.rejects(parseObjStream(largeObjSource(texturedObj + "\nf 1/1/1 2/2/1 99/3/1")), /정점 참조/);
+});
+
 test("업로드 Blob은 임시 URL fetch 없이 OBJ·PLY를 해석한다", async (t) => {
   t.mock.method(globalThis, "fetch", () => { throw new Error("업로드 파일에 네트워크 요청이 발생했습니다."); });
   const obj = new Blob(["v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"]);

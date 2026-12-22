@@ -191,6 +191,13 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
       const active = sensors.filter((sensor) => sensor.textureProjection?.enabled);
       const activeIds = new Set(active.map((sensor) => sensor.id));
       const errors = [];
+      // Cameras on the same equipment share meshes and occluder transforms.
+      // Rebuild on each update so moving doors and replaced scans take effect immediately.
+      const meshesByRoot = new Map(), occlusionByEntry = new Map();
+      function meshesFor(root) {
+        if (!meshesByRoot.has(root)) meshesByRoot.set(root, projectionMeshes(root));
+        return meshesByRoot.get(root);
+      }
       for (const [id, state] of states) if (!activeIds.has(id)) { clearState(state); states.delete(id); }
       for (const [index, sensor] of active.entries()) {
         const sourceIndex = sourceOffset + index;
@@ -210,13 +217,16 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
         const roots = [["ACTUAL", entry.actual], ["PROXY", entry.proxy]].filter(([kind, root]) => root
           && (p.target === "BOTH" || p.target === kind) && (!combinedDoorSurface || kind === "PROXY"));
         const occluderRoots = [["ACTUAL", entry.actual], ["PROXY", entry.proxy]].filter(([, root]) => root);
-        // Nested doors/scans can move without replacing their root or sensor.
-        const occlusionState = surfaceMapped ? "" : occluderRoots.flatMap(([, root]) => projectionMeshes(root).map(({ object }) => {
-          object.updateWorldMatrix(true, false);
-          return [object.uuid, object.geometry.uuid, object.geometry.attributes.position?.version,
-            visible(object), object.matrixWorld.elements.join(","),
-            (Array.isArray(object.material) ? object.material : [object.material]).map((m) => [m?.visible, m?.opacity])];
-        })).map((value) => JSON.stringify(value)).join("|");
+        let occlusionState = surfaceMapped ? "" : occlusionByEntry.get(entry);
+        if (occlusionState === undefined) {
+          occlusionState = occluderRoots.flatMap(([, root]) => meshesFor(root).map(({ object }) => {
+            object.updateWorldMatrix(true, false);
+            return JSON.stringify([object.uuid, object.geometry.uuid, object.geometry.attributes.position?.version,
+              visible(object), object.matrixWorld.elements.join(","),
+              (Array.isArray(object.material) ? object.material : [object.material]).map((m) => [m?.visible, m?.opacity])]);
+          })).join("|");
+          occlusionByEntry.set(entry, occlusionState);
+        }
         const frame = sensorProjectionFrame(sensor, options.textures, options.now, options.demo);
         // A missing candidate must not clear the last decoded frame or cancel a pending image.
         const liveVision = Boolean(cameraId && !frame?.[snapshotUrl] && !frame?.sample && frame?.dataSource !== "SIMULATION");
@@ -251,13 +261,13 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
           const depthLayer = surfaceMapped ? null : { target: new THREE.WebGLRenderTarget(DEPTH_SIZE, DEPTH_SIZE, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), scene: new THREE.Scene(), occluders: [] };
           if (depthLayer) {
             state.depthLayers.set("SCENE", depthLayer);
-            for (const [, root] of occluderRoots) for (const { object } of projectionMeshes(root)) {
+            for (const [, root] of occluderRoots) for (const { object } of meshesFor(root)) {
               const depthObject = object.isPoints ? new THREE.Points(object.geometry, state.depthMaterial) : new THREE.Mesh(object.geometry, state.depthMaterial);
               depthObject.matrixAutoUpdate = false; depthLayer.scene.add(depthObject); depthLayer.occluders.push({ object, depthObject });
             }
           }
           for (const [kind, root] of roots) {
-            for (const { object, path } of projectionMeshes(root)) {
+            for (const { object, path } of meshesFor(root)) {
               const panel = object.userData.enclosurePanel;
               if (kind === "ACTUAL" && p.meshPath !== null && p.meshPath !== path) continue;
               if (!surfaceMapped && kind === "ACTUAL" && sensor.scanSlotMount) {
@@ -376,12 +386,17 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
       const error = [...new Set(errors)].join(" · ");
       if (!forceThermal && error !== lastError) { lastError = error; onError(error); }
     },
-    isReady() {
+    isReady({ waitForLive = true } = {}) {
+      const options = getOptions();
       return (getSensors() ?? []).every((sensor) => {
         if (!sensor.textureProjection?.enabled) return true;
         if (!renderedEquipment.has(sensor.textureProjection.equipmentId ?? sensor.equipmentIds?.[0])) return true;
-        const frame = sensorProjectionFrame(sensor, getOptions()?.textures, getOptions()?.now, getOptions()?.demo);
+        const frame = sensorProjectionFrame(sensor, options?.textures, options?.now, options?.demo);
         if (!frame) return true; // A live sensor may not have sent its first frame yet.
+        // Streaming frames are independent of the initial world. Keep pinned
+        // images and samples in the readiness check, including for snapshots.
+        if (!waitForLive && !frame.sample && !frame[editorSnapshot] && !frame[snapshotUrl]
+          && frame.dataSource !== "SIMULATION") return true;
         const state = states.get(sensor.id);
         return !state || Boolean(state.ready || state.error);
       });

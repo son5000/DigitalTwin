@@ -84,16 +84,19 @@ async function resolveBindingSources(binding) {
 
 // eslint-disable-next-line react-refresh/only-export-components
 export function loadBindingObject(binding, options = {}) {
-  const job = assetLoadQueue.then(() => {
+  const lane = options.parallelScan ? 1 : 0;
+  const job = assetLoadQueues[lane].then(() => {
     if (options.signal?.aborted) throw new DOMException("Cancelled", "AbortError");
     return loadBindingObjectNow(binding, options);
   });
   // A settled queue must not keep the previous model alive after disposal.
-  assetLoadQueue = job.then(() => undefined, () => undefined);
+  assetLoadQueues[lane] = job.then(() => undefined, () => undefined);
   return job;
 }
 
-let assetLoadQueue = Promise.resolve();
+// Both workspaces share one extra lane for paired scans, including while
+// a previous scene is being cancelled.
+const assetLoadQueues = [Promise.resolve(), Promise.resolve()];
 
 async function loadBindingObjectNow(binding, { signal, onProgress } = {}) {
   const sources = await resolveBindingSources(binding);

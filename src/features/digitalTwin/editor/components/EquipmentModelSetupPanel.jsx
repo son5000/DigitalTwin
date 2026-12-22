@@ -5,8 +5,8 @@ import { useState } from "react";
 import EquipmentEnvironmentFields from "./EquipmentEnvironmentFields";
 import NumericField from "./NumericField";
 import EquipmentCoordinateFrameFields from "./EquipmentCoordinateFrameFields";
-import EquipmentAssetFilesPanel from "./EquipmentAssetFilesPanel.jsx";
-import { fileExtension } from "../model/equipmentAssetFiles.js";
+import EquipmentAssetFilesPanel, { EquipmentAssetFilesDetails } from "./EquipmentAssetFilesPanel.jsx";
+import { fileExtension, SCAN_ACCEPT, SCAN_MODEL_EXTENSIONS } from "../model/equipmentAssetFiles.js";
 import { DEFAULT_SCAN_APPEARANCE, normalizeScanAppearance } from "../model/scanAppearance.js";
 import { getEquipmentModelMode, invalidateEquipmentModelSetup } from "../model/equipmentSetup.js";
 import { DEFAULT_SCAN_LIGHTING, normalizeScanLighting } from "../model/viewerPreset";
@@ -67,7 +67,7 @@ export default function EquipmentModelSetupPanel({ phase = "ASSET", equipment, b
   function uploadScan(event, scanSlot, existingBinding) {
     const files = [...(event.target.files ?? [])]; event.target.value = "";
     if (!files.length) return;
-    const models = files.filter((file) => ["OBJ", "PLY"].includes(fileExtension(file.name)));
+    const models = files.filter((file) => SCAN_MODEL_EXTENSIONS.has(fileExtension(file.name)));
     if (models.length > 1) {
       setPendingFiles({ files, scanSlot, existingBinding, primaryFilePath: models[0].webkitRelativePath || models[0].name });
       return;
@@ -117,7 +117,7 @@ export default function EquipmentModelSetupPanel({ phase = "ASSET", equipment, b
     {showScanSettings && <>
     <p className={styles.help}>파일 연결 → 방향·크기 → 설치 위치 → 기준좌표 순서로 확인하세요.</p>
     <fieldset className={styles.settingsGroup} data-setup-field="model-files"><legend>설비 스캔 파일</legend>
-      <p className={styles.help}>{spaces.length ? "필요한 내부 공간에만 스캔 파일을 등록하세요. 스캔이 없는 공간은 비워둘 수 있습니다." : mode === "BOTH" ? "스캔 파일은 필요한 경우 등록하세요. 파일 없이 외관 도형만으로도 진행할 수 있습니다." : "설비 전체를 보여줄 OBJ 또는 PLY 스캔 파일을 등록하세요."}</p>
+      <p className={styles.help}>{spaces.length ? "필요한 내부 공간에만 스캔 파일을 등록하세요. 스캔이 없는 공간은 비워둘 수 있습니다." : mode === "BOTH" ? "스캔 파일은 필요한 경우 등록하세요. 파일 없이 외관 도형만으로도 진행할 수 있습니다." : "설비 전체를 보여줄 OBJ, PLY 또는 GLB 스캔 파일을 등록하세요."}</p>
       <p className={styles.help}>모델만 등록하거나 MTL·PNG·JPG·WebP를 함께 선택할 수 있습니다. 관련 파일은 아래 ‘모델·재질·텍스처 파일’에서 나중에 추가할 수 있습니다.</p>
       {legacySlots.length > 0 && <p className={styles.help}>기존 문 기준 스캔은 유지됩니다. 공간별 스캔을 등록하면 공간별 연결이 우선 적용됩니다.</p>}
       <div className={styles.scanSlotList}>{scanSlots.map((space) => {
@@ -130,14 +130,14 @@ export default function EquipmentModelSetupPanel({ phase = "ASSET", equipment, b
           {space.side && !slot && <p className={styles.help} role="alert">칸막이에 비해 공간이 좁습니다. 외관 크기나 내부 칸 수를 조정하세요.</p>}
           <div className={styles.scanSlotActions}>{item && <button type="button" aria-pressed={selected} onClick={() => setSelectedBindingId(item.id)}>{selected ? "편집 중" : "편집"}</button>}
             {(!interiorScansOnly || space.kind === "INTERIOR") && <label className={styles.uploadButton}>{uploadingSlot === key ? "등록 중…" : item ? "교체" : "스캔 등록"}
-              <input type="file" multiple accept=".obj,.ply,.mtl,.jpg,.jpeg,.png,.webp" disabled={Boolean(uploadingSlot) || Boolean(pendingFiles) || Boolean(space.side && !slot)} onChange={(event) => uploadScan(event, space.side ? { side: space.side, index: space.index, ...(space.kind ? { kind: space.kind } : {}) } : null, item)} />
+              <input type="file" multiple accept={SCAN_ACCEPT} disabled={Boolean(uploadingSlot) || Boolean(pendingFiles) || Boolean(space.side && !slot)} onChange={(event) => uploadScan(event, space.side ? { side: space.side, index: space.index, ...(space.kind ? { kind: space.kind } : {}) } : null, item)} />
             </label>}
             {item && <button type="button" onClick={() => { onRemoveAsset?.(item.id); if (selectedBindingId === item.id) setSelectedBindingId(null); }}>해제</button>}</div>
         </div>;
       })}</div>
       {pendingFiles && <div className={styles.settingsGroup} role="group" aria-label="등록할 모델 선택">
         <label className={styles.field}><span>이 공간에 표시할 모델</span><select aria-label="이 공간에 표시할 모델" value={pendingFiles.primaryFilePath} onChange={(event) => setPendingFiles((current) => ({ ...current, primaryFilePath: event.target.value }))}>
-          {pendingFiles.files.filter((file) => ["OBJ", "PLY"].includes(fileExtension(file.name))).map((file) => <option key={file.webkitRelativePath || file.name} value={file.webkitRelativePath || file.name}>{file.name}</option>)}
+          {pendingFiles.files.filter((file) => SCAN_MODEL_EXTENSIONS.has(fileExtension(file.name))).map((file) => <option key={file.webkitRelativePath || file.name} value={file.webkitRelativePath || file.name}>{file.name}</option>)}
         </select></label>
         <p className={styles.help}>선택한 모델과 함께 선택한 재질·이미지를 등록합니다. 다른 모델은 별도 공간에 등록하세요.</p>
         <div className={styles.actionRow}><button type="button" onClick={() => { const pending = pendingFiles; setPendingFiles(null); void connectFiles(pending.files, pending.scanSlot, pending.existingBinding, pending.primaryFilePath); }}>등록</button><button type="button" onClick={() => setPendingFiles(null)}>취소</button></div>
@@ -150,16 +150,16 @@ export default function EquipmentModelSetupPanel({ phase = "ASSET", equipment, b
       <span>조정 중</span><strong>{activeSlotLabel}</strong><small title={activeBinding.name}>{activeBinding.name}</small>
       {activeSlot && <small className={styles.scanEditingOrigin}>기준 (0, 0, 0) · 캐비넷 X {activeSlot.origin.x.toFixed(2)} / Y {activeSlot.origin.y.toFixed(2)} / Z {activeSlot.origin.z.toFixed(2)} m</small>}
     </div>}
-    {activeBinding && <details className={styles.scanAdvanced}><summary>모델·재질·텍스처 파일</summary>
+    {activeBinding && <EquipmentAssetFilesDetails className={styles.scanAdvanced} summary="모델·재질·텍스처 파일">
       <EquipmentAssetFilesPanel key={activeBinding.id} binding={activeBinding} onUpdateAsset={onUpdateAsset} uploading={Boolean(uploadingSlot)} showUpload={false} />
-    </details>}
+    </EquipmentAssetFilesDetails>}
     <fieldset className={styles.settingsGroup}><legend>스캔 방향{activeBinding ? ` · ${activeSlotLabel}` : ""}</legend>
       <p className={styles.help}>설비가 똑바로 보이도록 방향을 맞추세요.</p>
       {alignment ? <>
         <h4 className={styles.subsectionTitle}>회전</h4>
         <div className={styles.axisGrid}>{["x", "y", "z"].map((axis) => <NumericField displayPrecision={2} key={axis} label={`${axis.toUpperCase()}축`} unit="°" step={1} value={alignment.rotation[axis] * 180 / Math.PI} onChange={(value) => align({ rotation: { [axis]: value * Math.PI / 180 } })} />)}</div>
         <div className={styles.actionRow}>{[["x", "앞뒤 기울이기"], ["y", "정면 돌리기"], ["z", "좌우 기울이기"]].map(([axis, label]) => <button key={axis} type="button" onClick={() => align({ rotation: { [axis]: alignment.rotation[axis] + Math.PI / 2 } })}>{label} 90°</button>)}<button type="button" onClick={() => align({ rotation: { x: 0, y: 0, z: 0 } })}>회전 초기화</button></div>
-      </> : <p className={styles.help}>{mode === "BOTH" ? "스캔 파일 없이 진행할 수 있습니다." : "위에서 OBJ 또는 PLY 스캔 파일을 등록하세요."}</p>}
+      </> : <p className={styles.help}>{mode === "BOTH" ? "스캔 파일 없이 진행할 수 있습니다." : "위에서 OBJ, PLY 또는 GLB 스캔 파일을 등록하세요."}</p>}
     </fieldset>
     <fieldset className={styles.settingsGroup} data-setup-field="model-size"><legend>실제 크기·배율 · 필수{activeBinding ? ` · ${activeSlotLabel}` : ""}</legend>
       {alignment && <>

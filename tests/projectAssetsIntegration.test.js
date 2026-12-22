@@ -6,6 +6,7 @@ import { createServer } from "vite";
 import { sha256 } from "../src/features/portal/projects/projectAssetTransport.js";
 import { readProjectArchive } from "../src/features/portal/projects/projectArchive.js";
 import { createViewerLoadingProgress } from "../src/features/portal/viewer/viewerLoadingProgress.js";
+import { installViewerStorage } from "./fixtures/viewerStorage.js";
 
 let server, assetsApi, configApi, viewerApi, loadBindingObject, prepareImages;
 const records = new Map();
@@ -39,7 +40,7 @@ after(async () => {
   await server?.close();
 });
 
-test("editor asset upload -> draft manifest -> clean-cache viewer restore preserves original model bytes", async () => {
+test("editor asset upload -> draft manifest -> clean-cache viewer restore preserves original model bytes", async (t) => {
   records.clear();
   textures.clear();
   const representativeImage = `data:image/jpeg;base64,${Buffer.alloc(1037620, 91).toString("base64")}`;
@@ -87,18 +88,34 @@ test("editor asset upload -> draft manifest -> clean-cache viewer restore preser
   const editor = await server.ssrLoadModule("/src/features/portal/projects/projectEditApi.js");
   const repository = await server.ssrLoadModule("/src/features/portal/projects/projectRepository.js");
   const session = await server.ssrLoadModule("/src/features/portal/projects/projectSession.js");
-  const opened = await editor.loadEditableProject("server-project");
+  const { files, held } = installViewerStorage(t);
+  const editorController = new AbortController();
+  const opened = await editor.loadEditableProject("server-project", editorController.signal);
   const storage = { getItem: () => null };
+  const previousWindow = globalThis.window;
+  globalThis.window = new EventTarget();
+  t.after(() => {
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  });
   repository.openRemoteProject("local", opened.layout, opened.revision, storage, "server-project", opened.sessionAssets);
+  assert.equal(files.size, 1);
+  session.updateSessionProject("local", { pendingSave: true }, storage);
+  editorController.abort();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(held.size, 1, "leaving the editor keeps slices used by unsaved work");
   assert.equal(await session.sessionAsset("equipment", "local-model").files[0].blob.text(), modelText);
   assert.equal(await session.sessionAsset("textures", "sample").blob.text(), "sample");
   session.removeSessionProject("local", storage);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(files.size + held.size, 0);
   assert.equal(session.sessionAsset("equipment", "local-model"), undefined);
   const viewer = await server.ssrLoadModule("/src/features/portal/projects/projectViewerLoader.js");
   const loading = createViewerLoadingProgress();
   const values = [];
   const unsubscribe = loading.subscribe(() => values.push(loading.read()));
-  await viewer.loadProjectForViewer("server-project", undefined, storage, loading);
+  const controller = new AbortController();
+  await viewer.loadProjectForViewer("server-project", controller.signal, storage, loading);
   unsubscribe();
   assert.ok(values.length >= 4, "configuration, download and individual archive members report progress");
   assert.ok(values.every((value, index) => value > (values[index - 1] ?? 0)));
@@ -106,7 +123,17 @@ test("editor asset upload -> draft manifest -> clean-cache viewer restore preser
   assert.equal(await session.sessionAsset("equipment", "local-model").files[0].blob.text(), modelText);
   assert.equal(await session.sessionAsset("textures", "photo").blob.text(), "photo");
   assert.equal(records.size + textures.size, 0);
-  session.removeSessionProject("server-project", storage);
+  assert.equal(files.size, 1);
+  controller.abort();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(session.sessionAsset("equipment", "local-model"), undefined);
+  assert.equal(files.size + held.size, 0);
+
+  saved.assetManifest[0].archive_sha256 = "f".repeat(64);
+  await assert.rejects(editor.loadEditableProject("server-project", new AbortController().signal), /SHA-256/);
+  await assert.rejects(viewer.loadProjectForViewer("server-project", new AbortController().signal, storage), /SHA-256/);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(files.size + held.size, 0);
 });
 
 test("server glTF asset is linked to the declared equipment and loaded with original node transforms", async () => {

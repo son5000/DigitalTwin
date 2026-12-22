@@ -13,4 +13,5 @@
 .overlayOptions label { display: flex; align-items: center; gap: 6px; min-height: 28px; cursor: pointer; }
 .controls :focus-visible { outline: 2px solid var(--viewer-accent, var(--color-accent)); outline-offset: 3px; }
 @media (pointer: coarse) { .trigger, .close { min-width: 44px; min-height: 44px; } .row label, .overlayOptions label { min-height: 44px; } }
+.trigger[aria-expanded="true"] { background: var(--world-control-selected, var(--viewer-surface, var(--color-surface-overlay))); }
 .trigger[aria-expanded="true"] > svg { rotate: 180deg; }

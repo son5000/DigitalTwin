@@ -1,8 +1,6 @@
-import { fileExtension } from "./equipmentAssetFiles.js";
+import { fileExtension, SCAN_EXTENSIONS, SCAN_IMAGE_EXTENSIONS, SCAN_MODEL_EXTENSIONS } from "./equipmentAssetFiles.js";
 
-export const SCAN_MODEL_EXTENSIONS = new Set(["OBJ", "PLY"]);
-export const SCAN_IMAGE_EXTENSIONS = new Set(["PNG", "JPG", "JPEG", "WEBP"]);
-const supported = new Set([...SCAN_MODEL_EXTENSIONS, ...SCAN_IMAGE_EXTENSIONS, "MTL"]);
+export { SCAN_MODEL_EXTENSIONS, SCAN_IMAGE_EXTENSIONS };
 const unquote = (value) => value.trim().replace(/^(["'])(.*)\1$/, "$2");
 export function scanFilePath(file) { return file.path || file.webkitRelativePath || file.name; }
 function pathKey(value) {
@@ -68,9 +66,22 @@ export function parseMtlTexture(value) {
 
 export const isMtlTextureKey = (key) => /^(map_\w+|bump|norm|disp|decal)$/i.test(key);
 
+// Reuse only the worker's facts about the immutable OBJ. Resolve companion
+// files each time so replacing a material or texture takes effect immediately.
+const parsedObjInfo = new WeakMap();
+
 export async function inspectScanResources(files, primary, { materialReference, textureReference, objInfo } = {}) {
   const warnings = [], materialNames = [], textureNames = [];
   const type = fileExtension(primary.name);
+  if (type === "GLB") {
+    const header = new DataView(await primary.blob.slice(0, 20).arrayBuffer());
+    if (header.byteLength < 20 || header.getUint32(0, true) !== 0x46546c67
+      || header.getUint32(4, true) !== 2 || header.getUint32(8, true) !== primary.blob.size
+      || header.getUint32(16, true) !== 0x4e4f534a || header.getUint32(12, true) > primary.blob.size - 20) {
+      throw new Error("올바른 GLB 2.0 모델을 선택하세요.");
+    }
+    return { type, materials: [], texture: null, usedImages: [], warnings: [] };
+  }
   let hasUv = false, hasFaces = false, element = "";
   function inspectLine(line) {
     if (type === "OBJ") {
@@ -95,9 +106,11 @@ export async function inspectScanResources(files, primary, { materialReference, 
         || element === "vertex" && /^property\s+\S+\s+(s|u|texture_u|tx)$/.test(line)) hasUv = true;
     }
   }
-  if (type === "OBJ" && objInfo) {
-    hasUv = objInfo.hasUv;
-    objInfo.materialLines.forEach(inspectLine);
+  if (type === "OBJ" && objInfo) parsedObjInfo.set(primary.blob, objInfo);
+  const parsed = type === "OBJ" && parsedObjInfo.get(primary.blob);
+  if (parsed) {
+    hasUv = parsed.hasUv;
+    parsed.materialLines.forEach(inspectLine);
   } else await visitLines(primary.blob, inspectLine);
   const materials = [], images = files.filter((file) => SCAN_IMAGE_EXTENSIONS.has(fileExtension(file.name)));
   const mtls = files.filter((file) => fileExtension(file.name) === "MTL");
@@ -157,12 +170,12 @@ export async function inspectScanResources(files, primary, { materialReference, 
 export async function prepareScanUpload(files, { previousRecord = null, primaryFilePath = null, relatedOnly = false } = {}) {
   const incoming = Array.from(files).map((file) => ({ name: file.name, path: scanFilePath(file), type: file.type, size: file.size, blob: file }));
   if (!incoming.length) throw new Error("등록할 파일을 선택하세요.");
-  const unsupported = incoming.find((file) => !supported.has(fileExtension(file.name)));
-  if (unsupported) throw new Error(`${unsupported.name}은 지원하지 않습니다. OBJ·PLY·MTL·PNG·JPG·WEBP를 선택하세요.`);
+  const unsupported = incoming.find((file) => !SCAN_EXTENSIONS.has(fileExtension(file.name)));
+  if (unsupported) throw new Error(`${unsupported.name}은 지원하지 않습니다. OBJ·PLY·GLB·MTL·PNG·JPG·WEBP를 선택하세요.`);
   if (new Set(incoming.map((file) => pathKey(file.path))).size !== incoming.length) throw new Error("같은 경로의 파일이 중복되었습니다. 파일 이름을 확인하세요.");
   const models = incoming.filter((file) => SCAN_MODEL_EXTENSIONS.has(fileExtension(file.name)));
   if (relatedOnly && models.length) throw new Error("관련 파일에는 MTL과 이미지를 선택하세요. 모델 변경은 ‘교체’를 사용하세요.");
-  if (models.length > 1 && !primaryFilePath) throw new Error("한 공간에 표시할 OBJ 또는 PLY 모델을 선택하세요.");
+  if (models.length > 1 && !primaryFilePath) throw new Error("한 공간에 표시할 OBJ, PLY 또는 GLB 모델을 선택하세요.");
   let primary = primaryFilePath ? findScanFile(models, primaryFilePath) : models[0];
   if (models.length && !primary) throw new Error("선택한 모델 파일을 찾을 수 없습니다.");
   const append = !models.length;
@@ -170,7 +183,7 @@ export async function prepareScanUpload(files, { previousRecord = null, primaryF
   if (append) {
     if (!previousRecord?.files?.length) throw new Error("먼저 OBJ 또는 PLY 모델을 등록하세요. MTL·이미지는 모델과 함께 또는 등록 후 추가할 수 있습니다.");
     primary = findScanFile(previousRecord.files, previousRecord.primaryFilePath ?? previousRecord.primaryFileName);
-    if (!primary || !SCAN_MODEL_EXTENSIONS.has(fileExtension(primary.name))) throw new Error("기존 OBJ·PLY 원본을 찾을 수 없습니다. 모델과 관련 파일을 함께 등록하세요.");
+    if (!primary || !SCAN_MODEL_EXTENSIONS.has(fileExtension(primary.name))) throw new Error("기존 스캔 원본을 찾을 수 없습니다. 모델과 관련 파일을 함께 등록하세요.");
     const merged = new Map(previousRecord.files.map((file) => [pathKey(scanFilePath(file)), file]));
     for (const file of incoming) {
       const existing = findScanFile(previousRecord.files, scanFilePath(file));
@@ -179,6 +192,10 @@ export async function prepareScanUpload(files, { previousRecord = null, primaryF
     }
     members = [...merged.values()];
   } else members = incoming.filter((file) => !SCAN_MODEL_EXTENSIONS.has(fileExtension(file.name)) || file === primary);
+  if (fileExtension(primary.name) === "GLB") {
+    if (append) throw new Error("재질과 텍스처를 포함한 GLB 파일로 교체하세요.");
+    members = [primary];
+  }
   const resources = await inspectScanResources(members, primary);
   const record = { id: `EQUIPMENT_ASSET_${crypto.randomUUID()}`, primaryFileName: primary.name, primaryFilePath: scanFilePath(primary), files: members, createdAt: new Date().toISOString() };
   return { record, primary, append, resources, bindingChanges: {

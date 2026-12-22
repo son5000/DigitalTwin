@@ -83,7 +83,7 @@ export default function useMonitoringState({ equipment, viewerPreset, setViewerP
   const addAssetBinding = useCallback((equipmentId, source = {}) => {
     if (!equipmentId) return null;
     const extension = (source.fileName ?? source.sourceKey ?? "").split(".").pop()?.toUpperCase();
-    const assetType = source.assetType ?? ({ OBJ: ASSET_TYPES.OBJ, PLY: ASSET_TYPES.PLY, JPG: ASSET_TYPES.IMAGE, JPEG: ASSET_TYPES.IMAGE, PNG: ASSET_TYPES.IMAGE }[extension] ?? "UNSUPPORTED");
+    const assetType = source.assetType ?? ({ OBJ: ASSET_TYPES.OBJ, PLY: ASSET_TYPES.PLY, GLB: ASSET_TYPES.GLB, JPG: ASSET_TYPES.IMAGE, JPEG: ASSET_TYPES.IMAGE, PNG: ASSET_TYPES.IMAGE }[extension] ?? "UNSUPPORTED");
     const usageType = source.usageType ?? (assetType === ASSET_TYPES.PLY ? ASSET_USAGE_TYPES.POINT_CLOUD : assetType === ASSET_TYPES.IMAGE ? ASSET_USAGE_TYPES.REFERENCE_IMAGE : ASSET_USAGE_TYPES.MODEL);
     const binding = createEquipmentAssetBinding(equipmentId, source, {
       ...source, assetType, usageType,

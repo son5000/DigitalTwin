@@ -34,7 +34,16 @@ function withTimeout(promise, timeoutMs) {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timerId));
 }
 
-export async function initializeLayout({ storage, storageKey = LAYOUT_STORAGE_KEY, remoteLoader = null, timeoutMs = 2500 } = {}) {
+export async function initializeLayout({ storage, storageKey = LAYOUT_STORAGE_KEY, sessionLayout, remoteLoader = null, timeoutMs = 2500 } = {}) {
+  // Project entry has already opened this revision. Isolate edits without
+  // serializing and reparsing the entire layout, including inline images.
+  if (sessionLayout && typeof sessionLayout === "object") {
+    try {
+      return { status: LAYOUT_INITIALIZATION_STATUS.SUCCESS, layout: structuredClone(sessionLayout), source: "SESSION" };
+    } catch {
+      return readLocalLayout(storage, storageKey);
+    }
+  }
   if (typeof remoteLoader === "function") {
     try {
       const remoteLayout = await withTimeout(Promise.resolve().then(remoteLoader), timeoutMs);

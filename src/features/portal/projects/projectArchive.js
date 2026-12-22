@@ -5,7 +5,6 @@ import { createCRC32 } from "hash-wasm";
 export const MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024;
 export const MAX_CONFIG_BYTES = 64 * 1024 * 1024;
 const CHUNK_BYTES = 256 * 1024;
-const SCAN_READ_BYTES = 2 * 1024 * 1024;
 const MAX_ENTRIES = 10000;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -119,9 +118,17 @@ export async function readProjectArchive(blob) {
           checksum = (updateCrc(-1, new Uint8Array(await file.arrayBuffer())) ^ -1) >>> 0;
         } else {
           const crc = await createCRC32();
-          for (let offset = 0; offset < file.size; offset += SCAN_READ_BYTES) {
-            signal?.throwIfAborted();
-            crc.update(new Uint8Array(await file.slice(offset, offset + SCAN_READ_BYTES).arrayBuffer()));
+          const reader = file.stream().getReader();
+          try {
+            while (true) {
+              signal?.throwIfAborted();
+              const { done, value } = await reader.read();
+              if (done) break;
+              crc.update(value);
+            }
+          } finally {
+            await reader.cancel();
+            reader.releaseLock();
           }
           checksum = Number.parseInt(crc.digest("hex"), 16);
         }

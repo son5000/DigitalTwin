@@ -54,7 +54,12 @@ function ProjectViewerContent({ projectId, requestedEquipmentId = null, operatio
         controller.abort();
         setResult({ error });
       });
-    return () => controller.abort();
+    const onPageHide = (event) => { if (!event.persisted) controller.abort(); };
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      controller.abort();
+    };
   }, [projectId, viewerSession, loading]);
   useEffect(() => {
     if (!localImport) return;

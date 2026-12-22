@@ -3,9 +3,9 @@ import { PROJECT_STORAGE_KEY, readProjects, roiStorageKey } from "./projectRepos
 import { activeSessionProject, captureSessionFiles, getSessionStorage, restoreSessionFiles } from "./projectSession.js";
 
 export function captureEditorSnapshot(base = window.localStorage) {
-  const storage = getSessionStorage(base), id = readProjects(base).activeId;
-  const keys = [LAYOUT_STORAGE_KEY, roiStorageKey(id), `${roiStorageKey(id)}:local`];
   const project = activeSessionProject(base);
+  const storage = getSessionStorage(base), id = project?.id ?? readProjects(base).activeId;
+  const keys = [LAYOUT_STORAGE_KEY, roiStorageKey(id), `${roiStorageKey(id)}:local`];
   return { id, revision: project?.savedRevision, files: project && captureSessionFiles(id),
     values: keys.map((key) => [key, storage.getItem(key)]) };
 }

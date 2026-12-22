@@ -1,4 +1,5 @@
 import { BufferGeometry, BufferAttribute, Color, LineBasicMaterial, MeshPhongMaterial, PointsMaterial, SRGBColorSpace, Vector3 } from "three";
+import { parseIndexedObj } from "./scanIndexedObj.js";
 
 // Scan twice: count first, then fill exact-sized typed buffers. Never retain
 // the complete OBJ text, a file-wide line array, or expandable JS vertex arrays.
@@ -61,6 +62,10 @@ function beginGroup(output, key, name, smooth, vertexColors) {
 }
 
 export async function parseObjStream(blob, objInfo) {
+  if (blob.size >= 8 * 1024 * 1024) {
+    const indexed = await parseIndexedObj(blob, objInfo, beginGroup);
+    if (indexed) return indexed;
+  }
   let vertexCount = 0, uvCount = 0, normalCount = 0, hasColors = false;
   let objectIndex = 0;
   const counts = new Map();

@@ -134,6 +134,28 @@ export function removeSessionProject(id, storage = window.localStorage) {
   return true;
 }
 export function sessionAsset(kind, id) { return files[kind].get(id)?.asset; }
+
+// The editor can keep unsaved work after leaving the route. Keep the archive
+// until no open session uses its model or texture slices.
+export function bindSessionArchive(assets, signal, release, onClose) {
+  function clean(event) {
+    if (event?.persisted) return;
+    if (event?.type !== "pagehide" && ["equipment", "textures"].some((kind) =>
+      assets[kind].some((asset) => sessionAsset(kind, asset.id) === asset))) return;
+    globalThis.window?.removeEventListener("project-session-changed", clean);
+    globalThis.window?.removeEventListener("pagehide", clean);
+    release();
+  }
+  function close() {
+    onClose?.();
+    globalThis.window?.addEventListener("project-session-changed", clean);
+    globalThis.window?.addEventListener("pagehide", clean);
+    clean();
+  }
+  if (signal.aborted) close();
+  else signal.addEventListener("abort", close, { once: true });
+}
+
 export function captureSessionFiles(owner) {
   return Object.fromEntries(Object.entries(files).map(([kind, records]) =>
     [kind, [...records.entries()].filter(([, record]) => record.owner === owner)]));

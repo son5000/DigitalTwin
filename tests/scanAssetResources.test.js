@@ -59,11 +59,13 @@ test("같은 줄의 복수 MTL 경로를 각각 탐색하고 평탄화된 파일
     ]);
     const { objInfo } = await parseScanSource({ type: "OBJ", blob: prepared.primary.blob });
     const withoutRescan = { ...prepared.primary, blob: { stream: () => assert.fail("unexpected OBJ re-read") } };
-    for (const resources of [prepared.resources, await inspectScanResources(prepared.record.files, withoutRescan, {
-      objInfo,
+    const references = {
       materialReference: prepared.bindingChanges.relatedSourceKey,
       textureReference: prepared.bindingChanges.textureSourceKey,
-    })]) {
+    };
+    const scene = await inspectScanResources(prepared.record.files, withoutRescan, { ...references, objInfo });
+    const panel = await inspectScanResources(prepared.record.files, { ...withoutRescan }, references);
+    for (const resources of [prepared.resources, scene, panel]) {
       assert.deepEqual(resources.materials.map(({ file }) => file.name), ["paint.mtl", "trim.mtl"]);
       assert.deepEqual(resources.usedImages.map((file) => file.name), ["paint.png", "trim.png"]);
       assert.deepEqual(resources.warnings, []);

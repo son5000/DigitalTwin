@@ -50,7 +50,7 @@ export async function uploadProjectAssets(projectId, layout, signal, { retry, on
   return [await uploadNativeAssetBundle(projectId, upload.archive, signal, undefined, upload.metadata)];
 }
 
-export async function loadProjectAssets(projectId, revision, layout, signal, assetManifest = [], { sessionOnly = false, onProgress } = {}) {
+export async function loadProjectAssets(projectId, revision, layout, signal, assetManifest = [], { sessionOnly = false, onProgress, onViewerFile } = {}) {
   assertProjectId(projectId);
   if (!Number.isInteger(revision) || revision < 1) throw new Error("프로젝트 버전을 확인해 주세요.");
   validateAssetManifest(assetManifest);
@@ -63,6 +63,7 @@ export async function loadProjectAssets(projectId, revision, layout, signal, ass
     };
     if (reference.kind === NATIVE_ASSET_KIND) {
       const { archive, manifest } = await downloadNativeArchive(reference, signal, {
+        onViewerFile: sessionOnly ? onViewerFile : undefined,
         onBytes: onProgress && ((bytes, length) => {
           const total = length || reference.size_bytes;
           if (total > 0) report(.7 * Math.min(1, bytes / total));
@@ -89,19 +90,24 @@ export async function loadProjectAssets(projectId, revision, layout, signal, ass
   }
   let restoredLayout = { ...layout, equipmentAssetBindings: bindings,
     observationConfig: { ...layout.observationConfig, equipmentAssetBindings: bindings } };
-  validateNativeAssets({ format: "digital-twin-assets", version: 2, assets });
+  // A single native archive was already checked above. Only combined or
+  // converted display assets need another cross-record ID and shape check.
+  const nativeOnly = assetManifest.length === 1 && assetManifest[0].kind === NATIVE_ASSET_KIND;
+  if (!nativeOnly) validateNativeAssets({ format: "digital-twin-assets", version: 2, assets });
   assertAssetsComplete(restoredLayout, assets);
   restoredLayout = await restoreRepresentativeImages(restoredLayout, assets.textures, signal);
   // The caller attaches verified model and texture slices to the open project
   // in one step. Only the shared custom catalogue needs its own repository.
   const sessionAssets = sessionOnly && assetManifest.some(({ kind }) => kind === NATIVE_ASSET_KIND)
     ? { equipment: assets.equipment, textures: assets.textures } : undefined;
-  if (sessionAssets && assetManifest.length === 1) {
+  if (sessionAssets && nativeOnly) {
     const ids = new Set(assets.textures.filter(({ id }) => /^representative-image-[a-f0-9]{64}$/.test(id)).map(({ id }) => id));
     sessionAssets.serverBundle = { projectId, revision, manifest: structuredClone(assetManifest), signature: assetSignature(assets, ids) };
   }
-  await restoreAssetRecords(sessionAssets ? { equipment: [], textures: [], custom: assets.custom } : assets,
-    { equipment: equipmentAssetRepository, textures: textureAssetRepository, custom: customAssetRepository }, signal);
+  if (!sessionAssets || assets.custom.length) {
+    await restoreAssetRecords(sessionAssets ? { equipment: [], textures: [], custom: assets.custom } : assets,
+      { equipment: equipmentAssetRepository, textures: textureAssetRepository, custom: customAssetRepository }, signal);
+  }
   if (assets.custom.length) setRuntimeCustomAssets(await customAssetRepository.list());
   signal?.throwIfAborted();
   Object.assign(layout, restoredLayout);
