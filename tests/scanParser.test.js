@@ -121,6 +121,48 @@ test("분할 OBJ 읽기는 음수 인덱스·UV·법선·재질·다각형을 �
   assert.deepEqual(streamed.box, old.box);
 });
 
+test("OBJ 본체 끝의 선분은 본체·상단 장치의 재질과 UV를 바꾸지 않는다", async () => {
+  const body = [
+    "mtllib 22.mtl", "o cabinet", "v 0 0 0", "v 1 0 0", "v 0 1 0",
+    "vt 0 0", "vt 1 0", "vt 0 1", "vn 0 0 1", "usemtl Material.001", "f 1/1/1 2/2/1 3/3/1",
+  ].join("\n");
+  const top = "o top\nusemtl Material.004\nf 1 2 3\nusemtl Material.003\nf 1/1 2/2 3/3";
+  const original = body + "\n" + "l 1 2\n".repeat(25) + top;
+  const { geometries, objInfo, transfers } = await parseScanSource({ type: "OBJ", blob: new Blob([original]) });
+  assert.deepEqual(objInfo, { materialLines: ["mtllib 22.mtl"], hasUv: true });
+  assert.deepEqual(geometries.map((g) => g.kind), ["Mesh", "LineSegments", "Mesh"]);
+  const [cabinet, lines, device] = structuredClone(geometries, { transfer: transfers });
+  assert.equal(lines.attributes.position.array.length, 25 * 2 * 3);
+  assert.equal(lines.attributes.normal, undefined);
+  assert.equal(lines.materials[0].type, "LineBasicMaterial");
+  assert.equal(cabinet.materials[0].name, "Material.001");
+  assert.deepEqual(device.materials.map((m) => m.name), ["Material.004", "Material.003"]);
+  const baseline = await parseScanSource({ type: "OBJ", blob: new Blob([body, "\n", top]) });
+  for (const [i, mesh] of [cabinet, device].entries()) {
+    assert.deepEqual(mesh.attributes, baseline.geometries[i].attributes);
+    assert.deepEqual(mesh.groups, baseline.geometries[i].groups);
+    assert.deepEqual(mesh.box, baseline.geometries[i].box);
+  }
+});
+
+test("OBJ 연속 선분과 점이 면 사이에 있어도 인덱스·재질 그룹을 독립적으로 유지한다", async () => {
+  const text = [
+    "v 0 0 0", "v 1 0 0", "v 1 1 0", "vt 0 0", "vt 1 0", "vt 1 1",
+    "usemtl panel", "f 1/1 2/2 3/3", "usemtl edge", "l -3/1 -2/2 -1/3", "p 2",
+    "usemtl trim", "f 3 2 1", "l 3 1",
+  ].join("\n");
+  const { geometries: [mesh, lines, points] } = await parseScanSource({ type: "OBJ", buffer: buffer(text) });
+  assert.deepEqual(mesh.materials.map((m) => m.name), ["panel", "trim"]);
+  assert.deepEqual(mesh.groups.map((g) => g.count), [3, 3]);
+  assert.deepEqual(lines.materials.map((m) => m.name), ["edge", "trim"]);
+  assert.deepEqual(lines.groups.map((g) => [g.start, g.count]), [[0, 4], [4, 2]]);
+  assert.deepEqual([...lines.attributes.position.array], [0,0,0, 1,0,0, 1,0,0, 1,1,0, 1,1,0, 0,0,0]);
+  assert.deepEqual([...lines.attributes.uv.array], [0,0, 1,0, 1,0, 1,1, 0,0, 0,0]);
+  assert.equal(points.kind, "Points");
+  assert.deepEqual([...points.attributes.position.array], [1, 0, 0]);
+  assert.equal(await parseObjStream(new Blob(["v 0 0 0\nv 1 0 0\nl 1 2"])), null);
+});
+
 test("OBJ 청크 경계·CRLF·연속 행과 정점 색상을 보존한다", async () => {
   const text = "o 색상\r\nv 0 0 0 1 0 0\r\nv 1 0 0 0 1 0\r\nv 0 1 0 0 0 1\r\nf 1 2 \\\r\n3\r\n";
   const bytes = new TextEncoder().encode(text);

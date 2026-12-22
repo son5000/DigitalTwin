@@ -40,7 +40,7 @@ export function parseScan(type, buffer, streamed = null) {
       sphere: { center: geometry.boundingSphere.center.toArray(), radius: geometry.boundingSphere.radius } });
   }
   if (streamed) {
-    streamed.forEach(({ geometry, materials }) => pack(geometry, "Mesh", materials));
+    streamed.forEach(({ geometry, kind, materials }) => pack(geometry, kind, materials));
   } else if (type === "OBJ") {
     const root = new OBJLoader().parse(new TextDecoder().decode(buffer));
     root.traverse((object) => {
@@ -66,6 +66,7 @@ export async function parseScanSource(data) {
       blob = await response.blob();
     } catch { throw new Error("MODEL_DOWNLOAD_FAILED"); }
   }
+  if (data.type === "OBJ" && !blob && data.buffer) blob = new Blob([data.buffer]);
   const objInfo = data.type === "OBJ" && blob ? { materialLines: [], hasUv: false } : null;
   const streamed = objInfo ? await parseObjStream(blob, objInfo) : null;
   return { ...parseScan(data.type, streamed ? null : data.buffer ?? await blob.arrayBuffer(), streamed), objInfo };
