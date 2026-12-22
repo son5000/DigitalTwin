@@ -1,6 +1,8 @@
 ﻿# 문서 안내
 
-정리 기준일 **2026-12-17**. 문서 33개를 주제별로 분류했다. 이 파일은 각 문서의 용도와 읽는 순서를 안내하는 전체 목록이다.
+정리 기준일 **2026-12-22**. 문서 36개를 주제별로 분류했다. 이 파일은 각 문서의 용도와 읽는 순서를 안내하는 전체 목록이다.
+
+**2026-12-22** [센서 정렬·빠른 배치와 Windows 현장 설치](integration/editor-sensor-offline-2026-12-22.md). 센서 위치를 축별로 맞추는 예시, USB 설치와 오류 확인, 오프라인 프로젝트 보관 절차를 정리했다.
 
 **2026-12-17** [센서 연결·영상 자산·가상 카메라와 ROI 연동 안내](integration/sensor-camera-roi-handoff-2026-12-17.md). 기능별 장치 ID와 이미지 출처, 삭제 후 최신 저장본에서 확인할 항목을 정리했다.
 
@@ -33,7 +35,7 @@
 
 | 폴더 | 내용 | 문서 수 |
 |---|---|---:|
-| `integration/` | 현재 연동 상황, 차이점, 백엔드 전달 사항 | 8 |
+| `integration/` | 현재 연동 상황, 현장 설치, 백엔드 전달 사항 | 11 |
 | `api/` | 프로젝트·센서·운영 기능별 요청·응답 계약 | 9 |
 | `monitoring/` | 센서·영상·ROI의 도메인 계약 | 4 |
 | `viewer/` | 구성 저장·복원과 프로젝트 번들의 전체 설계 | 2 |
@@ -49,12 +51,13 @@
 
 ### 연동 현황 — `integration/`
 
-[sensor-camera-roi-handoff-2026-12-17.md](integration/sensor-camera-roi-handoff-2026-12-17.md)에서 기능별 연결과 가상 카메라·ROI 삭제 반영 기준을 확인한다.
-
-최신 ZIP 가져오기·명시적 서버 저장 적용 결과: [zip-import-persistence-integration.md](integration/zip-import-persistence-integration.md). BE 전달서 v1.0과의 차이, 상세 실패 진단, 재시도, 원문 보존 및 운영 CORS 확인을 기록한다.
-
 | 파일 | 정의하는 내용 / 언제 보는가 | 관리 |
 |---|---|---|
+| [editor-sensor-offline-2026-12-22.md](integration/editor-sensor-offline-2026-12-22.md) | 센서 정렬·빠른 배치, 현장 설치와 오프라인 보관 절차 | 수동 관리 |
+| [sensor-live-handoff-2026-12-21.md](integration/sensor-live-handoff-2026-12-21.md) | 고압차단기반 센서 연동 확인 결과와 담당자 확인 사항 | 수동 관리 |
+| [thermal-raw-handoff-2026-12-21.md](integration/thermal-raw-handoff-2026-12-21.md) | Thermal Master P1 열화상 RAW 연동 확인 결과 | 수동 관리 |
+| [sensor-camera-roi-handoff-2026-12-17.md](integration/sensor-camera-roi-handoff-2026-12-17.md) | 기능별 연결과 가상 카메라·ROI 삭제 반영 기준 | 수동 관리 |
+| [zip-import-persistence-integration.md](integration/zip-import-persistence-integration.md) | ZIP 가져오기·명시적 서버 저장과 BE 전달서 v1.0의 차이, 상세 실패 진단, 재시도, 원문 보존 및 운영 CORS 확인 | 수동 관리 |
 | [backend-api-coverage.md](integration/backend-api-coverage.md) | 프론트 호출과 백엔드 API의 대응 관계, 미연결·누락·협의 항목. 전체 구현 범위를 점검할 때 본다. | 수동 관리 |
 | [database-schema-compatibility-review-2026-12-04.md](integration/database-schema-compatibility-review-2026-12-04.md) | 제공 PostgreSQL DDL과 FE 저장·복원 흐름의 호환성 검토. 백엔드·DB 담당자 확인 요청, 매핑표, 미실행 SQL 보완 후보와 후속 인수 기준. | 수동 관리 |
 | [backend-api-integration.md](integration/backend-api-integration.md) | API 주소·환경 설정, 응답 처리, 연결 방식과 제한. 로컬/배포 환경의 연동을 설정할 때 본다. | 수동 관리 |

@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { getEnclosureDoorEntries, getEnclosureScanSlot, getSensorMountSurfaces, getSensorMountPose, sensorRotationTowardEquipment } from "../model/equipmentEnclosure";
 import NumericField from "./NumericField";
+import SensorPositionShortcuts from "./SensorPositionShortcuts";
+import { sensorPlacementArea } from "../model/sensorPlacement.js";
 import { getEquipmentCoordinateFrame, modelToReference, modelToScanSlot, referenceToModel, scanSlotToModel } from "../model/equipmentCoordinateFrame.js";
 import { equipmentReferenceLabel, referencePositionToSensor, referenceSpaces, sensorReference, spaceReferenceLabel } from "../model/sensorReference.js";
 import styles from "./MonitoringSettingsPanel.module.css";
@@ -30,6 +32,9 @@ export default function SensorMountFields({ equipment, sensor, onChange }) {
   const position = useReference && reference.position ? reference.position
     : sensor.mountMode === "WORLD" && !mount ? sensor.position : modelToReference(pose?.position ?? sensor.position, frame);
   function update(changes) { onChange(sensor.id, changes); }
+  const area = sensorPlacementArea(sensor, equipment, reference);
+  const shortcuts = area ? <SensorPositionShortcuts area={area} onChange={update} />
+    : reference.position && <p className={styles.help}>빠른 배치를 사용하려면 설치 위치와 겹치는 기준 공간을 선택하세요.</p>;
   function setPosition(axis, value) {
     const next = { ...position, [axis]: value };
     const point = useReference ? referencePositionToSensor(next, reference, sensor, equipment)
@@ -99,6 +104,7 @@ export default function SensorMountFields({ equipment, sensor, onChange }) {
     {mount ? <>
       <label className={styles.field}><span>부착면</span><select value={mount.surfaceId} onChange={(event) => attach(event.target.value)}>{!pose && <option value={mount.surfaceId}>부착면을 다시 선택하세요</option>}{surfaces.map((surface) => <option value={surface.id} key={surface.id}>{surface.label}</option>)}</select></label>
       {pose ? <>
+        {shortcuts}
         <p className={styles.help}>선택한 부착면을 정면에서 본 왼쪽 아래 기준입니다. 방향은 선택한 면을 기준으로 조절합니다.</p>
         <NumericField displayPrecision={1} label="왼쪽 끝에서 X" unit="cm" min={0} step={.1} value={mount.u * 100} onChange={(u) => update({ surfaceMount: { ...mount, u: Math.max(0, Math.min(pose.surface.width, u / 100)) } })} />
         <NumericField displayPrecision={1} label="아래쪽 끝에서 Y" unit="cm" min={0} step={.1} value={mount.v * 100} onChange={(v) => update({ surfaceMount: { ...mount, v: Math.max(0, Math.min(pose.surface.height, v / 100)) } })} />
@@ -113,6 +119,7 @@ export default function SensorMountFields({ equipment, sensor, onChange }) {
         <optgroup label="캐비넷 면">{slotOptions.filter(({ slot }) => slot.kind === "FACE").map(({ label, slot }) => <option key={slot.id} value={slot.id}>{label}</option>)}</optgroup>
       </select></label>
       {activeSlot ? <>
+        {shortcuts}
         {sensor.referenceKey && !pose?.adjusted ? <>
           <p className={styles.help}>선택한 기준점에서 센서 중심까지의 좌표입니다. 안쪽은 −Z입니다.</p>
           {coordinateFields}
@@ -126,6 +133,7 @@ export default function SensorMountFields({ equipment, sensor, onChange }) {
         <p className={styles.help}>현장 치수로 대략 배치합니다. 신호 위치를 검증한 뒤 센서 방향과 위치를 보정하세요.</p>
       </> : <p role="alert">연결된 설치 기준을 찾을 수 없습니다. 서랍 또는 캐비넷 면을 다시 선택하세요.</p>}
     </> : <>
+      {shortcuts}
       <p className={styles.help}>{useReference ? "선택한 기준점에서 센서 중심까지의 좌표를 입력하세요." : sensor.mountMode === "WORLD" ? "월드 좌표로 설치 위치를 입력하세요." : "설비 기준으로 설치 위치를 입력하세요."}</p>
       {coordinateFields}
       {!surfaces.length && <p className={styles.help}>내벽·문에 부착하려면 2단계에서 캐비넷 외관을 구성하세요.</p>}

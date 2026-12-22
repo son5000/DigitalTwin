@@ -30,6 +30,20 @@ export function getSensorCapabilities(sensor = {}) {
 export function sensorCapabilityLabel(sensor) {
   return getSensorCapabilities(sensor).map((value) => SENSOR_CAPABILITIES[value]).join(" · ") || "기능 미지정";
 }
+
+const sensorGroups = Object.keys(SENSOR_DEVICE_CAPABILITIES);
+const sensorNameOrder = new Intl.Collator("ko", { numeric: true, sensitivity: "base" });
+
+export function sortSensorsForEditing(sensors, direction = "asc") {
+  const sign = direction === "desc" ? -1 : 1;
+  // Keep each sensor in its first device group, even when it has several capabilities.
+  return sensors.map((sensor) => {
+    const kind = getSensorCapabilities(sensor).find((value) => sensorGroups.includes(value));
+    return { sensor, group: kind ? sensorGroups.indexOf(kind) : sensorGroups.length };
+  }).sort((a, b) => a.group - b.group || sign * sensorNameOrder.compare(a.sensor.name ?? "", b.sensor.name ?? ""))
+    .map(({ sensor }) => sensor);
+}
+
 export function sensorHasImaging(sensor) {
   return getSensorCapabilities(sensor).some((value) => ["VISION", "THERMAL"].includes(value));
 }

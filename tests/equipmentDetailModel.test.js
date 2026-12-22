@@ -15,8 +15,33 @@ import {
   normalizeEquipmentDetailSnapshot,
   normalizeSensorBinding,
   sensorCapabilityLabel,
+  sortSensorsForEditing,
   unitScale,
 } from "../src/features/digitalTwin/editor/model/equipmentDetailModel.js";
+
+test("편집할 센서는 초음파·열화상·비전 순서를 유지하고 종류별 이름과 번호를 정렬한다", () => {
+  const sensors = Object.freeze([
+    { id: "t10", deviceKind: "THERMAL", name: "열화상 10" },
+    { id: "v2", sensorType: "CAMERA", name: "비전 2" },
+    { id: "u12", capabilities: ["ULTRASOUND"], name: "초음파 12" },
+    { id: "t2", capabilities: ["THERMAL", "VISION"], name: "열화상 2" },
+    { id: "v1", capabilities: ["VISION"], name: "비전 1" },
+    { id: "u3", deviceKind: "ULTRASONIC", name: "초음파 3" },
+  ]);
+  const ids = (direction) => sortSensorsForEditing(sensors, direction).map(({ id }) => id);
+  assert.deepEqual(ids(), ["u3", "u12", "t2", "t10", "v1", "v2"]);
+  assert.deepEqual(ids("desc"), ["u12", "u3", "t10", "t2", "v2", "v1"]);
+});
+
+test("센서 이름이 같으면 등록 순서를 유지하고 미지정 기능은 마지막에 표시한다", () => {
+  const unknown = { id: "legacy", name: "기타", capabilities: ["GAUGE"] };
+  const first = { id: "one", name: "실내", capabilities: ["VISION", "THERMAL"] };
+  const second = { ...first, id: "two" };
+  const thermal = { id: "t", name: "입구", capabilities: ["THERMAL"] };
+  for (const direction of ["asc", "desc"]) {
+    assert.deepEqual(sortSensorsForEditing([unknown, first, thermal, second], direction), [thermal, first, second, unknown]);
+  }
+});
 
 test("센서 복수 기능과 방향을 저장·복원하고 서버 정합 요청에 전달한다", () => {
   const sensor = normalizeSensorBinding({ id: "B1", serverSensorId: "S1", serialNumber: "SERIAL1", equipmentIds: ["E1"],

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:windows": "npm --prefix desktop run build",
     "lint": "eslint .",
     "test": "node --test tests",
     "thumbnails": "node scripts/generate-object-thumbnails.mjs",

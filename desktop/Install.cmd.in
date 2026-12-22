@@ -1,0 +1,69 @@
+@echo off
+setlocal EnableExtensions DisableDelayedExpansion
+chcp 65001 >nul
+title checkD - USB Setup
+set "INPUT_MSI=%~dp0@MSI@"
+set "SETUP_DIR=%LOCALAPPDATA%\Checklab\checkD-Setup"
+set "LOCAL_MSI=%SETUP_DIR%\@MSI@"
+set "EXPECTED=@SHA256@"
+set "LOG=%SETUP_DIR%\install.log"
+set "PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
+
+echo [1/3] USB 배포 파일을 확인합니다.
+if not exist "%INPUT_MSI%" goto missing
+set "CHECK_FILE=%INPUT_MSI%"
+call :verify
+if errorlevel 2 goto checkError
+if errorlevel 1 goto sourceError
+
+echo [2/3] PC에 복사하고 원본과 비교합니다.
+if not exist "%SETUP_DIR%\" mkdir "%SETUP_DIR%"
+if not exist "%SETUP_DIR%\" goto copyError
+if /i not "%INPUT_MSI%"=="%LOCAL_MSI%" copy /b /y "%INPUT_MSI%" "%LOCAL_MSI%" >nul
+if errorlevel 1 goto copyError
+set "CHECK_FILE=%LOCAL_MSI%"
+call :verify
+if errorlevel 2 goto checkError
+if errorlevel 1 goto copyError
+if /i "%~1"=="--verify-only" exit /b 0
+
+echo [3/3] 파일이 원본과 일치합니다. Windows Installer를 시작합니다.
+"%SystemRoot%\System32\msiexec.exe" /i "%LOCAL_MSI%" /passive /norestart /L*v "%LOG%"
+set "RESULT=%ERRORLEVEL%"
+if "%RESULT%"=="0" goto success
+if "%RESULT%"=="3010" goto restart
+echo Windows 설치 오류 코드 %RESULT%
+echo 설치 기록: "%LOG%"
+goto failed
+
+:verify
+"%PS%" -NoLogo -NoProfile -NonInteractive -Command "try { Import-Module ($PSHOME + '\Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1') -ErrorAction Stop; $h = (Get-FileHash -LiteralPath $env:CHECK_FILE -Algorithm SHA256 -ErrorAction Stop).Hash; if ($h -ne $env:EXPECTED) { exit 1 }; exit 0 } catch { Write-Output $_.Exception.Message; exit 2 }"
+if "%ERRORLEVEL%"=="1" exit /b 1
+if not "%ERRORLEVEL%"=="0" exit /b 2
+exit /b 0
+
+:missing
+echo Install.cmd와 @MSI@ 파일을 같은 폴더에 두세요.
+goto failed
+:sourceError
+echo 원본과 다른 파일입니다. 설치를 중단했습니다.
+echo 배포 폴더 전체를 다시 복사하세요. 문제가 반복되면 다른 USB를 사용하세요.
+goto failed
+:checkError
+echo 파일을 읽거나 SHA-256 검사를 실행할 수 없습니다. USB 연결과 PowerShell 사용 권한을 확인하세요.
+goto failed
+:copyError
+echo PC로 복사하지 못했거나 복사본이 일치하지 않습니다. 디스크 여유 공간과 쓰기 권한을 확인하세요.
+:failed
+if /i not "%~1"=="--verify-only" pause
+exit /b 1
+
+:restart
+echo 설치를 마치려면 PC를 재시작하세요.
+pause
+exit /b 3010
+
+:success
+echo 설치가 완료되었습니다. 바탕화면의 checkD 현장용 아이콘을 실행하세요.
+pause
+exit /b 0

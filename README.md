@@ -53,12 +53,15 @@ npm run dev
 
 터미널에 표시되는 로컬 주소를 브라우저에서 열어 편집기를 사용할 수 있습니다.
 
+인터넷이 없는 Windows 현장에서는 [checkD 현장용 설치 안내](desktop/README.md)를 따르세요. [센서 정렬·빠른 배치와 오프라인 작업 보관](docs/integration/editor-sensor-offline-2026-12-22.md)에서 배치 예시와 프로젝트 ZIP 보관 절차를 확인할 수 있습니다.
+
 ## 명령어
 
 | 명령어 | 설명 |
 | --- | --- |
 | `npm run dev` | 개발 서버를 실행합니다. |
 | `npm run build` | 배포용 결과물을 생성합니다. |
+| `npm run build:windows` | Windows x64에서 현장용 MSI와 USB 설치 폴더를 생성합니다. 먼저 `npm --prefix desktop ci`로 의존성을 설치하세요. |
 | `npm run lint` | ESLint로 코드를 검사합니다. |
 | `npm run preview` | 빌드 결과를 로컬에서 미리 봅니다. |
 

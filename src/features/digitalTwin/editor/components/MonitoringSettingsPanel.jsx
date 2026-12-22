@@ -11,7 +11,7 @@ import { flipSensorRotation } from "../three/sensorCamera";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import {
-  SENSOR_DEVICE_CAPABILITIES, getSensorCapabilities, sensorCapabilityLabel, sensorHasImaging, getSensorMarkerDiameter,
+  SENSOR_DEVICE_CAPABILITIES, getSensorCapabilities, sensorCapabilityLabel, sensorHasImaging, getSensorMarkerDiameter, sortSensorsForEditing,
 } from "@/features/digitalTwin/editor/model/equipmentDetailModel";
 import { UNIFIED_EQUIPMENT_TEMPLATE_MAP } from "@/features/digitalTwin/editor/constants/unifiedEquipmentCatalog";
 import { CloseIcon } from "@/components/icons";
@@ -50,6 +50,7 @@ export default function MonitoringSettingsPanel({
   workspaceViewControllerRef, cameraController, onUpdateEquipment, onUploadAssetFiles, onTexturePendingChange, viewerPreset, onEquipmentRepresentationChange, onViewerPresetChange, onStartInitialViewFraming, onRequestSave, saveDisabled = false, uploadNotice, onClose,
 }) {
   const [sensorCount, setSensorCount] = useState(1);
+  const [sensorSort, setSensorSort] = useState("asc");
   const [applyHeatmapToAll, setApplyHeatmapToAll] = useState(true);
   const [requestedSensorSection, setSensorSection] = useState("TEXTURE");
   const sensorSection = isImageOnlyBinding(sensorSelection) && ["PLACEMENT", "HEATMAP"].includes(requestedSensorSection) ? "CONNECTION" : requestedSensorSection;
@@ -66,12 +67,14 @@ export default function MonitoringSettingsPanel({
   const [cameraNotice, setCameraNotice] = useState("");
   const [observationCameraId, setObservationCameraId] = useState("");
   const sensorSelectRef = useRef(null);
+  const sensorSelectId = useId();
   const previousProjectName = useRef(projectName);
   const panelRef = useRef(null);
   const errorId = useId();
   const selectedEquipment = equipment.find((item) => item.id === selectedEquipmentId) ?? null;
   const scopedAssets = useMemo(() => assetBindings.filter((item) => item.equipmentId === selectedEquipment?.id), [assetBindings, selectedEquipment?.id]);
   const scopedSensors = useMemo(() => sensorBindings.filter((item) => item.equipmentIds.includes(selectedEquipment?.id)), [selectedEquipment?.id, sensorBindings]);
+  const sensorOptions = useMemo(() => sortSensorsForEditing(scopedSensors, sensorSort), [scopedSensors, sensorSort]);
   const scopedPoints = useMemo(() => observationPoints.filter((item) => item.equipmentId === selectedEquipment?.id), [observationPoints, selectedEquipment?.id]);
   const reviewEquipmentId = selectedEquipment?.id;
   const reviewStep = selectedEquipment ? getEquipmentSetup(selectedEquipment, scopedAssets).currentStep : null;
@@ -277,11 +280,23 @@ export default function MonitoringSettingsPanel({
     </div> : null}
 
     {tab === "SENSOR" ? <div className={styles.content}>
-      <label className={styles.field}><span>편집할 센서 · {scopedSensors.length}개</span><select ref={sensorSelectRef} value={selectedSensor?.id ?? ""} onChange={(event) => { onSelectSensor(event.target.value); setSensorRemovalNotice(""); }}><option value="" disabled>센서를 선택하세요</option>{scopedSensors.map((sensor) => <option key={sensor.id} value={sensor.id}>{sensor.name} · {sensorCapabilityLabel(sensor)}</option>)}</select></label>
+      <div className={styles.field}>
+        <div className={styles.sensorPickerHeader}>
+          <label htmlFor={sensorSelectId}>편집할 센서 · {sensorOptions.length}개</label>
+          <div className={styles.sensorSort} role="group" aria-label="센서 종류별 이름 정렬">
+            <button type="button" aria-pressed={sensorSort === "asc"} onClick={() => setSensorSort("asc")}>오름차순</button>
+            <button type="button" aria-pressed={sensorSort === "desc"} onClick={() => setSensorSort("desc")}>내림차순</button>
+          </div>
+        </div>
+        <select id={sensorSelectId} ref={sensorSelectRef} value={selectedSensor?.id ?? ""} onChange={(event) => { onSelectSensor(event.target.value); setSensorRemovalNotice(""); }}>
+          <option value="" disabled>센서를 선택하세요</option>
+          {sensorOptions.map((sensor) => <option key={sensor.id} value={sensor.id}>{sensor.name} · {sensorCapabilityLabel(sensor)}</option>)}
+        </select>
+      </div>
       {selectedSensor && onRemoveMonitoringItems && <button type="button" className={styles.sensorRemoveAction} onClick={() => {
         if (!onRemoveMonitoringItems({ sensorId: selectedSensor.id },
           (plan) => confirmRemoval(`‘${selectedSensor.name}’ 센서와 연결된 구성을 삭제할까요?`, plan))) return;
-        onSelectSensor(scopedSensors.find((sensor) => sensor.id !== selectedSensor.id)?.id ?? null);
+        onSelectSensor(sensorOptions.find((sensor) => sensor.id !== selectedSensor.id)?.id ?? null);
         setStepError(null);
         setSensorRemovalNotice(`‘${selectedSensor.name}’ 센서를 제거했습니다. 변경 사항은 프로젝트를 저장해 보관하세요.`);
         sensorSelectRef.current?.focus();

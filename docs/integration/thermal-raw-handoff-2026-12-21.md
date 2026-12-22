@@ -1,4 +1,4 @@
-# Thermal Master P1 열화상 RAW 연동 확인
+﻿# Thermal Master P1 열화상 RAW 연동 확인
 
 작성일 **2026-12-21** · 대상 센서 영상 API 담당자
 
