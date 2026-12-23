@@ -32,7 +32,7 @@ export default function InstallAppButton() {
     catch { setHelpOpen(true); }
     finally { setBusy(false); }
   }
-  if (installed) return null;
+  if (installed || import.meta.env.MODE === "desktop") return null;
   return <><button type="button" className={styles.button} disabled={busy} onClick={install}>
     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v5h14v-5" /></svg>
     {busy ? "설치 확인 중…" : "앱 설치"}</button>{helpOpen && <InstallHelp onClose={() => setHelpOpen(false)} />}</>;

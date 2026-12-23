@@ -1,6 +1,7 @@
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { SRGBColorSpace, TextureLoader } from "three";
 import { disposeObject3D } from "./disposeObject3D.js";
+import { prepareGltfDisplayTextures } from "./gltfTextureDisplay.js";
 
 export function validateGltfResources(data, memberNames = []) {
   const view = new DataView(data);
@@ -45,6 +46,7 @@ export async function loadStoredGltf(source, manager, displayMaterials = [], sig
         material.needsUpdate = true;
       }
     }
+    prepareGltfDisplayTextures(gltf.scene);
     signal?.throwIfAborted();
     let vertices = 0;
     gltf.scene.traverse((object) => { vertices += object.geometry?.getAttribute("position")?.count ?? 0; });

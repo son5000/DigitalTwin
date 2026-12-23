@@ -11,7 +11,7 @@ function getInitialTheme() {
     return savedTheme;
   }
 
-  return EDITOR_THEMES.LIGHT;
+  return EDITOR_THEMES.DARK;
 }
 
 export default function useEditorTheme() {

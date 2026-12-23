@@ -14,6 +14,8 @@ test("GET encodes the server ID and rejects mismatched or malformed snapshots", 
   });
   assert.equal(result.revision, 0);
   assert.equal(result.data.preferences, undefined);
+  const { profile, ...withoutProfile } = emptyOperations();
+  assert.deepEqual(validateOperationsSnapshot(snapshot(withoutProfile), "server/id").data.profile, {});
   assert.throws(() => validateOperationsSnapshot(snapshot({ ...emptyOperations(), assets: [{ id: "broken", name: null }] }), "server/id"));
   assert.throws(() => validateOperationsSnapshot(snapshot({ ...emptyOperations(), assets: [{ id: "broken", name: "자산", history: [null] }] }), "server/id"));
   assert.throws(() => validateOperationsSnapshot(snapshot(), "local"));
@@ -38,7 +40,7 @@ test("record updates send only editable fields and use authoritative returned hi
   assert.equal(result.data.assets[0].history[0].actor, "authenticated");
 });
 
-test("contacts, tickets, reports, notifications and profile have distinct commands", () => {
+test("contacts, tickets, reports and notifications have distinct commands without profile editing", () => {
   const previous = emptyOperations();
   const person = saveOperationRecord(previous, "people", { name: "AS", kind: "AS센터", archived: true });
   assert.match(createOperationsCommand(previous, person).path, /^\/people\//);
@@ -53,7 +55,7 @@ test("contacts, tickets, reports, notifications and profile have distinct comman
   const notified = { ...previous, notifications: [{ id: "server-alarm", status: "미확인" }] };
   assert.deepEqual(createOperationsCommand(notified, updateNotification(notified, "server-alarm", "확인", "forged")).record, { status: "확인", note: "" });
   assert.throws(() => createOperationsCommand(previous, notified));
-  assert.equal(createOperationsCommand(previous, { ...previous, profile: { name: "표시명", isAdmin: true } }).record.isAdmin, undefined);
+  assert.throws(() => createOperationsCommand(previous, { ...previous, profile: { name: "표시명" } }));
   assert.throws(() => createOperationsCommand(person, previous));
 });
 
@@ -122,16 +124,16 @@ test("validation rejection allows correction; successful mutation uses server re
   let reject = true;
   const store = remote(storage(), { load: async () => ({ data: emptyOperations(), revision: 0 }), save: async () => {
     if (reject) throw Object.assign(new Error("validation"), { status: 422 });
-    return { data: { ...emptyOperations(), profile: { name: "server normalized" } }, revision: 1 };
+    return { data: { ...emptyOperations(), assets: [{ id: "fan", name: "서버 자산" }] }, revision: 1 };
   } });
   await store.reload();
-  const update = (data) => ({ ...data, profile: { name: "input" } });
+  const update = (data) => saveOperationRecord(data, "assets", { id: "fan", name: "팬", status: "정상" });
   assert.equal(await store.change(update), false);
   assert.match(store.snapshot().error, /입력한 내용/);
   assert.doesNotMatch(store.snapshot().error, /validation/);
   assert.equal(store.snapshot().ready, true);
   reject = false;
-  assert.equal((await store.change(update)).profile.name, "server normalized");
+  assert.equal((await store.change(update)).assets[0].name, "서버 자산");
   assert.equal(store.snapshot().revision, 1);
 });
 

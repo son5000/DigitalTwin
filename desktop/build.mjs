@@ -26,7 +26,24 @@ await build({
         '@font-face{font-family:"Pretendard";font-weight:100 900;font-display:swap;src:url("/desktop/node_modules/pretendard/dist/web/variable/woff2/PretendardVariable.woff2") format("woff2")}');
     },
     transformIndexHtml() {
-      return [{ tag: "script", attrs: { src: "/checkd-config.js" }, injectTo: "head-prepend" }];
+      return [
+        { tag: "script", attrs: { src: "/checkd-config.js" }, injectTo: "head-prepend" },
+        { tag: "style", children: `
+          #checkd-titlebar { position: fixed; top: 0; left: 0; right: 0; height: 32px;
+            background: #123d8d; color: white; display: flex; align-items: center;
+            padding: 0 12px; font: 500 13px "Pretendard", sans-serif;
+            -webkit-app-region: drag; user-select: none; }
+          #root { position: absolute; top: 32px; left: 0; right: 0; }
+        `, injectTo: "head" },
+        { tag: "div", attrs: { id: "checkd-titlebar", "aria-hidden": "true" }, children: "checkD", injectTo: "body-prepend" },
+      ];
+    },
+    generateBundle(_, bundle) {
+      for (const asset of Object.values(bundle)) {
+        if (asset.type === "asset" && asset.fileName.endsWith(".css") && typeof asset.source === "string") {
+          asset.source = asset.source.replace(/100dvh/g, "calc(100dvh - 32px)").replace(/100vh/g, "calc(100vh - 32px)");
+        }
+      }
     },
   }],
 });

@@ -189,7 +189,7 @@ export default function ProjectsPage() {
       <Brand />
       <div className={styles.headerActions}>
         <InstallAppButton />
-        <a href="/" onClick={(event) => { event.preventDefault(); navigateTo("/"); }}><ArrowLeftIcon size={16} />홈으로</a>
+        {import.meta.env.MODE !== "desktop" && <a href="/" onClick={(event) => { event.preventDefault(); navigateTo("/"); }}><ArrowLeftIcon size={16} />홈으로</a>}
         <button type="button" className={styles.themeToggle} onClick={toggleTheme} aria-label={themeLabel} title={themeLabel}>
           {dark ? <MoonIcon size={18} /> : <SunIcon size={18} />}
         </button>

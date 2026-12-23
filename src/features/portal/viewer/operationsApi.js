@@ -5,7 +5,6 @@ const fields = {
   assets: ["name", "location", "locationId", "worldKey", "code", "model", "status", "managerId", "centerId", "inspectionDate", "warrantyDate", "note"],
   people: ["kind", "name", "company", "role", "phone", "email", "hours", "targets", "note", "archived"],
   tickets: ["title", "assetId", "locationId", "priority", "status", "managerId", "centerId", "dueDate", "description", "resolution", "notificationId"],
-  profile: ["name", "department", "role", "phone", "email"],
 };
 const pick = (record, keys) => Object.fromEntries(keys.filter((key) => record[key] !== undefined).map((key) => [key, record[key]]));
 const records = (items, collection) => Array.isArray(items) && items.every((item) => isRecord(item) && typeof item.id === "string" && item.id
@@ -17,12 +16,12 @@ const records = (items, collection) => Array.isArray(items) && items.every((item
 export function validateOperationsSnapshot(result, projectId, baseRevision = -1) {
   if (!isRecord(result) || result.projectId !== projectId || !Number.isSafeInteger(result.revision) || result.revision < 0
     || result.revision <= baseRevision || !isRecord(result.operations) || result.operations.version !== 1
-    || OPERATION_COLLECTIONS.some((key) => !records(result.operations[key], key)) || !isRecord(result.operations.profile)
+    || OPERATION_COLLECTIONS.some((key) => !records(result.operations[key], key))
     || result.operations.reports.some((report) => ["assets", "tickets", "notifications"].some((key) => !records(report[key], key)))
     || result.operations.people.some((person) => person.targets !== undefined && (!Array.isArray(person.targets) || person.targets.some((id) => typeof id !== "string")))) {
     throw new Error("운영 데이터 응답 형식 또는 버전을 확인해 주세요.");
   }
-  return { revision: result.revision, data: { version: 1, ...Object.fromEntries(OPERATION_COLLECTIONS.map((key) => [key, result.operations[key]])), profile: result.operations.profile } };
+  return { revision: result.revision, data: { version: 1, ...Object.fromEntries(OPERATION_COLLECTIONS.map((key) => [key, result.operations[key]])), profile: isRecord(result.operations.profile) ? result.operations.profile : {} } };
 }
 
 export function operationsPath(projectId) {
@@ -52,7 +51,7 @@ export function createOperationsCommand(previous, next) {
       } else changes.push({ method: "PUT", path: `/${collection}/${encodeURIComponent(record.id)}`, record: pick(record, fields[collection]) });
     }
   }
-  if (JSON.stringify(previous.profile) !== JSON.stringify(next.profile)) changes.push({ method: "PUT", path: "/me", record: pick(next.profile, fields.profile) });
+  if (JSON.stringify(previous.profile) !== JSON.stringify(next.profile)) throw new Error("운영자 프로필은 운영대장에서 수정할 수 없습니다.");
   if (changes.length !== 1) throw new Error("한 번에 하나의 운영 항목만 저장하세요.");
   return changes[0];
 }

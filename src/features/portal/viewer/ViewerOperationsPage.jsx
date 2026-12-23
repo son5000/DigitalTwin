@@ -36,7 +36,7 @@ export default function ViewerOperationsPage(props) {
   return <OperationsContent {...props} />;
 }
 
-function OperationsContent({ active, initialRecord = null, onClose, onNavigate, operations, assets, locations, projectName, onLocate, settings, operatorName, embedded = false, assetContext = null, singleRecord = false, onDirtyChange, onSaved, onCancel }) {
+function OperationsContent({ active, initialRecord = null, onClose, onNavigate, operations, assets, locations, projectName, onLocate, settings, embedded = false, assetContext = null, singleRecord = false, onDirtyChange, onSaved, onCancel }) {
   const headingRef = useRef(null);
   const dirtyRef = useRef(false);
 
@@ -51,7 +51,7 @@ function OperationsContent({ active, initialRecord = null, onClose, onNavigate, 
   const [notice, setNotice] = useState("");
   const [formVersion, setFormVersion] = useState(0);
   const { data, change, error } = operations;
-  const actor = data.profile.name || operatorName || "운영자";
+  const actor = "운영자";
   useEffect(() => {
     headingRef.current?.focus();
     const protectDraft = (event) => {
@@ -229,9 +229,6 @@ function OperationsContent({ active, initialRecord = null, onClose, onNavigate, 
           </section>
         </div>
       </>}
-      {active === "profile" && <section className={styles.settings}><h2>내 운영자 정보</h2><p className={styles.hint}>{operations.mode === "SERVER" ? "로그인한 사용자의 운영 연락처입니다. 처리 이력의 작성자와 권한은 서버가 인증한 계정으로 기록합니다." : "이름은 로컬 처리 이력에 사용됩니다. 로그인 계정이나 권한을 변경하지 않습니다."}</p><form className={styles.form} onChange={() => markDirty(true)} onSubmit={(event) => { event.preventDefault(); const profile = Object.fromEntries([...new FormData(event.currentTarget)].map(([key, value]) => [key, value.trim()])); persist((current) => { if (!profile.name) throw new Error("표시 이름을 입력하세요."); return { ...current, profile }; }); }}>
-        <Field label="표시 이름 *" name="name" defaultValue={data.profile.name || operatorName} required maxLength={80} /><Field label="부서" name="department" defaultValue={data.profile.department} maxLength={100} /><Field label="직무" name="role" defaultValue={data.profile.role} maxLength={100} /><Field label="연락처" name="phone" type="tel" defaultValue={data.profile.phone} maxLength={60} /><Field label="이메일" name="email" type="email" defaultValue={data.profile.email} maxLength={160} /><button className={styles.primary} type="submit">내 정보 저장</button>
-      </form></section>}
       {active === "settings" && <SettingsWorkspace settings={settings} onSave={persist} onDirtyChange={markDirty} onBeforeNavigate={leave} />}
       </fieldset>
     </div>

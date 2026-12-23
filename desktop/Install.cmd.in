@@ -64,6 +64,6 @@ pause
 exit /b 3010
 
 :success
-echo 설치가 완료되었습니다. 바탕화면의 checkD 현장용 아이콘을 실행하세요.
+echo 설치가 완료되었습니다. 바탕화면의 checkD 아이콘을 실행하세요.
 pause
 exit /b 0
