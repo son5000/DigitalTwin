@@ -83,6 +83,18 @@ function ProjectViewerContent({ projectId, requestedEquipmentId = null, operatio
     window.addEventListener("digital-twin-roi-change", refresh);
     return () => { clearTimeout(timer); window.removeEventListener("storage", refresh); window.removeEventListener("digital-twin-roi-change", refresh); };
   }, [projectId, localImport]);
+  useEffect(() => {
+    if (!result.project?.sessionOnly) return;
+    function refreshServerProject() {
+      const latest = findLocalViewerProject(projectId);
+      if (!latest?.sessionOnly) return;
+      const next = localViewerProject(latest);
+      setResult((current) => !current.project || JSON.stringify(current.project) === JSON.stringify(next)
+        ? current : { ...current, project: next });
+    }
+    window.addEventListener("project-session-changed", refreshServerProject);
+    return () => window.removeEventListener("project-session-changed", refreshServerProject);
+  }, [projectId, result.project?.sessionOnly]);
   if (result.loading) {
     const sidebar = result.scope && result.scope !== "SINGLE_EQUIPMENT" && !requestedEquipmentId;
     return <div className={`${paletteStyles.palette} ${portalStyles.page}`} data-theme={theme}>

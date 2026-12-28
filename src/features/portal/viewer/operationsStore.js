@@ -11,7 +11,7 @@ function serverErrorMessage(error, action) {
     if (status === 409 || status === 412) return "운영 데이터가 변경되었습니다. 최신 내용을 다시 불러와 주세요.";
     return "저장 여부를 확인하지 못했습니다. 다시 저장하기 전에 운영 데이터를 불러와 확인해 주세요.";
   }
-  if (status === 404) return "이 프로젝트에서는 운영대장 기능이 비활성화되어 있습니다.";
+  if (status === 404) return "운영대장 API에서 404가 반환되었습니다. API 경로 또는 서버 배포 상태를 확인해 주세요.";
   if (requestInfo?.failureType === "NETWORK") return "서버에 연결할 수 없습니다. 인터넷 연결을 확인한 후 다시 시도해 주세요.";
   return "운영 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.";
 }

@@ -147,3 +147,9 @@ export async function persistImportedProject(localId, deps = projectPersistenceD
     if (!options.navigationGuard) guard.release();
   }
 }
+
+export async function persistViewerProjectLayout(localId, layout, { signal, storage = window.localStorage } = {}) {
+  const project = projectPersistenceDeps.readProjects(storage).projects.find((item) => item.id === localId);
+  if (!project || project.storageMode !== "SERVER") throw new Error("서버 프로젝트를 찾을 수 없습니다. 프로젝트를 다시 연 뒤 저장해 주세요.");
+  return persistImportedProject(localId, projectPersistenceDeps, { signal, storage, layout });
+}

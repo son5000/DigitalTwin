@@ -1,8 +1,10 @@
 import { isObservationRoi, observationPointToRoi, roiToObservationPoint, roiFromReferencePayload, roiToReferencePayload, validateRoi } from "../model/roiMonitoring.js";
 import { normalizeObservationPoint } from "../model/equipmentDetailModel.js";
-import { readProjects, roiStorageKey, updateProjectObservationPoints } from "../../../portal/projects/projectRepository.js";
+import { readProjects, roiStorageKey, updateProjectLayout, updateProjectObservationPoints } from "../../../portal/projects/projectRepository.js";
 import { projectApiBase } from "../../../portal/projects/projectConfigurationApi.js";
 import { getSessionStorage } from "../../../portal/projects/projectSession.js";
+import { serializeLayout } from "./layoutRepository.js";
+import { retainedRois } from "../../../portal/projects/projectRawRois.js";
 
 export { roiStorageKey };
 import { monitoringApiBase, monitoringRequest as request, uploadRoiReferenceImage } from "./monitoringClient.js";
@@ -14,7 +16,7 @@ export async function loadMonitoringProject(projectId, signal) {
   return result.project;
 }
 
-export function createRoiRepository(projectId, storage = window.localStorage) {
+export function createRoiRepository(projectId, storage = window.localStorage, { persistServerProject = false } = {}) {
   storage = getSessionStorage(storage);
   const path = `/projects/${encodeURIComponent(projectId)}/rois`;
   const localProject = readProjects(storage).projects.find((project) => project.id === projectId || project.serverProjectId === projectId);
@@ -63,6 +65,26 @@ export function createRoiRepository(projectId, storage = window.localStorage) {
       ...(removed ? { removedId: roi.id } : point ? { point } : {}) } }));
     return point ? observationPointToRoi(point) : roi;
   }
+  async function saveServerProjectLayout() {
+    if (!projectApiBase) return false;
+    const project = readProjects(storage).projects.find((item) => item.id === localId);
+    if (project?.storageMode !== "SERVER") return false;
+    const revision = project.savedRevision ?? project.revision;
+    if (!Number.isInteger(revision) || revision < 1 || !project.layout) {
+      throw new Error("서버 프로젝트의 저장 버전을 확인하지 못했습니다. 프로젝트를 다시 연 뒤 저장해 주세요.");
+    }
+    const layout = serializeLayout(project.layout);
+    const rawRois = storage.getItem(roiStorageKey(localId));
+    if (rawRois !== null || Array.isArray(layout.importedRois)) {
+      layout.importedRois = retainedRois(rawRois === null ? layout.importedRois : JSON.parse(rawRois), layout,
+        { allowDraft: Boolean(project.sessionOnly) });
+    }
+    updateProjectLayout(localId, layout, storage);
+    const { persistViewerProjectLayout } = await import("../../../portal/projects/projectPersistence.js");
+    await persistViewerProjectLayout(localId, layout, { storage });
+    storage.removeItem(localModeKey);
+    return true;
+  }
   return {
     get shared() { return isShared(); },
     listLocal: readLocal,
@@ -85,9 +107,14 @@ export function createRoiRepository(projectId, storage = window.localStorage) {
       const existing = readLocal().find((item) => item.id === roi.id);
       if (existing && existing.revision !== roi.revision) throw new Error("다른 화면에서 변경했습니다. 목록을 새로고침하세요.");
       const shared = isShared();
+      const serverManaged = persistServerProject && Boolean(projectApiBase) && localProject?.storageMode === "SERVER";
       // Keep local changes authoritative across refresh/reload until explicitly synced.
-      storage.setItem(localModeKey, "1");
+      if (!serverManaged) storage.setItem(localModeKey, "1");
       const saved = writeLocal({ ...roi, revision: roi.revision + 1, updatedAt: new Date().toISOString() });
+      if (serverManaged) {
+        await saveServerProjectLayout();
+        return readLocal().find((item) => item.id === saved.id) ?? saved;
+      }
       if (shared) try {
         const measurements = await Promise.all((roi.measurements ?? []).map(async (item) => {
           const frame = item.analysisConfig?.referenceFrame;
@@ -115,8 +142,10 @@ export function createRoiRepository(projectId, storage = window.localStorage) {
       const records = readLocal();
       if (records.find((item) => item.id === roi.id)?.revision !== roi.revision) throw new Error("다른 화면에서 변경했습니다. 목록을 새로고침하세요.");
       const shared = isShared();
-      storage.setItem(localModeKey, "1");
+      const serverManaged = persistServerProject && Boolean(projectApiBase) && localProject?.storageMode === "SERVER";
+      if (!serverManaged) storage.setItem(localModeKey, "1");
       writeLocal(roi, true);
+      if (serverManaged) { await saveServerProjectLayout(); return; }
       if (shared) try {
         await request(`${path}/${encodeURIComponent(roi.id)}`, { method: "DELETE", headers: { "If-Match": String(roi.revision) }, signal: AbortSignal.timeout(15000) });
         // Keep the local list authoritative so stale server lists cannot revive it.

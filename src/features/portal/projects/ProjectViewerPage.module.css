@@ -289,6 +289,16 @@
 .dataStatus[data-status="DANGER"] > i, .dataStatus[data-status="ERROR"] > i { background: #d2625d; }
 .dataStatus strong { min-width: 0; color: var(--portal-text); font-size: 11px; }
 .trendEmpty { display: grid; place-items: center; min-height: 104px; margin-top: 14px; padding: 12px; border: 1px dashed var(--portal-border); border-radius: 8px; color: var(--portal-muted); font-size: 11px; text-align: center; }
+.sensorGroups { display: grid; gap: 6px; margin-top: 12px; }
+.sensorGroup { overflow: hidden; border: 1px solid var(--portal-border); border-radius: 6px; background: var(--portal-surface); }
+.sensorGroup > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 38px; padding: 0 10px; color: var(--portal-text); font-size: 12px; font-weight: 650; cursor: pointer; list-style: none; }
+.sensorGroup > summary::-webkit-details-marker { display: none; }
+.sensorGroup[data-empty="true"] > summary { color: var(--portal-muted); cursor: default; }
+.sensorGroup[data-empty="true"] > summary::after { opacity: .35; }
+.sensorGroup > summary::after { content: ""; width: 7px; height: 7px; flex: 0 0 7px; transform: rotate(45deg); border-right: 1.5px solid var(--portal-muted); border-bottom: 1.5px solid var(--portal-muted); transition: transform .12s ease; }
+.sensorGroup[open] > summary::after { transform: rotate(225deg); }
+.sensorGroup > summary b { margin-left: auto; color: var(--portal-muted); font-size: 11px; font-variant-numeric: tabular-nums; font-weight: 500; }
+.sensorGroup .sensorList { margin: 0; padding: 0 8px 6px; }
 .sensorList { display: grid; gap: 0; margin: 12px 0 0; padding: 0; list-style: none; }
 .sensorList button { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 9px; border: 0; border-bottom: 1px solid var(--portal-border); border-radius: 0; text-align: left; }
 .sensorList button { background: transparent; transition: background-color .12s ease, box-shadow .12s ease; }

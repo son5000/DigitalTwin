@@ -5,7 +5,7 @@ import { PROJECT_STORAGE_KEY } from "../../../portal/projects/projectRepository.
 
 const stores = new Map();
 function createStore(projectId, live) {
-  const repository = createRoiRepository(projectId);
+  const repository = createRoiRepository(projectId, window.localStorage, { persistServerProject: live });
   let state = { rois: [], readings: [], loading: true, error: "", now: Date.now(), shared: repository.shared };
   let roisSignature = JSON.stringify(state.rois);
   let lastRoiRefresh = 0;

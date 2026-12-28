@@ -1,11 +1,11 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import UltrasonicPlayer from "./UltrasonicPlayer.jsx";
 import { backendFeMode, monitoringApiBase, requestPointAudio } from "../api/monitoringClient.js";
 import { roiAudioSelection } from "../model/roiMonitoring.js";
-import { DEFAULT_FREQUENCY_BANDS } from "../model/observationProfiles.js";
 import { demoAudioBlob } from "../model/monitoringDemo.js";
 import { thermalColor } from "../model/thermalFrame.js";
 import styles from "./GeneralObservationDashboard.module.css";
+import { normalizeSensorProjection } from "../model/sensorImageTransform.js";
 
 const MAX_FREQUENCY_HZ = 48000;
 
@@ -42,13 +42,14 @@ function makeSeries(points, end, min, max, unit, peak = null) {
   return { points, end, min, max, unit, peak, path };
 }
 
-function spectrumSeries(input) {
+function spectrumSeries(input, thresholds = []) {
   const bins = spectrumBins(input);
   if (!bins.length) return null;
   const points = bins.map(({ frequencyHz, levelDb }) => ({ x: frequencyHz / 1000, y: levelDb }));
   const peak = points.reduce((a, b) => b.y > a.y ? b : a);
-  const min = Math.floor(Math.min(...points.map(({ y }) => y)) / 10) * 10;
-  const max = Math.max(min + 10, Math.ceil(peak.y / 10) * 10);
+  const values = [...points.map(({ y }) => y), ...thresholds.filter(Number.isFinite)];
+  const min = Math.floor(Math.min(...values) / 10) * 10;
+  const max = Math.max(min + 10, Math.ceil(Math.max(...values) / 10) * 10);
   return makeSeries(points, MAX_FREQUENCY_HZ / 1000, min, max, "kHz", peak);
 }
 
@@ -70,14 +71,14 @@ function nearestSample(points, x) {
   return low && x - points[low - 1].x < points[low].x - x ? low - 1 : low;
 }
 
-function SignalChart({ series, spectrum = false }) {
+function SignalChart({ series, spectrum = false, thresholds = [] }) {
   const gradientId = useId().replaceAll(":", "");
   const [cursor, setCursor] = useState(null);
-  const title = spectrum ? "FFT 스펙트럼" : "신호 파형";
+  const title = spectrum ? "FFT 그래프" : "신호 파형";
   const heading = <strong>{title}</strong>;
   if (!series) return <div className={styles.signalChart} data-spectrum={spectrum}>
     <div className={styles.chartHeading}>{heading}</div>
-    <p className={styles.empty}>{spectrum ? "FFT 데이터 수신 대기 · 0–48 kHz" : "파형 데이터 수신 대기"}</p>
+    <p className={styles.empty}>{spectrum ? "FFT 그래프 데이터 수신 대기 · 0–48 kHz" : "파형 데이터 수신 대기"}</p>
   </div>;
 
   const { points, end, min, max, unit, path, peak } = series;
@@ -106,7 +107,7 @@ function SignalChart({ series, spectrum = false }) {
   return <div className={styles.signalChart} data-spectrum={spectrum}>
     <div className={styles.chartHeading}>{heading}<span data-inspecting={cursor !== null}>{cursor === null ? range : readout}</span></div>
     <div className={styles.chart} role="group" aria-label={peak
-      ? `초음파 FFT 스펙트럼, 0부터 ${end} kHz, 최대 신호 ${peak.x.toFixed(1)} kHz, ${peak.y.toFixed(1)} dB`
+      ? `초음파 FFT 그래프, 0부터 ${end} kHz, 최대 신호 ${peak.x.toFixed(1)} kHz, ${peak.y.toFixed(1)} dB`
       : `초음파 신호 파형, ${range}`}>
       <div className={styles.yAxis} aria-hidden="true">
         {(spectrum ? [max, (max + min) / 2, min] : ["+1", "0", "−1"]).map((tick) => <span key={tick}>{tick}</span>)}
@@ -125,6 +126,9 @@ function SignalChart({ series, spectrum = false }) {
             </linearGradient></defs>
             <path d={`${path}L${endX} 100H${startX}Z`} fill={`url(#${gradientId})`} />
           </>}
+          {spectrum && thresholds.map((rule, thresholdIndex) => <line key={thresholdIndex} className={styles.chartThreshold}
+            data-severity={rule.severity} x1="0" x2="100"
+            y1={100 * (max - rule.threshold) / (max - min)} y2={100 * (max - rule.threshold) / (max - min)} />)}
           <path d={path} className={styles.trace} />
         </svg>
         {marker && <span aria-hidden="true" className={styles.marker} style={{
@@ -149,18 +153,17 @@ function ruleTriggered(value, rule) {
   return rule.operator === "gt" ? value > rule.threshold : rule.operator === "gte" ? value >= rule.threshold
     : rule.operator === "lt" ? value < rule.threshold : value <= rule.threshold;
 }
-function thresholdOffset(value, rule, unit) {
+function thresholdDifference(value, rule) {
   if (!Number.isFinite(value)) return "수신 대기";
   const difference = value - rule.threshold;
-  const state = ruleTriggered(value, rule) ? rule.severity === "DANGER" ? "이상" : "요주의" : "정상";
-  return `${difference < 0 ? "−" : "+"}${Math.abs(difference).toFixed(1)} ${unit} · ${state}`;
+  return `${difference < 0 ? "−" : "+"}${Math.abs(difference).toFixed(1)}`;
 }
-function ThresholdList({ rules, valueFor, nameFor, unit }) {
+function ThresholdList({ rules, valueFor, nameFor, ariaLabel = "설정한 판정 기준과 현재값 비교" }) {
   if (!rules.length) return null;
-  return <ul className={styles.thresholdList} aria-label="설정한 판정 기준과 현재값 비교">
+  return <ul className={styles.thresholdList} aria-label={ariaLabel}>
     {rules.map((rule, index) => { const value = valueFor(rule); return <li key={index} data-severity={rule.severity} data-triggered={ruleTriggered(value, rule)}>
-      <span>{nameFor(rule)} {RULE_SYMBOLS[rule.operator]} {rule.threshold.toFixed(1)} {unit}</span>
-      <strong>{thresholdOffset(value, rule, unit)}</strong>
+      <span>{nameFor(rule)} {RULE_SYMBOLS[rule.operator]} {rule.threshold.toFixed(1)}</span>
+      <strong>{thresholdDifference(value, rule)}</strong>
     </li>; })}
   </ul>;
 }
@@ -189,18 +192,16 @@ function RelativeUpdatedAt({ value }) {
   return <time className={styles.lastUpdated} dateTime={value} title={new Date(value).toLocaleString("ko-KR", { hour12: false })}>갱신 {elapsed}</time>;
 }
 
-export default function GeneralObservationDashboard({ roi, point, rows, equipment, projectId, model, demo = false, overview = false, compact = false }) {
+export default function GeneralObservationDashboard({ roi, point, rows, sensors = [], equipment, projectId, model, demo = false, overview = false, compact = false }) {
   const item = point?.measurements.find((entry) => entry.metric === "GENERAL");
   const configuredRules = item?.rules?.filter((rule) => Number.isFinite(rule.threshold) && RULE_SYMBOLS[rule.operator]) ?? [];
   const temperatureRules = configuredRules.filter((rule) => rule.metric === "TEMPERATURE" && TEMPERATURE_NAMES[rule.statistic]);
   const ultrasoundRules = configuredRules.filter((rule) => rule.metric === "ultrasound.db");
-  const bands = item?.analysisConfig?.bands ?? DEFAULT_FREQUENCY_BANDS;
-  const [bandId, setBandId] = useState("");
   const [listening, setListening] = useState(false);
   const [audio, setAudio] = useState(null);
   const [error, setError] = useState("");
   const audioRef = useRef(null), queuedAudio = useRef(null);
-  const band = bands.find((entry) => entry.id === bandId);
+  const thermalSectionRef = useRef(null), thermalReadoutRef = useRef(null), audioRowRef = useRef(null);
   const ultrasound = rows.find((entry) => entry.metric === "ultrasound.db");
   const temperatures = Object.fromEntries(rows.filter((entry) => entry.metric === "TEMPERATURE")
     .map((entry) => [entry.id.split(":").at(-1), entry]));
@@ -210,15 +211,21 @@ export default function GeneralObservationDashboard({ roi, point, rows, equipmen
   const averageMarker = hasTemperature && Number.isFinite(average) && maximum > minimum
     ? Math.max(0, Math.min(100, (maximum - average) / (maximum - minimum) * 100)) : 50;
   const averageNearEnd = averageMarker < 18 || averageMarker > 82;
-  const thermalGradient = temperatureGradient(minimum, maximum, temperatures.average?.temperatureScale ?? temperatures.max?.temperatureScale);
-  const spectrum = spectrumSeries(ultrasound?.spectrum);
+  const thermalSensorId = point?.thermalBinding?.sensorId ?? item?.sensorId;
+  const thermalSensor = sensors.find((sensor) => sensor.id === thermalSensorId);
+  const projection = thermalSensor ? normalizeSensorProjection(thermalSensor.textureProjection) : null;
+  const reportedScale = temperatures.average?.temperatureScale ?? temperatures.max?.temperatureScale;
+  const configuredScale = projection && { min: projection.temperatureMin, max: projection.temperatureMax, palette: projection.palette };
+  const scaleRange = [reportedScale, configuredScale].find((scale) => Number.isFinite(scale?.min)
+    && Number.isFinite(scale?.max) && scale.max > scale.min);
+  const temperatureScale = { min: scaleRange?.min ?? minimum, max: scaleRange?.max ?? maximum,
+    palette: reportedScale?.palette ?? projection?.palette ?? "JET" };
+  const thermalGradient = temperatureGradient(minimum, maximum, temperatureScale);
+  const spectrum = spectrumSeries(ultrasound?.spectrum, ultrasoundRules.map((rule) => rule.threshold));
   const peak = spectrum?.peak;
   const waveform = waveformSeries(ultrasound?.waveform, peak ? peak.x * 1000 : undefined);
   const signalValue = ultrasound?.value;
   const temperatureValueFor = (rule) => ({ max: maximum, average, min: minimum })[rule.statistic];
-  const ultrasoundScaleMin = Math.min(0, ...ultrasoundRules.map((rule) => rule.threshold), Number.isFinite(signalValue) ? signalValue : 0);
-  const ultrasoundScaleMax = Math.max(100, ...ultrasoundRules.map((rule) => rule.threshold), Number.isFinite(signalValue) ? signalValue : 100);
-  const ultrasoundPosition = (value) => `${(value - ultrasoundScaleMin) / Math.max(1, ultrasoundScaleMax - ultrasoundScaleMin) * 100}%`;
   const latestMeasurement = [ultrasound?.measuredAt, temperatures.min?.measuredAt, temperatures.average?.measuredAt, temperatures.max?.measuredAt]
     .reduce((latest, value) => Number.isFinite(Date.parse(value)) && (!latest || Date.parse(value) > Date.parse(latest)) ? value : latest, null);
   useEffect(() => {
@@ -228,8 +235,7 @@ export default function GeneralObservationDashboard({ roi, point, rows, equipmen
     const request = async () => {
       try {
         const selection = roiAudioSelection(roi, equipment);
-        const result = await requestPointAudio(projectId, roi.equipmentId, { ...selection, model,
-          ...(band ? { frequencyRangeHz: [band.fromHz, band.toHz] } : {}) }, controller.signal);
+        const result = await requestPointAudio(projectId, roi.equipmentId, { ...selection, model }, controller.signal);
         if (active) {
           if (!audioRef.current || audioRef.current.ended || audioRef.current.paused) setAudio(result);
           else queuedAudio.current = result;
@@ -240,17 +246,43 @@ export default function GeneralObservationDashboard({ roi, point, rows, equipmen
     };
     void request();
     return () => { active = false; clearTimeout(timer); controller.abort(); queuedAudio.current = null; };
-  }, [listening, band, roi, equipment, projectId, model, demo, overview]);
+  }, [listening, roi, equipment, projectId, model, demo, overview]);
   useEffect(() => {
     if (!listening || overview || !demo || !signalValue) return undefined;
     const url = URL.createObjectURL(demoAudioBlob());
     let active = true;
     queueMicrotask(() => { if (active) setAudio({ url, measuredAt: new Date().toISOString() }); });
     return () => { active = false; URL.revokeObjectURL(url); };
-  }, [listening, demo, bandId, signalValue, overview]);
-  const thermalSection = <section className={styles.section} aria-label="관심 영역 열화상">
-      <div className={styles.heading}><strong>{overview ? "온도 분포" : "영역 온도"}</strong></div>
-      {hasTemperature ? <div className={styles.thermalReadout} data-average-near-end={averageNearEnd} data-has-thresholds={temperatureRules.length > 0}>
+  }, [listening, demo, signalValue, overview]);
+  useLayoutEffect(() => {
+    if (!compact || !thermalReadoutRef.current || !audioRowRef.current) return undefined;
+    const section = thermalSectionRef.current;
+    const readout = thermalReadoutRef.current;
+    const audioRow = audioRowRef.current;
+    const ultrasoundSection = audioRow.closest(`.${styles.ultrasound}`);
+    const measure = () => {
+      const readoutTop = readout.getBoundingClientRect().top;
+      const audioTop = audioRow.getBoundingClientRect().top;
+      if (audioTop <= readoutTop) {
+        readout.style.height = "";
+        return;
+      }
+      const legend = section?.querySelector(`.${styles.thresholdList}`);
+      const legendHeight = legend?.getBoundingClientRect().height ?? 0;
+      const gap = legend ? Number.parseFloat(getComputedStyle(section).rowGap) || 0 : 0;
+      readout.style.height = `${Math.max(0, audioTop - readoutTop - legendHeight - gap)}px`;
+    };
+    const observer = new ResizeObserver(measure);
+    [ultrasoundSection, section].filter(Boolean).forEach((element) => observer.observe(element));
+    measure();
+    return () => {
+      observer.disconnect();
+      readout.style.height = "";
+    };
+  }, [compact, hasTemperature, temperatureRules.length, hasAverageOnly, overview, backendFeMode, demo]);
+  const thermalSection = <section ref={thermalSectionRef} className={styles.section} aria-label="관심 영역 열화상">
+      <div className={styles.heading}><strong>{overview ? "온도 분포" : "온도"}</strong></div>
+      {hasTemperature ? <div ref={thermalReadoutRef} className={styles.thermalReadout} data-average-near-end={averageNearEnd} data-has-thresholds={temperatureRules.length > 0}>
         <div className={styles.palette} aria-hidden="true"><span className={styles.paletteBar} style={{ background: thermalGradient ?? undefined }} />
           {temperatureRules.map((rule, index) => <span key={index} className={styles.temperatureThreshold} data-severity={rule.severity}
             style={{ top: `${maximum === minimum ? rule.threshold > maximum ? 2 : rule.threshold < minimum ? 98 : 50
@@ -262,43 +294,28 @@ export default function GeneralObservationDashboard({ roi, point, rows, equipmen
           <div className={styles.temperatureMin}><dt>최저</dt><dd>{formatTemperature(minimum)}<small> °C</small></dd></div>
         </dl>
       </div> : hasAverageOnly ? <div className={styles.singleTemperature}>
-        <strong>{formatTemperature(average)}<small> °C</small></strong><span>영역 온도 · 최고·최저 정보 없음</span>
+        <strong>{formatTemperature(average)}<small> °C</small></strong><span>온도 · 최고·최저 정보 없음</span>
       </div> : <p className={styles.empty}>이 영역의 온도 데이터 수신 대기</p>}
       <ThresholdList rules={temperatureRules} valueFor={temperatureValueFor}
-        nameFor={(rule) => `${TEMPERATURE_NAMES[rule.statistic]}${hasTemperature && (rule.threshold < minimum || rule.threshold > maximum) ? " (범위 밖)" : ""}`} unit="°C" />
+        nameFor={(rule) => TEMPERATURE_NAMES[rule.statistic]} ariaLabel="온도 임계치와 현재 온도 비교" />
     </section>;
   return <div className={styles.dashboard} data-compact={compact}>
     {latestMeasurement && <RelativeUpdatedAt value={latestMeasurement} />}
     {!compact && thermalSection}
-    <section className={`${styles.section} ${styles.ultrasound}`} aria-label="관심 영역 초음파">
+    <section className={`${styles.section} ${styles.ultrasound}`} aria-label="관심 영역 검출 데시벨">
       <dl className={styles.readouts}>
         <div className={styles.signalValue}>
-          <dt>{overview ? "초음파" : "영역 초음파"}</dt>
+          <dt>검출 데시벨</dt>
           <dd data-empty={signalValue == null}>{signalValue == null ? "수신 대기" : <>{Number(signalValue).toFixed(1)} <small>dB</small></>}</dd>
         </div>
-        {peak && <>
-          <div><dt>피크 주파수</dt><dd>{peak.x.toFixed(1)} <small>kHz</small></dd></div>
-          <div><dt>피크 레벨</dt><dd>{peak.y.toFixed(1)} <small>dB</small></dd></div>
-        </>}
+        {peak && <div className={styles.peakValue}><dt>피크</dt><dd>{peak.y.toFixed(1)}<small>dB</small>/{peak.x.toFixed(1)}<small>kHz</small></dd></div>}
       </dl>
       {ultrasound?.sourceNames?.length > 0 && <small className={styles.sourceNames}>{ultrasound.sourceNames.join(", ")}</small>}
-      {ultrasoundRules.length > 0 && <div className={styles.ultrasoundThresholds} aria-label="초음파 현재값과 판정 기준">
-        <div className={styles.thresholdTrack} aria-hidden="true">
-          {ultrasoundRules.map((rule, index) => <span key={index} className={styles.thresholdMark} data-severity={rule.severity} style={{ left: ultrasoundPosition(rule.threshold) }} />)}
-          {Number.isFinite(signalValue) && <span className={styles.thresholdCurrent} style={{ left: ultrasoundPosition(signalValue) }} />}
-        </div>
-        <div className={styles.thresholdScale}><span>{ultrasoundScaleMin.toFixed(0)} dB</span><span className={styles.thresholdKey}>현재 · ┃ 기준</span><span>{ultrasoundScaleMax.toFixed(0)} dB</span></div>
-        <ThresholdList rules={ultrasoundRules} valueFor={() => signalValue} nameFor={(rule) => rule.severity === "DANGER" ? "이상" : "요주의"} unit="dB" />
-      </div>}
-      <SignalChart spectrum series={spectrum} />
+      <SignalChart spectrum series={spectrum} thresholds={ultrasoundRules} />
+      <ThresholdList rules={ultrasoundRules} valueFor={() => signalValue} nameFor={(rule) => rule.severity === "DANGER" ? "이상" : "요주의"} />
       <SignalChart series={waveform} />
       {!overview && backendFeMode && !demo && <UltrasonicPlayer equipmentId={roi.equipmentId} />}
-      {!overview && (!backendFeMode || demo) && <div className={styles.audioRow}>
-        <label>청취 대역
-          <select value={bandId} onChange={(event) => { setBandId(event.target.value); setAudio(null); }}>
-            <option value="">전체 대역</option>{bands.map((entry) => <option value={entry.id} key={entry.id}>{entry.name} · {entry.fromHz.toLocaleString()}–{entry.toHz.toLocaleString()} Hz</option>)}
-          </select>
-        </label>
+      {!overview && (!backendFeMode || demo) && <div ref={audioRowRef} className={styles.audioRow}>
         <button type="button" disabled={!demo && !monitoringApiBase} aria-pressed={listening}
           onClick={() => { setListening((value) => !value); setAudio(null); queuedAudio.current = null; }}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">

@@ -101,11 +101,6 @@ export function bindSurfaceRoiInteraction({ renderer, camera, controls, rendered
           const points = roi.surface.vertices.map((point) => new THREE.Vector3().fromArray(point));
           const border = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(roi.surface.outline.map((index) => points[index])), new THREE.LineBasicMaterial({ color }));
           group.add(border);
-          if (selected) {
-            const geometry = new THREE.BufferGeometry().setFromPoints(points);
-            geometry.setIndex(roi.surface.triangles);
-            group.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.12, depthWrite: false })));
-          }
           group.userData = { roiId: roi.id, equipmentId: roi.equipmentId, representation: roi.surface.representation };
           group.traverse((object) => { object.raycast = () => {}; object.userData.monitoringOverlay = true; });
           createRoiOverlay(group);

@@ -54,6 +54,11 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
       : editor ? "header select, header button:not(:disabled)" : `.${styles.contextNavigation} select`)?.focus());
     return () => cancelAnimationFrame(frame);
   }, [cameraId, adding, editor]);
+  useEffect(() => {
+    if (!selectedPoint?.id || adding || (!editor && !roiEditing)) return undefined;
+    const frame = requestAnimationFrame(() => dialogRef.current?.querySelector('[data-setup-field="roi-name"] input')?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [selectedPoint?.id, adding, editor, roiEditing]);
   function selectMetric(values) {
     const metric = values[0];
     if (!metric) { setConfiguration(null); return; }
@@ -206,7 +211,7 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
     onPointerMove={(event) => { if (start) { event.preventDefault(); setEnd(normalizedPoint(event)); } }} onPointerUp={finish} onPointerCancel={() => { setStart(null); setEnd(null); }}>
     <img src={currentImage} alt={`${cameraName} 설비 2D 이미지`} draggable="false" onDragStart={(event) => event.preventDefault()} />
     {savedPoints.map((point) => { const rect = point.virtualCameraRegion.rect; const regionStyle = { left: `${rect.x * 100}%`, top: `${rect.y * 100}%`, width: `${rect.width * 100}%`, height: `${rect.height * 100}%` };
-      return editor || adding ? <span key={point.id} className={styles.savedRegion} style={regionStyle}><b>{point.name}</b></span>
+      return adding || (editor && !onRoiSelect) ? <span key={point.id} className={styles.savedRegion} style={regionStyle}><b>{point.name}</b></span>
         : <button key={point.id} type="button" data-viewer-overlay className={styles.savedRegion} style={regionStyle} aria-label={`${point.name} 관심 영역 보기`} aria-pressed={selectedRoiId === point.id} onClick={() => onRoiSelect?.(point.id)}><b>{point.name}</b></button>; })}
     {start && end && <span className={styles.selection} style={{ left: `${Math.min(start.x, end.x) * 100}%`, top: `${Math.min(start.y, end.y) * 100}%`, width: `${Math.abs(end.x - start.x) * 100}%`, height: `${Math.abs(end.y - start.y) * 100}%` }} />}
   </div> : <div className={styles.imagePending} role="status" aria-label="관측 이미지 불러오는 중">
@@ -245,7 +250,13 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
               : <ViewerPanelCloseButton panel="관측 시점" onClose={() => onActiveChange(null)} compact />}
           </div></header>
         {editor && creationBar}
-        {editor ? imageStage : <div className={styles.viewerBody}>
+        {editor ? <div className={styles.editorBody} data-details={Boolean(selectedPoint && !adding && roiDetails)}>
+          {imageStage}
+          {selectedPoint && !adding && roiDetails && <aside className={styles.roiDetails} aria-label="관심 영역 설정">
+            <div className={styles.scopeTitleRow}><h2>{scopeTitle}</h2></div>
+            <div className={styles.scopeContent}>{roiDetails}</div>
+          </aside>}
+        </div> : <div className={styles.viewerBody}>
           <div className={styles.previewColumn}>
             <div className={styles.previewToolbar}>
               {creationBar}

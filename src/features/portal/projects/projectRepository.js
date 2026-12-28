@@ -155,6 +155,21 @@ export function updateProjectObservationPoints(projectId, update, storage = wind
   return layout;
 }
 
+export function updateProjectLayout(projectId, layout, storage = window.localStorage) {
+  if (!isLayout(layout)) throw new Error("저장할 프로젝트 구성을 확인해 주세요.");
+  const registry = readProjects(storage);
+  if (!registry.projects.some((item) => item.id === projectId)) throw new Error("프로젝트를 저장한 뒤 관심 영역을 저장하세요.");
+  if (updateSessionProject(projectId, { layout }, storage)) return layout;
+  storage = projectStorageBase(storage);
+  if (registry.activeId === projectId) storage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(layout));
+  else {
+    const stored = readStoredProjects(storage);
+    storage.setItem(PROJECT_STORAGE_KEY, JSON.stringify({ ...stored,
+      projects: stored.projects.map((item) => item.id === projectId ? { ...item, layout } : item) }));
+  }
+  return layout;
+}
+
 function getRepresentativeImage(layout) {
   const isImage = (value) => typeof value === "string" && value.startsWith("data:image/");
   if (isImage(layout.representativeImage)) return layout.representativeImage;

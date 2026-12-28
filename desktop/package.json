@@ -1,7 +1,7 @@
 {
   "name": "checkd-desktop",
   "productName": "checkD",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "checkD 디지털 트윈",
   "author": "Checklab",
   "private": true,
@@ -16,10 +16,21 @@
     "pretendard": "1.3.9"
   },
   "build": {
-    "directories": { "output": "dist/release" },
+    "directories": {
+      "output": "dist/release"
+    },
     "appId": "kr.co.checklab.checkd.desktop",
-    "files": ["main.cjs", "server.cjs", "preload.cjs"],
-    "extraResources": [{ "from": "dist/web", "to": "web" }],
+    "files": [
+      "main.cjs",
+      "server.cjs",
+      "preload.cjs"
+    ],
+    "extraResources": [
+      {
+        "from": "dist/web",
+        "to": "web"
+      }
+    ],
     "win": {
       "executableName": "checkD Local",
       "icon": "../public/icons/check-guard-v3-512.png",
@@ -40,7 +51,9 @@
       "allowElevation": false,
       "createDesktopShortcut": "always",
       "shortcutName": "checkD",
-      "installerLanguages": ["ko_KR"],
+      "installerLanguages": [
+        "ko_KR"
+      ],
       "runAfterFinish": true
     }
   }

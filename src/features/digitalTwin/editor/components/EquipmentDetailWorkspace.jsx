@@ -4,6 +4,7 @@ import { getEquipmentModelMode, getEquipmentSetup, getEquipmentSetupSteps, updat
 import SensorFramePreview from "./SensorFramePreview";
 import { bindObservationMeasurements } from "../model/observationSource.js";
 import VirtualCameraViewport from "./VirtualCameraViewport.jsx";
+import ObservationRoiFields from "./ObservationRoiFields.jsx";
 
 import styles from "./EquipmentDetailWorkspace.module.css";
 
@@ -23,6 +24,8 @@ export default function EquipmentDetailWorkspace({
   const setup = getEquipmentSetup(equipment, assetBindings);
   const modelMode = getEquipmentModelMode(equipment, assetBindings);
   const sensorStep = setup.currentStep === "SENSOR";
+  const selectedCameraPoint = observationPoints.find((point) => point.id === pointOptions?.selectedId
+    && point.virtualCameraRegion?.cameraId === activeVirtualCameraId && point.equipmentId === equipment?.id);
   const [placingRoi, setPlacingRoi] = useState(false);
   const viewKey = equipment?.id;
   const viewMode = viewChoice && viewChoice.key === viewKey ? viewChoice.mode : "SELECTED";
@@ -99,7 +102,11 @@ export default function EquipmentDetailWorkspace({
           cameraController={cameraController} activeId={activeVirtualCameraId} onActiveChange={setActiveVirtualCameraId}
           editor={setup.currentStep === "POINT"} sensors={sensorBindings.filter((sensor) => sensor.equipmentIds?.includes(equipment.id))}
           points={observationPoints.filter((point) => point.equipmentId === equipment.id)}
-          onAdd={(position, changes) => { const id = pointOptions?.onAdd?.(equipment.id, position, changes); if (id) pointOptions?.onSelect?.(id); return id; }} />}
+          selectedRoiId={selectedCameraPoint?.id} onRoiSelect={pointOptions?.onSelect}
+          roiDetails={selectedCameraPoint && <ObservationRoiFields equipment={equipment} selectedPoint={selectedCameraPoint}
+            sensors={sensorBindings.filter((sensor) => sensor.equipmentIds?.includes(equipment.id))}
+            virtualCameraOnly compact onChange={pointOptions?.onChange} />}
+          onAdd={(position, changes) => { const id = pointOptions?.onAdd?.(equipment.id, position, { ...changes, name: "새 관심 영역" }); if (id) pointOptions?.onSelect?.(id); return id; }} />}
       </div>
       {sensorStep && selectedSensor?.equipmentIds?.includes(equipment.id) && <SensorFramePreview key={`${selectedSensor.id}:${selectedSensor.serverSensorId}`} sensor={selectedSensor} sensorView={comparisonSensorId === selectedSensor.id} onSensorViewChange={(active) => { setViewChoice({ key: viewKey, mode: "SENSORS" }); setComparisonSensorId(active ? selectedSensor.id : null); }} />}
       {equipmentPicker}

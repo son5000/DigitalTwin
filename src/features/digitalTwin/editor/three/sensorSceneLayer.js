@@ -107,9 +107,8 @@ export function createSensorSceneLayer({ root, renderedEquipment, origin, theme 
       const selected = point.id === selectedPointId;
       const status = observationStatus(observationReadings(point, sensors, readings, now, previewReadings));
       const stateColor = roiColor(status.level), outlineColor = selected ? (theme === "light" ? 0x056bc8 : 0x89ecff) : stateColor;
-      const requestedOpacity = THREE.MathUtils.clamp(point.opacity ?? .25, .05, .8);
-      const fillOpacity = selected ? THREE.MathUtils.clamp(requestedOpacity * .55, .1, .26) : THREE.MathUtils.clamp(requestedOpacity * .32, .045, .14);
-      const marker = new THREE.Mesh(point.imageBinding ? imageGeometry(point) : planar ? new THREE.PlaneGeometry(point.planeWidth, point.planeHeight) : new THREE.SphereGeometry(point.radius ?? .15, 24, 16), new THREE.MeshBasicMaterial({ color: stateColor, transparent: true, opacity: fillOpacity, depthWrite: false, side: THREE.DoubleSide }));
+      // Keep the mesh for picking and transform controls without drawing a fill.
+      const marker = new THREE.Mesh(point.imageBinding ? imageGeometry(point) : planar ? new THREE.PlaneGeometry(point.planeWidth, point.planeHeight) : new THREE.SphereGeometry(point.radius ?? .15, 24, 16), new THREE.MeshBasicMaterial({ color: stateColor, transparent: true, opacity: 0, colorWrite: false, depthWrite: false, side: THREE.DoubleSide }));
       if (planar) {
         if (!point.imageBinding) marker.quaternion.copy(planeOrientation(point.targetNormal, point.planeRotation));
         const border = new THREE.LineSegments(new THREE.EdgesGeometry(marker.geometry), new THREE.LineBasicMaterial({ color: outlineColor, transparent: true, opacity: selected ? .95 : .68 }));

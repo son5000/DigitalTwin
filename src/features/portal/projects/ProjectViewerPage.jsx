@@ -5,7 +5,7 @@ import MonitoringQuickTools from "../../digitalTwin/editor/components/Monitoring
 import MonitoringDataPanel from "../../digitalTwin/editor/components/MonitoringDataPanel.jsx";
 import ModelLayerControls from "../../digitalTwin/editor/components/ModelLayerControls";
 import { ViewerOverlayContext } from "../../digitalTwin/editor/components/viewerOverlayContext";
-import { sensorCapabilityLabel } from "@/features/digitalTwin/editor/model/equipmentDetailModel";
+import { getSensorCapabilities, sensorCapabilityLabel } from "@/features/digitalTwin/editor/model/equipmentDetailModel";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRightIcon } from "@/components/icons/actionIcons";
 import ViewerPanelCloseButton from "../../digitalTwin/editor/components/ViewerPanelCloseButton.jsx";
@@ -51,6 +51,12 @@ const VIEWER_MOVEMENT_PLAYBACK = { status: MOVEMENT_PLAYBACK_STATES.PLAYING, cur
 const VIEWER_MOVEMENT_PAUSED = { status: MOVEMENT_PLAYBACK_STATES.PAUSED, currentTime: 0, revision: 0 };
 const METRIC_LABELS = { TEMPERATURE: "온도", PRESSURE: "압력", VIBRATION: "진동", NOISE: "소음", POWER: "전력", FLOW: "유량", VIDEO: "영상" };
 const LIVE_STATUS_LABELS = { NORMAL: "정상", WARNING: "주의", DANGER: "위험", NO_DATA: "데이터 없음" };
+const SENSOR_DETAIL_GROUPS = [
+  { capability: "VISION", label: "비전 카메라" },
+  { capability: "ULTRASONIC", label: "초음파" },
+  { capability: "THERMAL", label: "열화상" },
+];
+const SENSOR_NAME_ORDER = new Intl.Collator("ko", { numeric: true, sensitivity: "base" });
 export default function SavedWorldViewer({ project, requestedEquipmentId, operationsSection, operationsRecord }) {
   const { layout } = project;
   const [preferences] = useState(() => readViewerPreferences(project.id));
@@ -191,6 +197,9 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
     ?? model.buildings.find((item) => item.id === selectedBuildingId);
   const selectedItem = equipmentContext || showEquipment ? activeEquipment : selectedSpace;
   const sensors = equipmentContext || showEquipment ? model.sensors.filter((item) => item.equipmentIds?.includes(activeEquipment?.id)) : model.sensors;
+  const sensorGroups = SENSOR_DETAIL_GROUPS.map(({ capability, label }) => ({ label, sensors: sensors
+    .filter((sensor) => getSensorCapabilities(sensor).includes(capability))
+    .sort((a, b) => SENSOR_NAME_ORDER.compare(a.name ?? "", b.name ?? "") || String(a.id).localeCompare(String(b.id))) }));
   const points = equipmentContext || showEquipment ? model.points.filter((item) => item.equipmentId === activeEquipment?.id) : model.points;
   const liveConnected = live.status === "CONNECTED";
   const liveEquipmentStatuses = useMemo(() => {
@@ -446,17 +455,23 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
         </section>
         <section className={portalStyles.detailSection}>
           <header><span>센서</span><b>{sensors.length}개</b></header>
-          <ul className={viewerStyles.sensorList}>{sensors.map((sensor) => {
-            const sensorState = liveConnected ? live.snapshot.sensors.find((item) => item.bindingId === sensor.id
-              && (!focusedLiveEquipmentId || item.equipmentId === focusedLiveEquipmentId) && isFreshMeasurement(item, live.now)) : null;
-            return <li key={sensor.id}>
-            <button type="button" aria-pressed={selectedSensorId === sensor.id} onClick={() => {
-              const host = model.equipment.find((item) => sensor.equipmentIds?.includes(item.id));
-              if (host) { selectEquipment(host.id); }
-              setSelectedSensorId(sensor.id);
-            }}><span>{sensor.name || "센서"}<small>{sensorCapabilityLabel(sensor)}</small></span><em>{sensorState ? { ONLINE: "연결됨", OFFLINE: "연결 끊김", UNREGISTERED: "미등록", FAULT: "센서 오류", UNKNOWN: "상태 미확인" }[sensorState.connectionStatus] : "수신 대기"}</em></button>
-          </li>})}</ul>
-          {!sensors.length && <p className={viewerStyles.empty}>등록된 센서가 없습니다.</p>}
+          {sensors.length ? <div className={viewerStyles.sensorGroups}>
+            {sensorGroups.map(({ label, sensors: groupSensors }) => <details key={label} name="viewer-sensor-type" className={viewerStyles.sensorGroup} data-empty={groupSensors.length === 0}>
+              <summary aria-disabled={groupSensors.length === 0} tabIndex={groupSensors.length ? undefined : -1}
+                onClick={(event) => { if (!groupSensors.length) event.preventDefault(); }}><span>{label}</span><b>{groupSensors.length}개</b></summary>
+              {groupSensors.length ? <ul className={viewerStyles.sensorList}>{groupSensors.map((sensor) => {
+                const sensorState = liveConnected ? live.snapshot.sensors.find((item) => item.bindingId === sensor.id
+                  && (!focusedLiveEquipmentId || item.equipmentId === focusedLiveEquipmentId) && isFreshMeasurement(item, live.now)) : null;
+                return <li key={sensor.id}>
+                  <button type="button" aria-pressed={selectedSensorId === sensor.id} onClick={() => {
+                    const host = model.equipment.find((item) => sensor.equipmentIds?.includes(item.id));
+                    if (host) selectEquipment(host.id);
+                    setSelectedSensorId(sensor.id);
+                  }}><span>{sensor.name || "센서"}<small>{sensorCapabilityLabel(sensor)}</small></span><em>{sensorState ? { ONLINE: "연결됨", OFFLINE: "연결 끊김", UNREGISTERED: "미등록", FAULT: "센서 오류", UNKNOWN: "상태 미확인" }[sensorState.connectionStatus] : "수신 대기"}</em></button>
+                </li>;
+              })}</ul> : <p className={viewerStyles.empty}>이 종류의 센서가 없습니다.</p>}
+            </details>)}
+          </div> : <p className={viewerStyles.empty}>등록된 센서가 없습니다.</p>}
         </section>
         </>}
       </aside>}

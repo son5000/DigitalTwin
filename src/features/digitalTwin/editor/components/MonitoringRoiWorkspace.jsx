@@ -422,7 +422,7 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
       if (profileIssue) throw new Error(profileIssue);
       const result = await monitoring.save(point ? observationPointToRoi(point) : currentDraft, equipment);
       setDraft(result); setEditing(false); setPreview(null);
-      setNotice("관심 영역을 현재 구성에 반영했습니다.");
+      setNotice(!editorMode && backendProject ? "관심 영역을 서버 프로젝트에 저장했습니다." : "관심 영역을 현재 구성에 반영했습니다.");
     } catch (issue) { setError(issue.message); }
     finally { setBusy(false); }
   }
@@ -514,7 +514,7 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
       {geometryChanged && <p role="alert" className={styles.error}>설비 모델이 변경되었습니다. 관심 영역을 다시 지정하세요.</p>}
       <div className={styles.draftHeading}><strong>{saved ? `${currentDraft.name} 설정` : "새 관심 영역 설정"}</strong><button type="button" disabled={busy} onClick={cancelEditing}>취소</button></div>
       {spherePoint ? <>
-        <ObservationReadout point={spherePoint} sensors={sceneProps.sensors} readings={dirty || geometryChanged ? [] : readings} now={telemetry.now} />
+        {!spherePoint.virtualCameraRegion && <ObservationReadout point={spherePoint} sensors={sceneProps.sensors} readings={dirty || geometryChanged ? [] : readings} now={telemetry.now} />}
         <fieldset disabled={busy || drawing || captureBusy} className={styles.fields}><ObservationRoiFields equipment={equipment} compact allowPositionEdit virtualCameraOnly={Boolean(spherePoint.virtualCameraRegion)} selectedPoint={spherePoint} sensors={(sceneProps.sensors ?? []).filter((sensor) => sensor.equipmentIds?.includes(equipmentId))}
           onCaptureReference={captureReference} captureBusy={captureBusy}
           onPlace={(configuration) => { setCreation({ ...configuration, placementId: crypto.randomUUID() }); setDrawingFor(equipmentId); }}

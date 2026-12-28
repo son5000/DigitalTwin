@@ -153,10 +153,13 @@
 .image { position: relative; width: 100%; height: 100%; overflow: hidden; cursor: inherit; }
 .image[data-drawing="true"] { cursor: crosshair; user-select: none; -webkit-user-select: none; }
 .image img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; pointer-events: none; }
-.selection { position: absolute; border: 2px solid var(--viewer-sky, #50adff); background: color-mix(in srgb, var(--viewer-sky, #50adff) 18%, transparent); pointer-events: none; }
-.dialog .savedRegion { position: absolute; display: block; min-height: 0; padding: 0; border: 1px solid #e5b45c; border-radius: 0; background: rgb(229 180 92 / 14%); }
+.selection { position: absolute; border: 2px solid var(--viewer-sky, #50adff); background: transparent; pointer-events: none; }
+.dialog .savedRegion { position: absolute; display: block; min-height: 0; padding: 0; border: 1px solid #e5b45c; border-radius: 0; background: transparent; }
 .dialog button.savedRegion { cursor: pointer; }
-.dialog button.savedRegion:hover, .dialog button.savedRegion[aria-pressed="true"] { border: 2px solid #f3c66e; background: rgb(229 180 92 / 24%); }
+.dialog button.savedRegion:hover, .dialog button.savedRegion[aria-pressed="true"] { border: 2px solid #f3c66e; background: transparent; }
+.editorBody[data-details="true"] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 36%); align-items: start; }
+.editorBody[data-details="true"] .roiDetails { height: auto; }
+@media (max-width: 760px) { .editorBody[data-details="true"] { grid-template-columns: minmax(0, 1fr); } }
 .dialog span.savedRegion { pointer-events: none; }
 .savedRegion b { position: absolute; left: -1px; bottom: 100%; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 6px; background: #182631; color: #f6e3b7; font-size: 11px; font-weight: 600; }
 .feedback { margin: 0 14px 14px; color: var(--portal-muted, #a9b8c4); font-size: 12px; }
