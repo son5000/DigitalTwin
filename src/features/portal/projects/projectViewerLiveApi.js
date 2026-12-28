@@ -102,3 +102,41 @@ export function summarizeEnclosure(equipmentId, snapshots, sensorBindings) {
   });
   return { equipment, sensors, alarms };
 }
+
+function pointServerRoiIds(point) {
+  return typeof point.serverRoiId === "string" && point.serverRoiId.trim() ? [point.serverRoiId.trim()] : [];
+}
+
+// Enclosure observation rows use backend ROI IDs. Translate only an explicit
+// serverRoiId mapping saved with the FE point; never
+// match by name, list order, or a sensor-wide latest value.
+export function normalizeEnclosureRoiMeasurements(equipmentId, snapshots, observationPoints = []) {
+  const mappings = new Map();
+  for (const point of observationPoints) {
+    if (point.equipmentId !== equipmentId || typeof point.id !== "string") continue;
+    for (const id of pointServerRoiIds(point)) mappings.set(id, point);
+  }
+  const rows = new Map();
+  for (const observation of snapshots.flatMap((snapshot) => snapshot.observations ?? [])) {
+    const candidates = Array.isArray(observation?.readings) ? observation.readings
+      : Array.isArray(observation?.measurements) ? observation.measurements
+        : [observation?.reading ?? observation?.measurement ?? observation];
+    for (const candidate of candidates) {
+      const row = candidate === observation ? candidate : { ...observation, ...candidate };
+      const serverRoiId = row?.roiId ?? row?.roi_id ?? row?.observationPointId ?? row?.observation_point_id;
+      const point = serverRoiId == null ? null : mappings.get(String(serverRoiId));
+      if (!point || typeof row.measurementId !== "string" || !row.measurementId
+        || !Number.isInteger(row.revision) || row.revision !== (point.revision ?? 0)
+        || !Number.isFinite(Date.parse(row.measuredAt))
+        || typeof row.metric !== "string") continue;
+      const measurement = (point.measurements ?? []).find((item) => item.id === row.measurementId
+        && item.metric === row.metric);
+      if (!measurement) continue;
+      const key = JSON.stringify([point.id, measurement.id, row.metric, row.measuredAt, row.sensorId ?? null]);
+      rows.set(key, { ...row, roiId: point.id, observationPointId: point.id, equipmentId,
+        measurementId: measurement.id, dataSource: "SERVER",
+        serverRoiId: String(serverRoiId) });
+    }
+  }
+  return [...rows.values()];
+}

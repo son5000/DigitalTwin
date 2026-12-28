@@ -33,6 +33,11 @@ export const DEFAULT_FREQUENCY_BANDS = Object.freeze([
   { id: "HIGH", name: "높은 대역", fromHz: 20000, toHz: 100000 },
 ]);
 
+export function ledDetectionMode(profile = {}) {
+  if (["ON_OFF", "COLOR"].includes(profile.detectionMode)) return profile.detectionMode;
+  return profile.colors?.length ? "COLOR" : "ON_OFF";
+}
+
 export const stateLabel = (code) => OBSERVATION_STATES.find(([id]) => id === code)?.[1] ?? code ?? "—";
 export const statePair = (id) => STATE_PAIRS.find(([key]) => key === id) ?? STATE_PAIRS[0];
 
@@ -89,9 +94,17 @@ export function observationProfileIssue(item) {
     if (![pair[1], pair[2]].includes(profile.referenceState)) return "현재 카메라 영상에 보이는 상태를 선택하세요.";
     if (!profile.referenceFrame?.textureAssetId && !profile.referenceFrame?.serverAssetId) return "현재 영상의 기준 사진을 저장하세요.";
   }
-  if (item.metric === "vision.ledState" && (!profile.colors?.length || profile.colors.some((entry) =>
-    !LED_COLORS.some((color) => color.id === entry.colorKey) || !OBSERVATION_STATES.some(([code]) => code === entry.stateCode)))) {
-    return "LED 색상을 추가하고 색상마다 상태를 지정하세요.";
+  if (item.metric === "vision.ledState") {
+    if (ledDetectionMode(profile) === "ON_OFF") {
+      const states = ["POWER_ON", "POWER_OFF"].map((code) => profile.states?.[code]);
+      const configuredStates = states.filter((state) => state?.referenceFrame?.textureAssetId || state?.referenceFrame?.serverAssetId);
+      if (!configuredStates.length || configuredStates.some((state) => !["NORMAL", "WARNING", "DANGER"].includes(state.level))) {
+        return "현재 켜짐 또는 꺼짐 상태의 기준 사진과 판정을 하나 이상 지정하세요.";
+      }
+    } else if (!profile.colors?.length || profile.colors.some((entry) =>
+      !LED_COLORS.some((color) => color.id === entry.colorKey) || !OBSERVATION_STATES.some(([code]) => code === entry.stateCode))) {
+      return "LED 색상을 추가하고 색상마다 상태를 지정하세요.";
+    }
   }
   return "";
 }

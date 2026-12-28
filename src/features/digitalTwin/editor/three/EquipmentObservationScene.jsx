@@ -665,6 +665,7 @@ export default function EquipmentObservationScene({
       if (!overlaysChanged && sensorState === next) {
         readingsRef.current = { readings, tick: readingKey };
         sensorLayer.updateReadings(readings, monitoringOptionsRef.current?.now, next.previewReadings, next.selectedPointId, next.sensors);
+        sensorLayer.updateVisibility(sensorViewRef.current, undefined, modelLayersRef.current, highlightedPointId);
         return false;
       }
       sensorState = next;

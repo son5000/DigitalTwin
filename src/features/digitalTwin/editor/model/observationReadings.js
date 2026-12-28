@@ -4,7 +4,7 @@ import { getSensorReadingState } from "./equipmentSetup.js";
 import { isFreshMeasurement } from "./monitoringContract.js";
 import { isFreshFrame } from "./sensorFrameClock.js";
 import { parseTemperatureCsv, temperatureSummary } from "./thermalFrame.js";
-import { assessRules, generalRulesFor, LED_COLORS, stateLabel, statePair } from "./observationProfiles.js";
+import { assessRules, generalRulesFor, LED_COLORS, ledDetectionMode, stateLabel, statePair } from "./observationProfiles.js";
 import { gaugeReadingState } from "./gaugeReadingState.js";
 
 const temperatureCache = new WeakMap();
@@ -69,8 +69,21 @@ export function observationReadings(point, sensors = [], readings = [], now = Da
         displayValue: code ? stateLabel(code) : null, state: code ? { level, label: { NORMAL: "정상", WARNING: "주의", DANGER: "이상" }[level] } : { level: "EMPTY", label: "수신 대기" } };
     }
     if (item.metric === "vision.ledState" && !preview) {
+      const profile = item.analysisConfig ?? {};
+      if (ledDetectionMode(profile) === "ON_OFF") {
+        const receivedStateCode = reading?.stateCode ?? (typeof reading?.state === "string" ? reading.state : reading?.state?.code);
+        const stateCode = ["POWER_ON", "POWER_OFF"].includes(receivedStateCode) ? receivedStateCode
+          : reading?.value === 1 || reading?.value === "1" || reading?.value === true ? "POWER_ON"
+            : reading?.value === 0 || reading?.value === "0" || reading?.value === false ? "POWER_OFF" : null;
+        const stateConfig = stateCode ? profile.states?.[stateCode] : null;
+        const level = stateCode ? stateConfig?.level ?? "IDLE" : "EMPTY";
+        return { ...item, value: stateCode === "POWER_ON" ? 1 : stateCode === "POWER_OFF" ? 0 : null,
+          stateCode, displayValue: stateCode ? (stateCode === "POWER_ON" ? "켜짐" : "꺼짐") : null,
+          measuredAt: reading?.measuredAt ?? null, reason: reading?.reason ?? null,
+          state: { level, label: { NORMAL: "정상", WARNING: "주의", DANGER: "이상", IDLE: "기준 미설정", EMPTY: "수신 대기" }[level] ?? "기준 미설정" } };
+      }
       const colorKey = reading?.colorKey ?? reading?.color?.key;
-      const mapping = item.analysisConfig?.colors?.find((entry) => entry.colorKey === colorKey);
+      const mapping = profile.colors?.find((entry) => entry.colorKey === colorKey);
       const color = LED_COLORS.find((entry) => entry.id === colorKey);
       const level = mapping?.level ?? "IDLE";
       return { ...item, value: mapping ? 1 : null, colorKey,
@@ -92,6 +105,26 @@ export function observationReadings(point, sensors = [], readings = [], now = Da
 }
 
 export function observationStatus(rows) {
+  const hasUltrasound = rows.some((row) => row.metric === "ultrasound.db");
+  const hasThermal = rows.some((row) => row.metric === "TEMPERATURE");
+  if (hasUltrasound && hasThermal) {
+    const categoryState = (metric) => {
+      const states = rows.filter((row) => row.metric === metric).map((row) => row.state);
+      return states.find((state) => state.level === "DANGER")
+        ?? states.find((state) => state.level === "WARNING")
+        ?? states.find((state) => state.level === "NORMAL")
+        ?? states.find((state) => state.level === "IDLE")
+        ?? states.find((state) => state.level === "EMPTY")
+        ?? { level: "EMPTY", label: "수신 대기" };
+    };
+    const ultrasound = categoryState("ultrasound.db");
+    const thermal = categoryState("TEMPERATURE");
+    if (ultrasound.level === "DANGER" || thermal.level === "DANGER") return { level: "DANGER", label: "이상" };
+    if (ultrasound.level === "WARNING" || thermal.level === "WARNING") return { level: "WARNING", label: "요주의" };
+    if (ultrasound.level === "NORMAL" && thermal.level === "NORMAL") return { level: "NORMAL", label: "정상" };
+    if (ultrasound.level === "IDLE" || thermal.level === "IDLE") return { level: "IDLE", label: "기준 미설정" };
+    return { level: "EMPTY", label: "수신 대기" };
+  }
   return rows.find((row) => row.state.level === "DANGER")?.state
     ?? rows.find((row) => row.state.level === "WARNING")?.state
     ?? rows.find((row) => row.state.level === "NORMAL")?.state

@@ -15,9 +15,9 @@ FE point/설비/revision/measurement와 실제 serverSensorId가 일치하는 �
 | `GENERAL` | `rules[]`: `metric`(`ultrasound.db`/`TEMPERATURE`), 온도 `statistic`(`min`/`average`/`max`), `operator`, `threshold`, `severity`; `analysisConfig.bands[]`: `id`, `name`, `fromHz`, `toHz` | 설비 기준 ROI 좌표에서 여러 초음파 센서를 융합하고 온도 데이터를 영역별로 집계합니다. 임계치 평가 결과를 주의/이상 이벤트로 보냅니다. |
 | `vision.gaugeValue` | `analysisConfig.scale`: 시작/끝 `AngleDeg`, `Value`; `rules[]`: 기준값 `threshold`, 대응 바늘 각도 `angleDeg`, `severity` | 원본 비전 이미지의 ROI에서 바늘 각도와 값을 판독합니다. 두 보정점의 선형 대응을 기본으로 합니다. |
 | `vision.switchState`, `vision.valveState` | `analysisConfig.pairId`, `referenceState`, 두 상태의 `levels`, `referenceFrame` | 기준 사진과 새 원본 프레임의 동일 ROI를 비교합니다. `value: 0`은 기준과 일치, `value: 1`은 다른 쌍 상태입니다. 정확한 상태 코드를 판독했다면 `stateCode`도 보낼 수 있습니다. |
-| `vision.ledState` | `analysisConfig.colors[]`: `colorKey`, 기준 `hex`/HSV 범위, `stateCode`, `level`; 선택적 `referenceFrame` | ROI의 LED 색을 판독하고 `colorKey`를 보냅니다. 색상→상태/판정은 저장된 설정을 사용합니다. |
+| `vision.ledState` | 색상 방식은 `analysisConfig.colors[]`: `colorKey`, 기준 `hex`/HSV 범위, `stateCode`, `level`; 단색 표시등은 `detectionMode: "ON_OFF"`와 `states.POWER_ON`/`POWER_OFF`의 `level`, 각 상태별 선택적 ROI 기준 `referenceFrame` (최소 한 상태 필수) | 색상 방식은 ROI의 LED 색을 판독해 `colorKey`를 보냅니다. 켜짐·꺼짐 방식은 한 상태 또는 두 상태의 ROI 기준 사진을 사용해 `stateCode: "POWER_ON"|"POWER_OFF"` 또는 `value: 1|0`을 보냅니다. |
 
-`referenceFrame`에는 원본 이미지의 `textureAssetId`, 서버 업로드 후 `serverAssetId`, `serverSensorId`, 촬영 시각, 원본 이미지 크기, 왼쪽 위 원점의 `sourceRect`/`sourceQuad`가 들어갑니다. 비전 ROI의 기존 `imageBinding`과 `imageAnalysis`는 가공 전 원본의 분석 좌표를 제공합니다. 서버는 화면에 투영된 3D 텍스처를 분석 기준으로 쓰지 않습니다.
+일반 `referenceFrame`에는 원본 이미지의 `textureAssetId`, 서버 업로드 후 `serverAssetId`, `serverSensorId`, 촬영 시각, 원본 이미지 크기, 왼쪽 위 원점의 `sourceRect`/`sourceQuad`가 들어갑니다. 단색 LED의 상태별 기준 사진은 사용자가 지정한 ROI만 원근 보정해 잘라낸 이미지이며, 이 이미지 기준 `sourceRect`는 전체 영역이고 원본 위치는 `sourceRegion`에 남깁니다. 비전 ROI의 기존 `imageBinding`과 `imageAnalysis`는 가공 전 원본의 분석 좌표를 제공합니다. 서버는 화면에 투영된 3D 텍스처를 분석 기준으로 쓰지 않습니다.
 
 로컬 프로젝트 내보내기 ZIP은 `textureAssetId`가 참조하는 원본 바이너리를 포함합니다. 공유 서버 모드에서는 ROI 저장 전에 `POST /projects/:projectId/equipment/:equipmentId/roi-reference-assets`로 `multipart/form-data`의 `image`, `roiId`, `measurementId`, `sourceRect`, `sourceQuad`를 전송합니다. 서버는 `{ "assetId": "..." }`를 반환하고 파일과 ROI의 소유권을 검증해야 합니다. 이미지 업로드가 실패하면 ROI 저장도 중단됩니다.
 

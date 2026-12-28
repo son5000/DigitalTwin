@@ -35,9 +35,10 @@ import VirtualCameraViewport from "./VirtualCameraViewport.jsx";
 import { bindObservationMeasurements, thermalObservationIssue } from "../model/observationSource.js";
 import { observationContainsPosition } from "../model/observationGeometry.js";
 import { observationProfileIssue } from "../model/observationProfiles.js";
-import { captureObservationImage } from "../api/imageObservationAsset.js";
+import { captureObservationImage, cropObservationImageToRoi } from "../api/imageObservationAsset.js";
 
 const EMPTY_SENSORS = [];
+const EMPTY_READINGS = [];
 const roiCameraId = (roi) => roi?.virtualCameraRegion?.cameraId ?? roi?.observationPoint?.virtualCameraRegion?.cameraId;
 const thermalSummaryCache = new WeakMap();
 
@@ -84,7 +85,7 @@ function RoiFields({ draft, setDraft }) {
   </>;
 }
 
-export default function MonitoringRoiWorkspace({ projectId: providedId, projectAlarms, activePanel, onPanelChange, sharedPanelLayout = false, editorMode = false, initialRoi = null, ...sceneProps }) {
+export default function MonitoringRoiWorkspace({ projectId: providedId, projectAlarms, activePanel, onPanelChange, onSimulationReadingsChange, sharedPanelLayout = false, editorMode = false, initialRoi = null, ...sceneProps }) {
   const [projectId] = useState(() => providedId || readProjects().activeId);
   const monitoring = useRoiMonitoring(projectId, { live: !editorMode });
   const { preview: queryPreview, shared } = monitoring;
@@ -99,6 +100,10 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
   const backendProject = Boolean(projectApiBase) && (!storedProject || storedProject.storageMode === "SERVER");
   const liveTelemetry = useEquipmentTelemetry(projectId, equipmentId, compatibleRois, editorMode || simulation.active || backendProject);
   const telemetry = simulation.telemetry ?? liveTelemetry;
+  useEffect(() => {
+    onSimulationReadingsChange?.(simulation.active ? telemetry.readings : EMPTY_READINGS);
+  }, [simulation.active, telemetry.readings, onSimulationReadingsChange]);
+  useEffect(() => () => onSimulationReadingsChange?.(EMPTY_READINGS), [onSimulationReadingsChange]);
   const projectionFrames = useSensorProjectionFrames(projectionSensors, editorMode, { live: !simulation.active });
   const { frames: editorFrames } = useContext(EditorVisionFrames);
   const localCamera = useRef(null);
@@ -360,7 +365,8 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
   const alarmFeed = projectAlarms && (backendProject || projectAlarms.alarms.length) ? {
     ...projectAlarms,
     alarms: [...projectAlarms.alarms, ...telemetry.alarms],
-    acknowledge: (alarm) => alarm.dataSource === "ENCLOSURE" ? projectAlarms.acknowledge(alarm) : telemetry.acknowledge(alarm),
+    acknowledge: (alarm) => alarm.dataSource === "ENCLOSURE" ? projectAlarms.acknowledge(alarm)
+      : alarm.dataSource === "ROI_JUDGEMENT" ? Promise.resolve() : telemetry.acknowledge(alarm),
     status: telemetry.simulated && !projectAlarms.alarms.length ? telemetry.status : projectAlarms.status,
   } : telemetry;
   const alarmReadKey = JSON.stringify(["viewer-read-alarms", projectId, equipmentId, telemetry.simulated ? "simulation" : telemetry.demo ? "demo" : "live"]);
@@ -422,7 +428,9 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
       if (profileIssue) throw new Error(profileIssue);
       const result = await monitoring.save(point ? observationPointToRoi(point) : currentDraft, equipment);
       setDraft(result); setEditing(false); setPreview(null);
-      setNotice(!editorMode && backendProject ? "관심 영역을 서버 프로젝트에 저장했습니다." : "관심 영역을 현재 구성에 반영했습니다.");
+      setNotice(!editorMode && backendProject
+        ? "관심 영역 구성을 서버 프로젝트에 저장했습니다. 판독 설정 저장과 자동 활성화는 별도 확인이 필요합니다."
+        : "관심 영역을 현재 구성에 반영했습니다.");
     } catch (issue) { setError(issue.message); }
     finally { setBusy(false); }
   }
@@ -479,7 +487,7 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
     setNotice("이름과 경보 기준을 확인한 뒤 저장하세요.");
     return point.id;
   }
-  async function captureReference(measurementId) {
+  async function captureReference(measurementId, stateCode = null) {
     const point = currentDraft && roiToObservationPoint(currentDraft);
     const sensor = projectionSensors.find((entry) => entry.id === point?.imageBinding?.sensorId);
     if (!sensor) { setError("관심 영역에 연결된 비전 카메라를 확인하세요."); return; }
@@ -488,12 +496,19 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
       const frame = sensorProjectionFrame(sensor, textures, telemetry.now, telemetry.demo);
       if (!frame?.url) throw new Error("현재 표시 중인 카메라 영상을 먼저 불러오세요.");
       const image = await captureObservationImage(sensor, frame, { live: !editorMode });
-      const referenceFrame = { ...image, sourceRect: point.imageBinding.sourceRect,
-        sourceQuad: point.imageBinding.sourceQuad ?? null, coordinateOrigin: "TOP_LEFT" };
+      const referenceFrame = stateCode
+        ? await cropObservationImageToRoi(image, point.imageBinding.sourceRect, point.imageBinding.sourceQuad)
+        : { ...image, sourceRect: point.imageBinding.sourceRect,
+          sourceQuad: point.imageBinding.sourceQuad ?? null, coordinateOrigin: "TOP_LEFT" };
       setDraft((current) => {
         const next = roiToObservationPoint(current);
         next.measurements = next.measurements.map((item) => item.id === measurementId
-          ? { ...item, analysisConfig: { schemaVersion: 1, ...item.analysisConfig, referenceFrame } } : item);
+          ? { ...item, analysisConfig: { schemaVersion: 1, ...item.analysisConfig,
+            ...(stateCode ? { states: {
+              POWER_ON: { level: "NORMAL", ...item.analysisConfig?.states?.POWER_ON },
+              POWER_OFF: { level: "NORMAL", ...item.analysisConfig?.states?.POWER_OFF },
+              [stateCode]: { level: "NORMAL", ...item.analysisConfig?.states?.[stateCode], referenceFrame },
+            } } : { referenceFrame }) } } : item);
         return observationPointToRoi(next);
       });
       setNotice("현재 카메라 영상을 기준 사진으로 저장했습니다. 관심 영역 저장을 눌러 확정하세요.");

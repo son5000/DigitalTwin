@@ -143,14 +143,17 @@ export function createSimulationSnapshot({ equipment, equipmentId, modelVersion,
     const common = { equipmentId, roiId: roi.id, observationPointId: roi.id, revision: point.revision ?? 0,
       measuredAt, staleAfterMs: 60000, quality: "GOOD", dataSource: "SIMULATION" };
     return point.measurements.flatMap((item) => {
-      if (item.metric !== "GENERAL" && roi.id !== selectedRoiId) return [];
+      if (!["GENERAL", "ultrasound.db", "TEMPERATURE"].includes(item.metric) && roi.id !== selectedRoiId) return [];
       const base = { ...common, measurementId: item.id };
       if (item.metric === "GENERAL") return [
         { ...base, metric: "ultrasound.db", value: receivedDb, averageDb: receivedDb, aggregation: "SPATIAL_MEAN",
           ...signalFor(receivedDb) },
+        { ...base, metric: "TEMPERATURE", value: summary.average, temperatureScope: "ROI", temperatureSummary: summary },
       ];
       const binding = sensors.find((sensor) => sensor.id === item.sensorId);
       const sensorId = connectionFor(binding, item.metric === "TEMPERATURE" ? "THERMAL" : "VISION")?.serverSensorId;
+      if (item.metric === "ultrasound.db") return [{ ...base, metric: item.metric, sensorId: connectionFor(binding, "ULTRASONIC")?.serverSensorId,
+        value: receivedDb, averageDb: receivedDb, aggregation: "SPATIAL_MEAN", ...signalFor(receivedDb) }];
       if (item.metric === "vision.gaugeValue") return [{ ...base, metric: item.metric, sensorId,
         value: gaugeValue, needleAngleDeg: gaugeAngleForValue(item.analysisConfig?.scale, gaugeValue) }];
       if (["vision.switchState", "vision.valveState"].includes(item.metric)) {
@@ -161,8 +164,11 @@ export function createSimulationSnapshot({ equipment, equipmentId, modelVersion,
       }
       if (item.metric === "vision.ledState") return [{ ...base, metric: item.metric, sensorId,
         colorKey: LED_COLORS.some((color) => color.id === ledColor) ? ledColor : "GREEN", value: 1 }];
-      if (item.metric === "TEMPERATURE") return [{ ...base, metric: item.metric, sensorId,
-        value: summary.average, temperatureScope: "ROI", temperatureSummary: summary }];
+      if (item.metric === "TEMPERATURE") {
+        const thermalSummary = temperatureSummary(thermalGrids[binding?.id] ?? grid);
+        return [{ ...base, metric: item.metric, sensorId,
+          value: thermalSummary.average, temperatureScope: "ROI", temperatureSummary: thermalSummary }];
+      }
       return [];
     });
   });

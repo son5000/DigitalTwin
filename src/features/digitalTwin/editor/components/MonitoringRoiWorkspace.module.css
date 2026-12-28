@@ -5,16 +5,38 @@
 :is(.workspace, .panel, .panelTools) button:hover, :is(.workspace, .panel, .panelTools) button[aria-pressed="true"], .panelTools button[aria-expanded="true"] { border-color: var(--portal-blue, #469beb); background: var(--portal-surface, var(--state-selected)); }
 :is(.workspace, .panel, .panelTools) button:disabled { opacity: .55; cursor: default; }
 :is(.workspace, .panel, .panelTools) :is(button, input, select, summary):focus-visible { outline: 2px solid var(--portal-blue, #469beb); outline-offset: 3px; }
-.panel.dataPanel { display: grid; align-content: start; gap: 8px; }
+.panel.dataPanel { display: grid; align-content: start; gap: 8px; min-width: 0; container-type: inline-size; }
+.dataPanel[data-section="AUDIO"] > :not(dialog) { min-width: 0; max-width: 100%; }
+.dataPanel[data-section="AUDIO"] :is(button, select, input, label) { box-sizing: border-box; min-width: 0; max-width: 100%; }
 .dataPanel label { display: grid; gap: 6px; }
+.dataPanel .audioSourceLabel { gap: 5px; }
 .dataPanel .check { display: flex; align-items: center; gap: 8px; }
 .dataPanel select { min-height: 38px; width: 100%; color: var(--roi-text); background: var(--roi-bg); border: 1px solid var(--roi-border); border-radius: 5px; }
+.dataPanel[data-section="AUDIO"] button { white-space: normal; overflow-wrap: anywhere; }
+.dataPanel[data-section="AUDIO"] .hint { overflow-wrap: anywhere; }
 .dataPanel hr { width: 100%; border: 0; border-top: 1px solid var(--roi-border); }
 .dataPanel audio { width: 100%; }
 .audioSourceDetail { display: grid; gap: 8px; min-width: 0; margin-left: 5px; padding-left: 12px; border-left: 2px solid var(--roi-border); }
-.audioPlayback { display: grid; gap: 8px; padding-top: 6px; }
+.audioSourceDetail > button { width: 100%; justify-self: stretch; }
+.audioSourceDetail > small { min-width: 0; overflow-wrap: anywhere; }
+.audioPlayback { display: grid; gap: 8px; min-width: 0; padding-top: 6px; }
 .audioPlayback button { justify-self: start; }
 .audioPlayback input[type="range"] { width: 100%; accent-color: var(--viewer-control, #3475e8); }
+.audioSensorHeading { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; min-width: 0; }
+.audioSensorHeading strong { min-width: 0; overflow-wrap: anywhere; }
+.audioSensorHeading span { flex: 0 0 auto; color: var(--roi-muted); font-size: 11px; }
+.audioSpaceStatus { padding: 6px 8px; border-left: 2px solid var(--portal-blue, #469beb); color: var(--roi-muted); overflow-wrap: anywhere; }
+.audioSensorList { min-width: 0; margin: 8px 0; padding: 8px; border: 1px solid var(--roi-border); border-radius: 4px; }
+.audioSensorListHeading { display: flex; justify-content: space-between; gap: 8px; color: var(--roi-text); font-size: 12px; }
+.audioSensorListHeading span { flex: 0 0 auto; color: var(--roi-muted); }
+.audioSensorList ul { display: grid; gap: 4px; margin: 6px 0 0; padding: 0; list-style: none; }
+.audioSensorList li { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; padding: 5px 7px; background: color-mix(in srgb, var(--roi-bg) 82%, var(--roi-border)); }
+.audioSensorList li strong { min-width: 0; overflow-wrap: anywhere; color: var(--roi-text); font-size: 12px; }
+.audioSensorList li small { flex: 0 0 auto; color: var(--roi-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.audioSensorList > .hint { margin: 6px 0 0; }
+@media (max-width: 420px) {
+  .audioSensorList li { align-items: flex-start; flex-direction: column; gap: 3px; }
+}
 .audioSignal { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 8px; padding: 8px 0; border-top: 1px solid var(--roi-border); border-bottom: 1px solid var(--roi-border); }
 .audioSignal > span { color: var(--roi-muted); }
 .audioSignal strong { grid-row: span 2; font-size: 23px; line-height: 1.2; font-variant-numeric: tabular-nums; }

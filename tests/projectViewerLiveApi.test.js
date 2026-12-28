@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { equipmentMappingPath, summarizeEnclosure, viewerEventsUrl } from "../src/features/portal/projects/projectViewerLiveApi.js";
+import { equipmentMappingPath, normalizeEnclosureRoiMeasurements, summarizeEnclosure, viewerEventsUrl } from "../src/features/portal/projects/projectViewerLiveApi.js";
 import { hasNewAlarm, pendingAlarms } from "../src/features/digitalTwin/editor/model/viewerAlarms.js";
 
 test("경고 패널은 신규·상향 이벤트에 열리고 미확인 최고 등급만 강조한다", () => {
@@ -69,4 +69,16 @@ test("a split sensor reports one placement with the worst connection state", () 
   assert.deepEqual(status(), ["UNKNOWN"]);
   snapshot.slots.push({ sensor_id: 2, status: "FAULT" });
   assert.deepEqual(status(), ["FAULT"]);
+});
+
+test("ROI snapshot readings map only through an explicit server ROI ID and matching measurement revision", () => {
+  const point = { id: "ROI_local", equipmentId: "pump-1", revision: 3, serverRoiId: "47",
+    measurements: [{ id: "measurement-1", metric: "vision.ledState" }] };
+  const row = { roiId: "47", revision: 3, measurementId: "measurement-1", metric: "vision.ledState",
+    sensorId: "camera-4", measuredAt: "2026-12-28T01:00:00.000Z", quality: "GOOD", colorKey: "RED" };
+  const snapshots = [{ observations: [row, { ...row, roiId: "48" }, { ...row, revision: 2 }] }];
+  assert.deepEqual(normalizeEnclosureRoiMeasurements("pump-1", snapshots, [point]), [{
+    ...row, roiId: "ROI_local", observationPointId: "ROI_local", equipmentId: "pump-1",
+    dataSource: "SERVER", serverRoiId: "47",
+  }]);
 });

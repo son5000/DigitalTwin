@@ -980,3 +980,6 @@
 @media (pointer: coarse) {
   .compactHeader .themeToggle, .compactHeader .stageGuide button { min-width: 44px; min-height: 44px; }
 }
+
+:global([data-theme="dark"]) .editor .brandMark { background: transparent; }
+:global([data-theme="dark"]) .editor .brandLogo { filter: brightness(0) invert(1); }

@@ -10,7 +10,10 @@ const types = {
   ".webp": "image/webp", ".csv": "text/csv", ".obj": "model/obj", ".mtl": "model/mtl",
   ".wasm": "application/wasm", ".glb": "model/gltf-binary", ".gltf": "model/gltf+json",
 };
-const defaults = { VITE_PROJECT_API_BASE: "", VITE_MONITORING_API_BASE: "" };
+const defaults = {
+  VITE_PROJECT_API_BASE: "http://127.0.0.1:18446/api/v1",
+  VITE_MONITORING_API_BASE: "http://127.0.0.1:18446/api/fe/v1",
+};
 
 function normalizeConfig(data) {
   const config = { ...defaults };

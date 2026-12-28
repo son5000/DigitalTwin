@@ -2,6 +2,9 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { startListening } from "../api/ultrasonicListening.js";
 import { UltrasonicContext } from "../store/ultrasonicContext.js";
 import { isFreshMeasurement } from "../model/monitoringContract.js";
+import { connectionFor } from "../model/sensorConnections.js";
+import { getSensorCapabilities } from "../model/equipmentDetailModel.js";
+import { ultrasonicPlacement } from "../model/ultrasonicPlacement.js";
 import styles from "./MonitoringRoiWorkspace.module.css";
 
 function listeningError(error) {
@@ -12,12 +15,28 @@ function listeningError(error) {
   return error.requestId ? `${message} (요청 ID ${error.requestId})` : message;
 }
 
-function Player({ source, now }) {
+function sensorStatus(row, liveStatus) {
+  if (row.connection?.dataSource === "DEMO") return "시뮬레이션 센서";
+  if (!row.serverSensorId) return "서버 연결 미설정";
+  if (liveStatus === "ERROR") return "연결 오류";
+  if (liveStatus === "CONNECTING" || liveStatus === "RECONNECTING") return "확인 중";
+  if (!row.source) return liveStatus === "UNMAPPED" ? "설비 매핑 대기" : "청취 채널 대기";
+  const status = String(row.source.status ?? "").toUpperCase();
+  if (["OFFLINE", "DISCONNECTED", "UNAVAILABLE"].includes(status)) return "연결 끊김";
+  if (["ONLINE", "CONNECTED", "ACTIVE", "READY"].includes(status)) return "연결됨";
+  return "채널 확인됨";
+}
+
+function Player({ row, now, liveStatus }) {
   const [status, setStatus] = useState("idle");
   const [error, setError] = useState("");
   const [volume, setVolume] = useState(.8);
   const [muted, setMuted] = useState(false);
   const player = useRef(null);
+  const source = row.source;
+  const disconnected = ["OFFLINE", "DISCONNECTED", "UNAVAILABLE"].includes(String(source?.status ?? "").toUpperCase());
+  const canListen = Boolean(source?.slotId) && !disconnected && liveStatus !== "ERROR";
+
   useEffect(() => {
     const stop = () => { void player.current?.stop(); };
     window.addEventListener("pagehide", stop);
@@ -31,6 +50,7 @@ function Player({ source, now }) {
   useEffect(() => { player.current?.setVolume(muted ? 0 : volume); }, [volume, muted]);
 
   function toggle() {
+    if (!canListen) return;
     if (player.current) { void player.current.stop(); return; }
     setError("");
     try {
@@ -49,37 +69,63 @@ function Player({ source, now }) {
       setError("이 브라우저에서 음원을 재생할 수 없습니다.");
     }
   }
-  const latest = source.readings[0];
-  return <div className={styles.audioPlayback}>
-    <strong>{source.synthetic ? "합성 시험 데이터 · 초음파" : "초음파 센서"}</strong>
-    <span>{source.name}</span>
-    {source.status !== "ONLINE" && status === "idle" && <small>센서 연결 상태를 확인해 주세요.</small>}
+  const latest = source?.readings?.[0];
+  return <section className={styles.audioPlayback} aria-label={`${row.name} 초음파 센서 청취`}>
+    <div className={styles.audioSensorHeading}><strong>{row.name}</strong><span role="status">{sensorStatus(row, liveStatus)}</span></div>
     <div className={styles.audioSignal}><span>센서 측정값</span>
-      {isFreshMeasurement(latest, now) ? <strong>{latest.value.toFixed(1)} <small>dB</small></strong> : <small>측정값 없음</small>}
+      {source && isFreshMeasurement(latest, now) ? <strong>{latest.value.toFixed(1)} <small>dB</small></strong> : <small>측정값 없음</small>}
     </div>
-    <button type="button" disabled={status === "stopping"} aria-pressed={status !== "idle"} onClick={toggle}>
+    {!canListen && <p className={styles.hint}>{row.serverSensorId ? "서버 청취 채널을 확인할 수 없습니다." : "센서 연결 설정이 없어 청취할 수 없습니다."}</p>}
+    <button type="button" disabled={!canListen || status === "stopping"} aria-pressed={status !== "idle"} onClick={toggle}>
       {{ idle: "소리 듣기", starting: "연결 취소", playing: "듣기 중지", stopping: "종료 중" }[status]}
     </button>
     <label>볼륨 · {muted ? "음소거" : `${Math.round(volume * 100)}%`}
-      <input aria-label="초음파 볼륨" type="range" min="0" max="1" step="0.05" value={volume} onChange={(event) => setVolume(Number(event.target.value))} />
+      <input aria-label="초음파 볼륨" type="range" min="0" max="1" step="0.05" value={volume} disabled={!canListen} onChange={(event) => setVolume(Number(event.target.value))} />
     </label>
-    <button type="button" aria-pressed={muted} onClick={() => setMuted(!muted)}>{muted ? "음소거 해제" : "음소거"}</button>
+    <button type="button" disabled={!canListen} aria-pressed={muted} onClick={() => setMuted(!muted)}>{muted ? "음소거 해제" : "음소거"}</button>
     {error && <p role="alert" className={styles.error}>{error}</p>}
-  </div>;
+  </section>;
 }
 
-export default function UltrasonicPlayer({ equipmentId }) {
+export default function UltrasonicPlayer({ equipmentId, sensors = [], equipment, spaces = [], spaceRequired = false, targetSelected = false, selectedSpaceKey = null, spaceLabel = "" }) {
   const live = useContext(UltrasonicContext);
   const [selected, setSelected] = useState("");
   const sources = live?.snapshot?.audioSources?.filter((entry) => entry.equipmentId === equipmentId) ?? [];
-  const source = sources.find((item) => item.sensorId === selected) ?? sources[0];
-  if (!source || live.status === "ERROR") return <p className={styles.hint} role="status">
-    {live?.status === "ERROR" ? "센서 정보를 불러오지 못했습니다." : live?.status === "CONNECTING" ? "센서 확인 중" : "연결된 초음파 센서가 없습니다."}
+  const sourceById = new Map(sources.map((source) => [String(source.sensorId), source]));
+  const bindings = sensors.filter((sensor) => getSensorCapabilities(sensor).includes("ULTRASONIC")
+    && (sensor.equipmentIds?.includes(equipmentId) || sensor.equipmentId === equipmentId));
+  const scopedBindings = spaceRequired
+    ? bindings.filter((sensor) => ultrasonicPlacement(sensor, equipment, spaces)?.physicalKey === selectedSpaceKey)
+    : bindings;
+  const rows = scopedBindings.map((sensor) => {
+    const connection = connectionFor(sensor, "ULTRASONIC");
+    const serverSensorId = connection?.serverSensorId == null ? "" : String(connection.serverSensorId);
+    return { key: `binding:${sensor.id}`, name: sensor.name?.trim() || "초음파 센서", connection, serverSensorId,
+      source: serverSensorId ? sourceById.get(serverSensorId) : null };
+  });
+  const configuredIds = new Set(rows.map((row) => row.serverSensorId).filter(Boolean));
+  for (const source of spaceRequired ? [] : sources) {
+    const serverSensorId = String(source.sensorId);
+    if (!configuredIds.has(serverSensorId)) rows.push({ key: `server:${serverSensorId}`, name: source.name || `초음파 센서 ${serverSensorId}`,
+      connection: { serverSensorId }, serverSensorId, source });
+  }
+  const selectedRow = rows.find((item) => item.key === selected);
+  const availableRow = rows.find((item) => item.source?.slotId
+    && !["OFFLINE", "DISCONNECTED", "UNAVAILABLE"].includes(String(item.source.status ?? "").toUpperCase()));
+  const row = selectedRow ?? availableRow ?? rows[0];
+
+  if (spaceRequired && !targetSelected) return <p className={styles.hint} role="status">청취할 3D 위치나 관심 영역을 선택하세요.</p>;
+  if (spaceRequired && !selectedSpaceKey) return <p className={styles.hint} role="status">선택 위치가 등록된 내부 공간에 없습니다.</p>;
+  if (!row) return <p className={styles.hint} role="status">
+    {live?.status === "ERROR" ? "센서 정보를 불러오지 못했습니다." : live?.status === "CONNECTING" ? "센서 확인 중" : spaceRequired ? "선택 공간에 등록된 초음파 센서가 없습니다." : "설비에 등록된 초음파 센서가 없습니다."}
   </p>;
   return <>
-    {sources.length > 1 && <select aria-label="청취 센서" value={source.sensorId} onChange={(event) => setSelected(event.target.value)}>
-      {sources.map((item) => <option key={item.sensorId} value={item.sensorId}>{item.name}</option>)}
-    </select>}
-    <Player key={JSON.stringify([source.uid, source.slotId, source.sensorId])} source={source} now={live.now} />
+    {spaceRequired && spaceLabel && <p className={styles.audioSpaceStatus} role="status">청취 공간 · {spaceLabel}</p>}
+    <label className={styles.audioSourceLabel}>청취 센서
+      <select aria-label="청취 센서" value={row.key} onChange={(event) => setSelected(event.target.value)}>
+        {rows.map((item) => <option key={item.key} value={item.key}>{item.name} · {sensorStatus(item, live?.status)}</option>)}
+      </select>
+    </label>
+    <Player key={JSON.stringify([row.key, row.source?.uid, row.source?.slotId, row.source?.sensorId])} row={row} now={live?.now} liveStatus={live?.status} />
   </>;
 }

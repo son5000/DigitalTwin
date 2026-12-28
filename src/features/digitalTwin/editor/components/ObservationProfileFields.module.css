@@ -17,6 +17,9 @@
 .bandHeading { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: end; }
 .colorHeading { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; align-items: center; }
 .colorRow strong { font-size: 12px; font-weight: 400; }
+.ledReferencePreview { display: grid; min-width: 0; gap: 5px; margin: 0; padding: 6px; border: 1px solid var(--color-border); border-radius: 4px; background: var(--color-surface); }
+.ledReferencePreview figcaption { color: var(--color-text-subtle); font-size: 12px; }
+.ledReferencePreview img { display: block; width: 100%; max-height: 180px; object-fit: contain; background: #080f18; }
 .swatch { width: 16px; height: 16px; border: 1px solid #7c8994; border-radius: 50%; }
 @media (pointer: coarse) {
   .profile input, .profile select, .profile .groupHeading > button { min-height: 44px; }

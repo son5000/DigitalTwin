@@ -100,7 +100,7 @@ export default function DesktopServerSettings({ onConnected }) {
     {draft && <dialog ref={dialogRef} className={styles.dialog} aria-labelledby="desktop-server-title"
       onCancel={(event) => { event.preventDefault(); if (!saving) close(); }}>
       <h2 id="desktop-server-title">서버 연결 설정</h2>
-      <p>현장 서버의 IP 주소와 포트번호를 입력하세요. 두 칸을 비우면 로컬로 사용합니다.</p>
+      <p>기본 연결 주소는 이 PC의 127.0.0.1:18446입니다. 다른 서버를 쓰려면 IP 주소와 포트번호를 변경하세요.</p>
       <form onSubmit={save}>
         <div className={styles.addressFields}>
           <label>IP 주소

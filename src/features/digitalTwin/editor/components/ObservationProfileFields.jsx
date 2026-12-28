@@ -1,4 +1,6 @@
-import { DEFAULT_FREQUENCY_BANDS, LED_COLORS, OBSERVATION_STATES, STATE_PAIRS, stateLabel, statePair } from "../model/observationProfiles.js";
+import { useEffect, useState } from "react";
+import { DEFAULT_FREQUENCY_BANDS, LED_COLORS, OBSERVATION_STATES, STATE_PAIRS, ledDetectionMode, stateLabel, statePair } from "../model/observationProfiles.js";
+import { textureAssetRepository } from "../api/textureAssetRepository.js";
 import styles from "./ObservationProfileFields.module.css";
 import ObservationRuleFields, { ObservationRemoveButton } from "./ObservationRuleFields.jsx";
 
@@ -13,6 +15,33 @@ function referenceFrame(point) {
   const image = point.imageBinding?.originalImage;
   return image ? { ...image, sourceRect: point.imageBinding.sourceRect, sourceQuad: point.imageBinding.sourceQuad ?? null,
     coordinateOrigin: "TOP_LEFT" } : null;
+}
+
+function LedReferencePreview({ stateName, frame }) {
+  const [preview, setPreview] = useState(null);
+  useEffect(() => {
+    let active = true, url;
+    if (!frame?.textureAssetId) {
+      setPreview(frame?.serverAssetId ? { saved: true, unavailable: true } : null);
+      return () => { active = false; };
+    }
+    setPreview({ loading: true });
+    textureAssetRepository.get(frame.textureAssetId).then((asset) => {
+      if (!active) return;
+      if (!asset?.blob) throw new Error("missing image");
+      url = URL.createObjectURL(asset.blob);
+      setPreview({ saved: true, url });
+    }).catch(() => { if (active) setPreview({ saved: true, unavailable: true }); });
+    return () => { active = false; if (url) URL.revokeObjectURL(url); };
+  }, [frame?.textureAssetId, frame?.serverAssetId]);
+  if (!frame?.textureAssetId && !frame?.serverAssetId) return <p className={styles.note}>기준 사진 미등록</p>;
+  if (preview?.loading) return <p className={styles.note} role="status">기준 사진 확인 중…</p>;
+  if (preview?.unavailable) return <p className={styles.note}>기준 사진 등록 · 미리보기를 불러올 수 없습니다.</p>;
+  if (!preview?.url) return <p className={styles.note}>기준 사진 등록</p>;
+  return <figure className={styles.ledReferencePreview}>
+    <figcaption>기준 사진 등록 · {stateName} 관심영역</figcaption>
+    <img src={preview.url} alt={`${stateName} 상태로 촬영한 LED 관심영역`} />
+  </figure>;
 }
 
 export default function ObservationProfileFields({ point, item, onChange, onCaptureReference, captureBusy = false }) {
@@ -88,26 +117,49 @@ export default function ObservationProfileFields({ point, item, onChange, onCapt
   }
   if (item.metric === "vision.ledState") {
     const colors = profile.colors ?? [];
+    const detectionMode = ledDetectionMode(profile);
+    const states = {
+      POWER_ON: { level: "NORMAL", ...(profile.states?.POWER_ON ?? {}) },
+      POWER_OFF: { level: "NORMAL", ...(profile.states?.POWER_OFF ?? {}) },
+    };
     const available = LED_COLORS.filter((color) => !colors.some((entry) => entry.colorKey === color.id));
+    const stateNames = { POWER_ON: "켜짐", POWER_OFF: "꺼짐" };
     return <div className={styles.profile}>
-      <div className={styles.sectionTitle}><strong>LED 색상별 상태</strong><small>사용할 색을 추가하고 감지했을 때의 상태와 판정을 지정하세요.</small></div>
-      {colors.map((entry, index) => { const color = LED_COLORS.find((candidate) => candidate.id === entry.colorKey); return <div className={styles.colorRow} key={entry.colorKey}>
-        <div className={styles.colorHeading}><span className={styles.swatch} style={{ backgroundColor: color?.hex }} aria-hidden="true" /><strong>{color?.label ?? entry.colorKey}</strong>
-          <ObservationRemoveButton label={`${color?.label} 색상 삭제`} onClick={() => updateProfile({ colors: colors.filter((_, i) => i !== index) })} /></div>
-        <div className={styles.gaugeGrid}><label>상태<select aria-label={`${color?.label} 상태`} value={entry.stateCode ?? ""} onChange={(event) => updateProfile({ colors: colors.map((value, i) => i === index ? { ...value, stateCode: event.target.value } : value) })}>
-          <option value="">상태 선택</option>{OBSERVATION_STATES.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-        </select></label>
-        <label>판정<select aria-label={`${color?.label} 판정`} value={entry.level ?? "NORMAL"} onChange={(event) => updateProfile({ colors: colors.map((value, i) => i === index ? { ...value, level: event.target.value } : value) })}>
-          {LEVELS.map(([value, label]) => <option value={value} key={value}>{label}</option>)}
-        </select></label></div>
-      </div>; })}
-      {available.length > 0 && <label>색상 추가<select value="" onChange={(event) => { const color = LED_COLORS.find((entry) => entry.id === event.target.value);
-        if (color) updateProfile({ colors: [...colors, { colorKey: color.id, hex: color.hex, hue: color.hue ?? null,
-          saturationMax: color.saturationMax ?? null, brightnessMin: color.brightnessMin ?? null, stateCode: "", level: "NORMAL" }] }); }}>
-        <option value="">색상을 선택하세요</option>{available.map((color) => <option key={color.id} value={color.id}>{color.label}</option>)}
-      </select></label>}
-      {onCaptureReference && <button type="button" disabled={captureBusy} onClick={() => onCaptureReference(item.id)}>{captureBusy ? "기준 사진 저장 중…" : "현재 LED 영상을 기준 사진으로 저장"}</button>}
-      {profile.referenceFrame && <p className={styles.note}>기준 사진: {profile.referenceFrame.name}</p>}
+      <div className={styles.sectionTitle}><strong>LED 판독 방식</strong><small>색이 바뀌는 표시등은 색상별, 한 가지 색으로 켜지고 꺼지는 표시등은 켜짐·꺼짐을 선택하세요.</small></div>
+      <label>판독 방식<select aria-label="LED 판독 방식" value={detectionMode} onChange={(event) => updateProfile({ detectionMode: event.target.value })}>
+        <option value="ON_OFF">켜짐 / 꺼짐</option><option value="COLOR">색상별 상태</option>
+      </select></label>
+      {detectionMode === "ON_OFF" ? <>
+        <p className={styles.note}>현재 확인 가능한 상태 사진 한 장으로 시작할 수 있습니다. 상태가 바뀌면 반대 상태 사진을 추가해 판독 기준을 보완하세요.</p>
+        {Object.entries(states).map(([stateCode, state]) => <div className={styles.colorRow} key={stateCode}>
+          <div className={styles.colorHeading}><strong>{stateNames[stateCode]}</strong></div>
+          <div className={styles.gaugeGrid}><label>{stateNames[stateCode]}일 때 판정<select aria-label={`${stateNames[stateCode]}일 때 판정`} value={state.level} onChange={(event) => updateProfile({ states: { ...states, [stateCode]: { ...state, level: event.target.value } } })}>
+            {LEVELS.map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+          </select></label>
+            {onCaptureReference && <button type="button" disabled={captureBusy} onClick={() => onCaptureReference(item.id, stateCode)}>{captureBusy ? "기준 사진 저장 중…" : `${stateNames[stateCode]} 상태 사진 촬영`}</button>}
+          </div>
+          <LedReferencePreview stateName={stateNames[stateCode]} frame={state.referenceFrame} />
+        </div>)}
+      </> : <>
+        <div className={styles.sectionTitle}><strong>색상별 상태</strong><small>감지할 색과 해당 색이 나타내는 상태·판정을 지정하세요.</small></div>
+        {colors.map((entry, index) => { const color = LED_COLORS.find((candidate) => candidate.id === entry.colorKey); return <div className={styles.colorRow} key={entry.colorKey}>
+          <div className={styles.colorHeading}><span className={styles.swatch} style={{ backgroundColor: color?.hex }} aria-hidden="true" /><strong>{color?.label ?? entry.colorKey}</strong>
+            <ObservationRemoveButton label={`${color?.label} 색상 삭제`} onClick={() => updateProfile({ colors: colors.filter((_, i) => i !== index) })} /></div>
+          <div className={styles.gaugeGrid}><label>상태<select aria-label={`${color?.label} 상태`} value={entry.stateCode ?? ""} onChange={(event) => updateProfile({ colors: colors.map((value, i) => i === index ? { ...value, stateCode: event.target.value } : value) })}>
+            <option value="">상태 선택</option>{OBSERVATION_STATES.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+          </select></label>
+          <label>판정<select aria-label={`${color?.label} 판정`} value={entry.level ?? "NORMAL"} onChange={(event) => updateProfile({ colors: colors.map((value, i) => i === index ? { ...value, level: event.target.value } : value) })}>
+            {LEVELS.map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+          </select></label></div>
+        </div>; })}
+        {available.length > 0 && <label>색상 추가<select value="" onChange={(event) => { const color = LED_COLORS.find((entry) => entry.id === event.target.value);
+          if (color) updateProfile({ colors: [...colors, { colorKey: color.id, hex: color.hex, hue: color.hue ?? null,
+            saturationMax: color.saturationMax ?? null, brightnessMin: color.brightnessMin ?? null, stateCode: "", level: "NORMAL" }] }); }}>
+          <option value="">색상을 선택하세요</option>{available.map((color) => <option key={color.id} value={color.id}>{color.label}</option>)}
+        </select></label>}
+        {onCaptureReference && <button type="button" disabled={captureBusy} onClick={() => onCaptureReference(item.id)}>{captureBusy ? "기준 사진 저장 중…" : "현재 LED 영상을 기준 사진으로 저장"}</button>}
+        {profile.referenceFrame && <p className={styles.note}>기준 사진: {profile.referenceFrame.name}</p>}
+      </>}
     </div>;
   }
   return null;

@@ -134,9 +134,12 @@ export async function loadEquipmentTelemetry(projectId, equipmentId, signal) {
   requireLegacyMonitoring("설비별 실시간 관제");
   return validateTelemetry(await monitoringRequest(`${equipmentPath(projectId, equipmentId)}/monitoring`, { signal }), equipmentId);
 }
-export async function requestPointAudio(projectId, equipmentId, selection, signal) {
-  requireLegacyMonitoring("위치별 음원");
-  const result = await monitoringRequest(`${equipmentPath(projectId, equipmentId)}/audio`, { method: "POST", body: JSON.stringify({ selection }), signal });
+export async function requestPointAudio(projectId, equipmentId, selection, sensorIds, signal) {
+  const selectedSensorIds = [...new Set((sensorIds ?? []).map(String).filter((id) => id.trim()))];
+  if (!selectedSensorIds.length) throw new Error("선택 공간에 연결된 초음파 센서가 없습니다.");
+  const result = await monitoringRequest(`${equipmentPath(projectId, equipmentId)}/audio`, {
+    method: "POST", body: JSON.stringify({ selection, sensorIds: selectedSensorIds }), signal,
+  });
   if (result?.equipmentId !== equipmentId || !mediaUrl(result.url)) throw new Error("위치별 음원 응답 형식을 확인하세요.");
   return result;
 }

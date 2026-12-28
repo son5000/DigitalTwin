@@ -101,9 +101,9 @@ export default function useViewerSimulation({ allowed, equipment, equipmentId, m
   }), [allowed, active, pulse, equipment, equipmentId, modelVersion, scoped, targetId, sensors, zones, grid, thermalGrids]);
   const zoneStatuses = useMemo(() => zones.map((zone) => {
     const assessments = scoped.filter((roi) => zone.roiIds.includes(roi.id) && isObservationRoi(roi)).map((roi) => {
-      const row = observationReadings(roiToObservationPoint(roi), sensors, snapshot?.readings ?? EMPTY, now)
-        .find((item) => item.metric === "ultrasound.db");
-      return { roiId: roi.id, name: roi.name, value: row?.value ?? null, state: observationStatus(row ? [row] : []).level };
+      const rows = observationReadings(roiToObservationPoint(roi), sensors, snapshot?.readings ?? EMPTY, now);
+      const ultrasound = rows.find((item) => item.metric === "ultrasound.db");
+      return { roiId: roi.id, name: roi.name, value: ultrasound?.value ?? null, state: observationStatus(rows).level };
     });
     const state = assessments.reduce((worst, item) => STATUS_PRIORITY[item.state] > STATUS_PRIORITY[worst] ? item.state : worst, "EMPTY");
     return { ...zone, active: pulse.activeZoneIds.includes(zone.id), assessments, state,

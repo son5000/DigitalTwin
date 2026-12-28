@@ -98,23 +98,23 @@ export function createSensorSceneLayer({ root, renderedEquipment, origin, theme 
 
     const pointPositions = new Map();
     const pointIndices = new Map();
-    observationPoints.filter((point) => renderedEquipment.has(point.equipmentId)
-      && (highlightedPointId ? point.id === highlightedPointId : sceneOverlayVisible(displayLayers[point.equipmentId], "OBSERVATIONS", defaultOverlayVisible))).map(normalizeObservationPoint)
+    observationPoints.filter((point) => renderedEquipment.has(point.equipmentId)).map(normalizeObservationPoint)
       .map((point)=>resolveImageObservation(point,renderedEquipment.get(point.equipmentId).item,sensors)).forEach((point) => {
       const host = renderedEquipment.get(point.equipmentId);
       const position = new THREE.Vector3(Number(point.localPosition?.x) || 0, Number(point.localPosition?.y) || 0, Number(point.localPosition?.z) || 0);
       const planar = point.geometryType === "PLANE";
       const selected = point.id === selectedPointId;
       const status = observationStatus(observationReadings(point, sensors, readings, now, previewReadings));
+      const alerting = ["WARNING", "DANGER"].includes(status.level);
       const stateColor = roiColor(status.level), outlineColor = selected ? (theme === "light" ? 0x056bc8 : 0x89ecff) : stateColor;
       // Keep the mesh for picking and transform controls without drawing a fill.
       const marker = new THREE.Mesh(point.imageBinding ? imageGeometry(point) : planar ? new THREE.PlaneGeometry(point.planeWidth, point.planeHeight) : new THREE.SphereGeometry(point.radius ?? .15, 24, 16), new THREE.MeshBasicMaterial({ color: stateColor, transparent: true, opacity: 0, colorWrite: false, depthWrite: false, side: THREE.DoubleSide }));
       if (planar) {
         if (!point.imageBinding) marker.quaternion.copy(planeOrientation(point.targetNormal, point.planeRotation));
-        const border = new THREE.LineSegments(new THREE.EdgesGeometry(marker.geometry), new THREE.LineBasicMaterial({ color: outlineColor, transparent: true, opacity: selected ? .95 : .68 }));
+        const border = new THREE.LineSegments(new THREE.EdgesGeometry(marker.geometry), new THREE.LineBasicMaterial({ color: outlineColor, transparent: true, opacity: selected || alerting ? .98 : .68 }));
         border.userData.roiOutline = true;
         marker.add(border);
-      } else addSphereGuides(marker, point.radius ?? .15, outlineColor, selected ? .9 : .48);
+      } else addSphereGuides(marker, point.radius ?? .15, outlineColor, selected || alerting ? .92 : .48);
       marker.position.copy(position);
       marker.userData.sensorEquipmentId = point.equipmentId;
       marker.userData.observationPointId = point.id;
@@ -123,6 +123,7 @@ export function createSensorSceneLayer({ root, renderedEquipment, origin, theme 
       marker.userData.imagePoint = point.imageBinding ? point : null;
       marker.userData.observationPoint = point;
       marker.userData.statusLevel = status.level;
+      marker.userData.selected = selected;
       marker.userData.imageBindingIssue = point.imageBindingIssue;
       const overlay = createRoiOverlay(marker);
       const index = pointIndices.get(point.equipmentId) ?? 0; pointIndices.set(point.equipmentId, index + 1);
@@ -159,7 +160,8 @@ export function createSensorSceneLayer({ root, renderedEquipment, origin, theme 
       marker.userData.statusLevel = status.level;
       marker.material.color.setHex(roiColor(status.level));
       const outline = id === selectedPointId ? (theme === "light" ? 0x056bc8 : 0x89ecff) : roiColor(status.level);
-      marker.traverse((child) => { if (child.userData.roiOutline) child.material.color.setHex(outline); });
+      const opacity = marker.userData.selected || ["WARNING", "DANGER"].includes(status.level) ? .98 : .68;
+      marker.traverse((child) => { if (child.userData.roiOutline) { child.material.color.setHex(outline); child.material.opacity = opacity; } });
       pointBadges.get(id)?.userData.setStatus(status);
     }
   }
@@ -167,14 +169,16 @@ export function createSensorSceneLayer({ root, renderedEquipment, origin, theme 
     for (const object of objects) {
       const entry = renderedEquipment.get(object.userData.sensorEquipmentId);
       const layers = displayLayers[object.userData.sensorEquipmentId];
+      const pointMarker = pointMarkers.get(object.userData.observationPointId);
+      const alerting = ["WARNING", "DANGER"].includes(pointMarker?.userData.statusLevel);
       object.visible = Boolean(entry && !entry.loading)
         && !object.userData.overlayPoseOnly
         && !(highlightedPointId && object.userData.sourceDeviceId)
         && !(object.userData.overlayKind && !sceneOverlayVisible(layers, object.userData.overlayKind, defaultOverlayVisible))
-        && !(object.userData.observationPointId && (highlightedPointId
+        && !(object.userData.observationPointId && !alerting && (highlightedPointId
           ? object.userData.observationPointId !== highlightedPointId
           : !(layers?.OBSERVATIONS?.visible ?? defaultOverlayVisible)))
-        && !pointMarkers.get(object.userData.observationPointId)?.userData.imageBindingIssue
+        && !pointMarker?.userData.imageBindingIssue
         && (!object.userData.imagePoint || imageVisible(object.userData.imagePoint.imageBinding.sensorId))
         && (!object.userData.observationPointId || !object.userData.representation || object.userData.representation === "BOTH"
           || (object.userData.imagePoint
@@ -183,7 +187,7 @@ export function createSensorSceneLayer({ root, renderedEquipment, origin, theme 
         && !(hiddenSensorId && object.userData.sensorId === hiddenSensorId);
       // Picking reads the mesh's own visibility; keep it aligned with its
       // priority wrapper when loading or switching model representations.
-      if (object.isGroup && object.userData.observationPointId) pointMarkers.get(object.userData.observationPointId).visible = object.visible;
+      if (object.isGroup && object.userData.observationPointId) pointMarker.visible = object.visible;
     }
   }
   function updateObservationLabels(camera, renderer, selectedId, hoveredId, hidden, displayLayers = {}, highlightedPointId = null) {

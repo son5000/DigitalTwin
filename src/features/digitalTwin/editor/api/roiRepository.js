@@ -117,10 +117,20 @@ export function createRoiRepository(projectId, storage = window.localStorage, { 
       }
       if (shared) try {
         const measurements = await Promise.all((roi.measurements ?? []).map(async (item) => {
-          const frame = item.analysisConfig?.referenceFrame;
-          if (!frame?.textureAssetId || frame.serverAssetId) return item;
-          return { ...item, analysisConfig: { ...item.analysisConfig,
-            referenceFrame: await uploadRoiReferenceImage(projectId, roi.equipmentId, roi.id, item.id, frame) } };
+          const config = item.analysisConfig ?? {};
+          const uploadFrame = async (frame) => frame?.textureAssetId && !frame.serverAssetId
+            ? uploadRoiReferenceImage(projectId, roi.equipmentId, roi.id, item.id, frame) : frame;
+          const [referenceFrame, ...stateFrames] = await Promise.all([
+            uploadFrame(config.referenceFrame),
+            ...["POWER_ON", "POWER_OFF"].map(async (stateCode) => [stateCode,
+              await uploadFrame(config.states?.[stateCode]?.referenceFrame)]),
+          ]);
+          const states = { ...config.states };
+          for (const [stateCode, frame] of stateFrames) {
+            if (frame) states[stateCode] = { ...states[stateCode], referenceFrame: frame };
+          }
+          return { ...item, analysisConfig: { ...config,
+            ...(referenceFrame ? { referenceFrame } : {}), ...(Object.keys(states).length ? { states } : {}) } };
         }));
         const withAssets = { ...roi, measurements,
           ...(roi.observationPoint ? { observationPoint: { ...roi.observationPoint, measurements } } : {}) };

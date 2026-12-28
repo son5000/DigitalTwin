@@ -43,7 +43,7 @@
 | PUT `/projects/:projectId/sensors/:sensorId/calibration` | 아래 보정 본문, `If-Match` 숫자 revision. 응답 `{revision}`은 요청 버전보다 커야 함. 신규 0 |
 | GET `/projects/:projectId/equipment/:equipmentId/monitoring` | 아래 관측 스냅샷 |
 | GET `/projects/:projectId/equipment/:equipmentId/events` | SSE 기본 `message` 이벤트의 data에 완전한 관측 스냅샷 JSON. 부분 patch가 아님 |
-| POST `/projects/:projectId/equipment/:equipmentId/audio` | `{selection}` → `{equipmentId,url,measuredAt,expiresAt?}`. 새 클립마다 고유 URL |
+| POST `/projects/:projectId/equipment/:equipmentId/audio` | [초음파 다중 센서 음원 API 요청](ultrasonic-audio-api-request.md) 참조 |
 | POST `/projects/:projectId/equipment/:equipmentId/alarms/:alarmId/acknowledge` | 서버 확인 처리 완료 후 204 또는 JSON |
 
 초음파 패널은 영역 선택 중 3초 간격으로 새 음원을 요청한다. 백엔드는 새 클립마다 고유한 URL과 측정 시각을 반환해야 한다. 프론트는 URL·측정 시각이 모두 같은 응답을 중복 재생하지 않고, 재생 중 도착한 최신 클립을 다음에 이어 재생한다.
@@ -101,7 +101,7 @@ SSE 연결 시 최신 스냅샷을 다시 조회한다. 재연결 시 미확인 
 - 모델/표현 불일치, 오래된 프레임, GOOD이 아닌 품질은 표시하지 않는다. 프레임 URL은 변경된 영상마다 버전이 다른 URL을 제공한다. 텍스처 다운로드 실패와 UV 누락은 화면 오류로 표시한다. 한 프레임에 최대 8개 텍스처를 적용한다.
 - hotspot 위치는 설비 로컬 m. 위치별 측정이 불가능한 센서에는 임의 위치를 채우지 않는다.
 - `readings`는 기존 ROI 응답 계약을 사용한다. `vision.changePercent`가 추가되며 연산자는 `gte`(이상), `gt`(초과), `lt`(미만)이다. revision, 측정 시각, 품질이 맞아야 표시한다.
-- 음원 `selection`은 `{coordinateSpace:"EQUIPMENT_LOCAL",representation,position:[x,y,z],equipmentId,modelVersion,model:{assetId,version}}`. 서버는 보정된 센서 위치·동기화된 원신호를 기반으로 처리해야 한다. 음원 URL은 브라우저가 재생 가능한 코덱/컨테이너로 제공한다. 프론트에서 비동기 요청 중 지점이 바뀌면 취소한다.
+- 위치·ROI 음원의 선택 좌표, 다중 센서 지정 및 합성 응답은 [초음파 다중 센서 음원 API 요청](ultrasonic-audio-api-request.md)을 따른다.
 - 열화상 이미지만으로 ROI 온도를 추정하지 않는다. 비전 변화율·dB·음원도 서버 결과를 사용한다.
 
 ## 센서 영상의 텍스처 편집

@@ -1,6 +1,6 @@
 import { getRoiReading, isObservationRoi, roiToObservationPoint, ROI_METRICS, ROI_STATUSES } from "../model/roiMonitoring.js";
 import { observationReadings, observationStatus } from "../model/observationReadings.js";
-import { LED_COLORS, gaugeAngleForValue, stateLabel, statePair } from "../model/observationProfiles.js";
+import { LED_COLORS, gaugeAngleForValue, ledDetectionMode, stateLabel, statePair } from "../model/observationProfiles.js";
 import GeneralObservationDashboard from "./GeneralObservationDashboard.jsx";
 import styles from "./MonitoringRoiWorkspace.module.css";
 
@@ -65,9 +65,17 @@ export default function RoiDashboard({ roi, sensors = [], readings, now, connect
       <div><dt>비교할 상태</dt><dd>{stateLabel(pair.slice(1).find((code) => code !== profile.referenceState))}</dd></div>
       <div><dt>기준 사진</dt><dd>{profile.referenceFrame?.name ?? "미설정"}</dd></div>
     </dl></SettingsDisclosure>}
-    {measurement?.metric === "vision.ledState" && <SettingsDisclosure compact={compact} label="LED 색상별 상태"><dl className={styles.geometrySummary}>
-      {(profile.colors ?? []).map((entry) => <div key={entry.colorKey}><dt>{LED_COLORS.find((color) => color.id === entry.colorKey)?.label ?? entry.colorKey}</dt><dd>{stateLabel(entry.stateCode)} · {{ NORMAL: "정상", WARNING: "주의", DANGER: "이상" }[entry.level] ?? "정상"}</dd></div>)}
-      {!profile.colors?.length && <div><dt>색상별 상태</dt><dd>미설정</dd></div>}
+    {measurement?.metric === "vision.ledState" && <SettingsDisclosure compact={compact}
+      label={ledDetectionMode(profile) === "ON_OFF" ? "LED 켜짐·꺼짐 상태" : "LED 색상별 상태"}><dl className={styles.geometrySummary}>
+      {ledDetectionMode(profile) === "ON_OFF" ? ["POWER_ON", "POWER_OFF"].map((code) => <div key={code}>
+        <dt>{code === "POWER_ON" ? "켜짐" : "꺼짐"}</dt>
+        <dd>{{ NORMAL: "정상", WARNING: "주의", DANGER: "이상" }[profile.states?.[code]?.level] ?? "판정 미설정"}
+          {profile.states?.[code]?.referenceFrame ? " · 기준 사진 등록" : " · 기준 사진 없음"}</dd>
+      </div>) : (profile.colors ?? []).map((entry) => <div key={entry.colorKey}>
+        <dt>{LED_COLORS.find((color) => color.id === entry.colorKey)?.label ?? entry.colorKey}</dt>
+        <dd>{stateLabel(entry.stateCode)} · {{ NORMAL: "정상", WARNING: "주의", DANGER: "이상" }[entry.level] ?? "정상"}</dd>
+      </div>)}
+      {ledDetectionMode(profile) === "COLOR" && !profile.colors?.length && <div><dt>색상별 상태</dt><dd>미설정</dd></div>}
     </dl></SettingsDisclosure>}
     {!rows.length && <p className={styles.hint}>표시할 측정 항목이 없습니다. 설정에서 항목을 지정하세요.</p>}
     {measurement?.metric !== "GENERAL" && rows.length > 0 && receivedCount < rows.length && <p className={styles.hint}>수신 대기 항목은 유효한 최신 측정값이 없습니다.</p>}

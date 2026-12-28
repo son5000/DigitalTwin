@@ -91,7 +91,7 @@ export default function ObservationRoiFields({ equipment, points = [], selectedP
             {item.metric?.startsWith("vision.") && selectedPoint.geometryType !== "PLANE" && <p className={styles.help}>{virtualCameraOnly ? "관측 시점 사진에서 영역을 다시 그려주세요." : "카메라 영상에서 사각형으로 지정해야 합니다."}</p>}
             {item.metric === "vision.switchState" && <p className={styles.help}>지금 보이는 스위치 상태를 기준으로 저장하면 이후 화면의 변화를 판독합니다.</p>}
             {item.metric === "vision.gaugeValue" && <p className={styles.help}>카메라 사진에서 게이지의 숫자를 읽습니다. 표시 단위와 경보 기준을 입력하세요.</p>}
-            {item.metric === "vision.ledState" && <p className={styles.help}>LED 색상마다 표시할 상태와 판정을 지정하세요.</p>}
+            {item.metric === "vision.ledState" && <p className={styles.help}>한 가지 색의 표시등은 켜짐·꺼짐, 색이 바뀌는 표시등은 색상별 상태로 설정하세요.</p>}
             {item.metric === "vision.valveState" && <p className={styles.help}>지금 보이는 밸브 상태를 기준으로 저장하면 이후 화면의 변화를 판독합니다.</p>}
             <ObservationProfileFields point={selectedPoint} item={item} onChange={(changes) => updateMeasurement(index, changes)} onCaptureReference={onCaptureReference} captureBusy={captureBusy} />
             {!["GENERAL", "vision.switchState", "vision.valveState", "vision.ledState"].includes(item.metric) && <div className={styles.ruleSection}>

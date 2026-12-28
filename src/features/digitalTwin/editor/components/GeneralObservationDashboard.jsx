@@ -1,8 +1,9 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import UltrasonicPlayer from "./UltrasonicPlayer.jsx";
-import { backendFeMode, monitoringApiBase, requestPointAudio } from "../api/monitoringClient.js";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import AudioPlayer from "./AudioPlayer.jsx";
+import { monitoringApiBase, requestPointAudio } from "../api/monitoringClient.js";
 import { roiAudioSelection } from "../model/roiMonitoring.js";
 import { demoAudioBlob } from "../model/monitoringDemo.js";
+import { ultrasonicSensorIdsAtPosition } from "../model/ultrasonicListeningTarget.js";
 import { thermalColor } from "../model/thermalFrame.js";
 import styles from "./GeneralObservationDashboard.module.css";
 import { normalizeSensorProjection } from "../model/sensorImageTransform.js";
@@ -197,7 +198,6 @@ export default function GeneralObservationDashboard({ roi, point, rows, sensors 
   const configuredRules = item?.rules?.filter((rule) => Number.isFinite(rule.threshold) && RULE_SYMBOLS[rule.operator]) ?? [];
   const temperatureRules = configuredRules.filter((rule) => rule.metric === "TEMPERATURE" && TEMPERATURE_NAMES[rule.statistic]);
   const ultrasoundRules = configuredRules.filter((rule) => rule.metric === "ultrasound.db");
-  const [listening, setListening] = useState(false);
   const [audio, setAudio] = useState(null);
   const [error, setError] = useState("");
   const audioRef = useRef(null), queuedAudio = useRef(null);
@@ -225,35 +225,56 @@ export default function GeneralObservationDashboard({ roi, point, rows, sensors 
   const peak = spectrum?.peak;
   const waveform = waveformSeries(ultrasound?.waveform, peak ? peak.x * 1000 : undefined);
   const signalValue = ultrasound?.value;
+  const audioSensorIds = useMemo(() => ultrasonicSensorIdsAtPosition(sensors, equipment, roi?.equipmentId, roi?.surface?.center),
+    [sensors, equipment, roi]);
   const temperatureValueFor = (rule) => ({ max: maximum, average, min: minimum })[rule.statistic];
   const latestMeasurement = [ultrasound?.measuredAt, temperatures.min?.measuredAt, temperatures.average?.measuredAt, temperatures.max?.measuredAt]
     .reduce((latest, value) => Number.isFinite(Date.parse(value)) && (!latest || Date.parse(value) > Date.parse(latest)) ? value : latest, null);
   useEffect(() => {
-    if (backendFeMode || !listening || overview || !monitoringApiBase || demo) return undefined;
+    if (overview || !monitoringApiBase || demo || !roi) return undefined;
+    if (!audioSensorIds.length) {
+      setAudio(null);
+      setError("선택 공간에 연결된 초음파 센서가 없습니다.");
+      return undefined;
+    }
     const controller = new AbortController();
-    let active = true, timer;
+    let active = true, timer, retryDelay = 3000;
     const request = async () => {
+      const player = audioRef.current;
+      if (player && !player.paused && !player.ended) {
+        timer = setTimeout(request, 3000);
+        return;
+      }
       try {
         const selection = roiAudioSelection(roi, equipment);
-        const result = await requestPointAudio(projectId, roi.equipmentId, { ...selection, model }, controller.signal);
+        const result = await requestPointAudio(projectId, roi.equipmentId, { ...selection, model }, audioSensorIds, controller.signal);
         if (active) {
           if (!audioRef.current || audioRef.current.ended || audioRef.current.paused) setAudio(result);
           else queuedAudio.current = result;
+          retryDelay = 3000;
           setError("");
         }
-      } catch (issue) { if (active && !controller.signal.aborted) setError(issue.message); }
-      finally { if (active) timer = setTimeout(request, 3000); }
+      } catch (issue) {
+        if (active && !controller.signal.aborted) {
+          setError(issue.message);
+          retryDelay = Math.min(30000, retryDelay * 2);
+        }
+      } finally { if (active) timer = setTimeout(request, retryDelay); }
     };
     void request();
     return () => { active = false; clearTimeout(timer); controller.abort(); queuedAudio.current = null; };
-  }, [listening, roi, equipment, projectId, model, demo, overview]);
+  }, [roi, equipment, projectId, model, demo, overview, audioSensorIds]);
   useEffect(() => {
-    if (!listening || overview || !demo || !signalValue) return undefined;
+    if (overview || !demo) return undefined;
+    if (signalValue == null) {
+      setAudio(null);
+      return undefined;
+    }
     const url = URL.createObjectURL(demoAudioBlob());
     let active = true;
     queueMicrotask(() => { if (active) setAudio({ url, measuredAt: new Date().toISOString() }); });
     return () => { active = false; URL.revokeObjectURL(url); };
-  }, [listening, demo, signalValue, overview]);
+  }, [signalValue, demo, overview]);
   useLayoutEffect(() => {
     if (!compact || !thermalReadoutRef.current || !audioRowRef.current) return undefined;
     const section = thermalSectionRef.current;
@@ -279,7 +300,7 @@ export default function GeneralObservationDashboard({ roi, point, rows, sensors 
       observer.disconnect();
       readout.style.height = "";
     };
-  }, [compact, hasTemperature, temperatureRules.length, hasAverageOnly, overview, backendFeMode, demo]);
+  }, [compact, hasTemperature, temperatureRules.length, hasAverageOnly, overview, demo]);
   const thermalSection = <section ref={thermalSectionRef} className={styles.section} aria-label="관심 영역 열화상">
       <div className={styles.heading}><strong>{overview ? "온도 분포" : "온도"}</strong></div>
       {hasTemperature ? <div ref={thermalReadoutRef} className={styles.thermalReadout} data-average-near-end={averageNearEnd} data-has-thresholds={temperatureRules.length > 0}>
@@ -308,24 +329,18 @@ export default function GeneralObservationDashboard({ roi, point, rows, sensors 
           <dt>검출 데시벨</dt>
           <dd data-empty={signalValue == null}>{signalValue == null ? "수신 대기" : <>{Number(signalValue).toFixed(1)} <small>dB</small></>}</dd>
         </div>
-        {peak && <div className={styles.peakValue}><dt>피크</dt><dd>{peak.y.toFixed(1)}<small>dB</small>/{peak.x.toFixed(1)}<small>kHz</small></dd></div>}
+        {peak && <div className={styles.peakValue}><dt>피크</dt><dd>{peak.x.toFixed(1)}<small>kHz</small>{" "}{Math.round(peak.y)}<small>dB</small></dd></div>}
       </dl>
       {ultrasound?.sourceNames?.length > 0 && <small className={styles.sourceNames}>{ultrasound.sourceNames.join(", ")}</small>}
       <SignalChart spectrum series={spectrum} thresholds={ultrasoundRules} />
       <ThresholdList rules={ultrasoundRules} valueFor={() => signalValue} nameFor={(rule) => rule.severity === "DANGER" ? "이상" : "요주의"} />
       <SignalChart series={waveform} />
-      {!overview && backendFeMode && !demo && <UltrasonicPlayer equipmentId={roi.equipmentId} />}
-      {!overview && (!backendFeMode || demo) && <div ref={audioRowRef} className={styles.audioRow}>
-        <button type="button" disabled={!demo && !monitoringApiBase} aria-pressed={listening}
-          onClick={() => { setListening((value) => !value); setAudio(null); queuedAudio.current = null; }}>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
-            {listening ? <rect x="5" y="5" width="14" height="14" rx="1" fill="currentColor" /> : <path d="M4 17v-5a8 8 0 0 1 16 0v5M4 14h4v7H6a2 2 0 0 1-2-2zM20 14h-4v7h2a2 2 0 0 0 2-2z" />}
-          </svg>
-          {listening ? "듣기 중지" : "소리 듣기"}
-        </button>
+      {!overview && <div ref={audioRowRef} className={styles.audioRow}>
+        <AudioPlayer audioRef={audioRef} src={audio?.url} loop={demo} ariaLabel="관심 영역 관측 소리"
+          onEnded={() => { setAudio(queuedAudio.current); queuedAudio.current = null; }}
+          onError={() => setError("음원을 재생할 수 없습니다.")} />
       </div>}
       {!overview && !demo && !monitoringApiBase && <small className={styles.sourceNames}>관측 서버 연결 후 소리를 들을 수 있습니다.</small>}
-      {!overview && listening && (!demo || signalValue != null) && audio?.url && <audio ref={audioRef} key={`${audio.url}:${audio.measuredAt ?? ""}`} controls autoPlay loop={demo} src={audio.url} aria-label={`${band?.name ?? "전체 대역"} 관측 소리`} onEnded={() => { setAudio(queuedAudio.current); queuedAudio.current = null; }} />}
       {error && <p role="alert" className={styles.error}>{error}</p>}
     </section>
     {compact && thermalSection}

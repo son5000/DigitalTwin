@@ -9,6 +9,7 @@
 - 새 ROI는 표면 한 곳을 클릭해 배치하는 구체입니다. 패널의 +/−로 반경을 조절합니다. 좌표는 설비 로컬 좌표(m)이며 `surface: { type: "SPHERE", coordinateSpace: "EQUIPMENT_LOCAL", representation, center: [x,y,z], radius, model? }`로 전달합니다. 기존 9×9 표면 샘플 ROI도 조회·저장을 지원합니다.
 - 구체의 항목별 `measurements`(센서 바인딩, 표시 여부, 경보 조건), `opacity`, `revision`은 에디터와 뷰어가 공유합니다. 로컬 저장 시 프로젝트의 `observationPoints`와 `observationConfig.observationPoints`에 동일하게 반영하며, 별도 ROI 저장소에는 기존 표면 ROI만 보관합니다. 프로젝트 내보내기·가져오기도 이 구성을 유지합니다.
 - 서버 연결 시 `/rois` API는 구체와 기존 표면 ROI를 함께 지원해야 합니다. 구체를 프로젝트의 관측 영역 구성으로도 반환하고, 항목별 측정값은 `frontend-monitoring-contract.md`의 `measurementId` 계약을 따릅니다. 브라우저에서 서버 DB를 변경하거나 이 동기화를 대신 구현하지 않습니다.
+- 설비 snapshot의 서버 판독값을 FE 영역에 연결할 때는 관측 영역에 `serverRoiId`를 보존하고 서버 `roiId`, FE 측정 ID, 영역 revision이 모두 일치해야 합니다. 서버 ROI 생성 응답이 이 매핑을 제공해야 하며 FE ID를 서버 ID로 임의 변환하지 않습니다.
 - 임시 ROI는 저장 없이 조회하고 닫을 수 있습니다. 저장된 ROI는 표시 항목, 감시 여부, 항목별 초과/미만 기준, 주의/위험, 지속 시간을 설정합니다. 표시 항목과 감시 조건은 독립입니다.
 - 상태는 서버가 전달한 판정을 사용합니다. 현재 프론트는 실제 경보를 생성·전송하지 않습니다. 미수신, 품질 불량, 오래된 측정값, 설정 버전 불일치는 정상으로 표시하지 않습니다.
 - 모델은 원래 색상을 유지하며 ROI 윤곽선과 목록에 상태를 표시합니다. 목록을 눌렀을 때만 설비/ROI로 이동합니다.

@@ -4,6 +4,8 @@
 
 **2026-12-22** [센서 정렬·빠른 배치와 Windows 현장 설치](integration/editor-sensor-offline-2026-12-22.md). 센서 위치를 축별로 맞추는 예시, USB 설치와 오류 확인, 오프라인 프로젝트 보관 절차를 정리했다.
 
+**2026-12-28** [개발일지](integration/development-journal-2026-12-28.md)와 [백엔드 업데이트 요청](integration/backend-monitoring-updates-2026-12-28.md). LED ROI의 켜짐·꺼짐 기준 사진, 공간별 초음파 청취, ROI 판독 응답 연결 요건과 1.0.4 설치 파일을 기록했다.
+
 **2026-12-17** [센서 연결·영상 자산·가상 카메라와 ROI 연동 안내](integration/sensor-camera-roi-handoff-2026-12-17.md). 기능별 장치 ID와 이미지 출처, 삭제 후 최신 저장본에서 확인할 항목을 정리했다.
 
 **2026-12-15** [프로젝트 저장·조회·삭제 통합 계약 19절](integration/project-save-publish-delete-handoff.md). 에디터와 뷰어에서 완료 여부와 관계없이 최신 저장본을 연다. 저장 응답, 권한, 자산 및 실시간 센서 확인 범위를 정리했다.
@@ -24,6 +26,7 @@
 | 편집 저장·뷰어 반영·프로젝트 삭제를 백엔드에 한 문서로 전달하기 | [프로젝트 저장·조회·삭제 통합 계약](integration/project-save-publish-delete-handoff.md) — 요청·응답, DB, 파일, 오류, 인수 조건 포함 |
 | 에디터의 모든 설정을 백엔드에 저장·복원하기 | [전체 JSON·DB 계약](viewer/viewer-json-database-contract.md) → `viewer/fields/`의 세부 필드 → [DB 스키마](viewer/schema/viewer-configuration-schema.sql) |
 | 프론트와 백엔드의 연결 상태·부족한 API 확인하기 | [API 대응 현황](integration/backend-api-coverage.md) → [연동 설정](integration/backend-api-integration.md) → `api/`의 해당 기능 |
+| LED 켜짐·꺼짐 ROI 판독과 공간별 초음파 청취를 백엔드와 연결하기 | [2026-12-28 백엔드 업데이트 요청](integration/backend-monitoring-updates-2026-12-28.md) |
 | 프로젝트가 열리지 않거나 모델 파일이 복원되지 않는 이유 확인하기 | [뷰어·자산 전달 사항](integration/backend-viewer-asset-handoff.md) → [뷰어 조회 API](api/project-viewer-api.md) → [파일 API](api/project-asset-api.md) |
 | 센서·영상 보정·ROI·실시간 관제 구현하기 | [관제 공통 계약](monitoring/frontend-monitoring-contract.md) → 측정 항목·ROI·좌표계 문서 → [실시간 뷰어 API](api/project-viewer-live-api.md) |
 | 시리얼 번호로 센서 존재·소속 확인하기 | [센서 시리얼 확인·뷰어 연결 계약](api/sensor-serial-lookup-api.md) — 최소 응답, 배치 보존, 저장 시 소속 재검사, 뷰어 실시간 분리 |
@@ -35,9 +38,9 @@
 
 | 폴더 | 내용 | 문서 수 |
 |---|---|---:|
-| `integration/` | 현재 연동 상황, 현장 설치, 백엔드 전달 사항 | 11 |
+| `integration/` | 현재 연동 상황, 현장 설치, 백엔드 전달 사항 | 16 |
 | `api/` | 프로젝트·센서·운영 기능별 요청·응답 계약 | 9 |
-| `monitoring/` | 센서·영상·ROI의 도메인 계약 | 4 |
+| `monitoring/` | 센서·영상·ROI의 도메인 계약 | 5 |
 | `viewer/` | 구성 저장·복원과 프로젝트 번들의 전체 설계 | 2 |
 | `viewer/fields/` | 분야별 세부 JSON 필드 사전 | 5 |
 | `viewer/schema/` | DB 테이블·컬럼·제약조건 제안 | 1 |

@@ -280,6 +280,23 @@
 .summaryGrid > div { padding: 10px; font-variant-numeric: tabular-nums; background: var(--portal-surface); }
 .summaryGrid dt { color: var(--portal-muted); font-size: 10px; }
 .summaryGrid dd { margin: 5px 0 0; color: var(--portal-text); font-size: 19px; font-weight: 600; }
+.roiJudgementGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; border-top: 0; }
+.roiJudgementGrid > div { grid-template-columns: minmax(0, 1fr); gap: 5px; padding: 8px 7px; border: 1px solid var(--portal-border); background: color-mix(in srgb, var(--portal-surface) 75%, transparent); }
+.roiJudgementGrid > div :is(span, strong, strong em) { color: var(--portal-text); }
+.roiJudgementGrid strong { text-align: left; font-size: 20px; }
+.roiJudgementGrid strong em { margin-left: 2px; }
+.roiJudgementGrid small { display: none; }
+.roiJudgementList { margin-top: 10px; border: 1px solid var(--portal-border); background: color-mix(in srgb, var(--portal-surface) 55%, transparent); }
+.roiJudgementList summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 10px; color: var(--portal-text); font-size: 12px; font-weight: 650; cursor: pointer; }
+.roiJudgementList summary::marker { color: var(--viewer-accent); }
+.roiJudgementList summary b { color: var(--viewer-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.roiJudgementList ul { display: grid; gap: 4px; margin: 0; padding: 0 5px 5px; list-style: none; }
+.roiJudgementList li button { width: 100%; display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 2px 8px; padding: 8px 6px; border: 1px solid transparent; background: transparent; color: var(--portal-text); text-align: left; cursor: pointer; }
+.roiJudgementList li button:hover { border-color: var(--portal-border); background: var(--menu-hover); }
+.roiJudgementList li button > span { grid-row: span 2; color: var(--alarm-warning); font-size: 11px; font-weight: 700; }
+.roiJudgementList li button > span[data-status="DANGER"] { color: var(--alarm-danger); }
+.roiJudgementList li button > strong { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.roiJudgementList li button > small { color: var(--portal-muted); font-size: 10px; }
 .empty { margin: 12px 0; padding: 0 8px; color: var(--portal-muted); font-size: 11px; line-height: 1.7; }
 .dataStatus { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 8px 10px; border-left: 2px solid var(--portal-border); background: var(--portal-surface); }
 .dataStatus > i { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: var(--portal-muted); }

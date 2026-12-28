@@ -159,8 +159,9 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
     const corners = imageCorners.map(([x, y]) => configuration.textureKind
       ? controller?.pickImagePoint(x, y, configuration.textureKind)
       : controller?.projectImagePointToPlane(x, y, center?.position));
+    // One camera texture can span multiple GLB meshes; keep the ROI bound to the same sensor.
     if (!center || corners.some((hit) => !hit || (configuration.textureKind
-      && (hit.hit.object.uuid !== center.hit.object.uuid || hit.sensor?.id !== center.sensor?.id)))) {
+      && hit.sensor?.id !== center.sensor?.id))) {
       setError(configuration.textureKind
         ? "선택한 영역이 한 카메라 영상 안에 들어오도록 조금 좁혀 다시 그려주세요."
         : "선택한 위치의 좌표를 계산하지 못했습니다. 설비가 보이는 곳에서 다시 그려주세요."); return;
@@ -198,7 +199,7 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
     } catch (issue) { setError(issue.message || "영역을 연결하지 못했습니다."); }
   }
   const creationBar = canAdd && adding && <div className={styles.creationBar}>
-    {editor && <strong>무엇을 확인할까요?</strong>}
+    <strong>{editor ? "무엇을 확인할까요?" : "관측 항목"}</strong>
     <ObservationMetricChoices compact allowedMetrics={VIRTUAL_CAMERA_ROI_METRICS}
       values={configuration?.measurements.map((item) => item.metric) ?? []} onChange={selectMetric} />
   </div>;
@@ -259,7 +260,6 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
         </div> : <div className={styles.viewerBody}>
           <div className={styles.previewColumn}>
             <div className={styles.previewToolbar}>
-              {creationBar}
               <div className={styles.previewActions}>
                 <div className={styles.displaySwitch} role="group" aria-label="영상 표시">
                   <button type="button" aria-pressed={!thermalEnabled} onClick={() => onThermalChange?.(false)}>비전</button>
@@ -290,7 +290,10 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
                 </button>
               </li>; })}</ul>
             </nav> : <p className={styles.emptyRegions}>등록된 관심 영역이 없습니다.</p>)}
-            {adding ? <p>확인할 항목을 고른 뒤 왼쪽 이미지에서 영역을 드래그하세요.</p> : selectedPoint && (
+            {adding ? <div className={styles.roiCreationPanel}>
+              {creationBar}
+              <p>항목을 고른 뒤 왼쪽 이미지에서 해당 영역을 드래그하세요.</p>
+            </div> : selectedPoint && (
               <div className={styles.scopeContent} key={selectedPoint.id}>
                 {roiLoading ? <div className={styles.analysisStatus} role="status" aria-live="polite">
                   <span className={styles.analysisSpinner} aria-hidden="true" /><span>관측 데이터를 분석하는 중…</span>

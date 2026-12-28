@@ -21,6 +21,12 @@ function contains(slot, position, ignoreDepth = false) {
   return x >= -1e-8 && x <= width + 1e-8 && y >= -1e-8 && y <= height + 1e-8 && (ignoreDepth || (z <= 1e-8 && z >= -depth - 1e-8));
 }
 
+export function referenceSpaceForModelPosition(equipment, position) {
+  if (!position || ![position.x, position.y, position.z].every(Number.isFinite)) return null;
+  const match = referenceSpaces(equipment).find((slot) => contains(slot, position));
+  return match ? { ...match, physicalKey: match.physicalKey ?? match.id } : null;
+}
+
 function sharedInstallation(sensor, equipment, pose, slots) {
   const surface = sensor.surfaceMount?.surfaceId ?? "";
   const door = /^(rear-)?door-\d+-(inside|outside)$/.test(surface);

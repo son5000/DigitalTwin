@@ -4,7 +4,7 @@ import { projectApiBase } from "./projectConfigurationApi.js";
 import { ultrasonicSources } from "./ultrasonicSources.js";
 import { reportCommunicationError } from "../viewer/viewerCommunication.js";
 import { getViewerEquipmentContext } from "../viewer/worldTreeModel.js";
-import { loadEnclosureSnapshot, loadEquipmentMapping, openViewerEvents, summarizeEnclosure } from "./projectViewerLiveApi.js";
+import { loadEnclosureSnapshot, loadEquipmentMapping, normalizeEnclosureRoiMeasurements, openViewerEvents, summarizeEnclosure } from "./projectViewerLiveApi.js";
 
 const DISCONNECTED = { snapshot: null, status: "DISCONNECTED", error: "", now: 0 };
 
@@ -16,6 +16,7 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
     .filter((node) => ["EQUIPMENT", "SITE_OBJECT"].includes(node.type) && getViewerEquipmentContext(tree, node))
     .map((node) => [node.id, node.label])), [tree]);
   const sensorBindings = useMemo(() => layout.sensorBindings ?? layout.observationConfig?.sensorBindings ?? [], [layout]);
+  const observationPoints = useMemo(() => layout.observationPoints ?? layout.observationConfig?.observationPoints ?? [], [layout]);
 
   useEffect(() => {
     if (!enabled || !projectId || !projectApiBase || !Number.isInteger(revision) || revision < 1) return;
@@ -45,8 +46,12 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
           alarms.push({ ...alarm, name: name || equipmentId });
         }
       }
-      const measurements = audioSources.flatMap((source) => source.readings)
-        .filter((reading) => reading.pointId && reading.measurementId && Number.isInteger(reading.revision));
+      const measurements = equipmentIds.flatMap((equipmentId) => {
+        const uid = mappings.get(equipmentId);
+        return uid ? normalizeEnclosureRoiMeasurements(equipmentId, snapshots.get(uid) ?? [], observationPoints) : [];
+      });
+      measurements.push(...audioSources.flatMap((source) => source.readings)
+        .filter((reading) => reading.pointId && reading.measurementId && Number.isInteger(reading.revision)));
       setState({ key, snapshot: { projectId, revision, generatedAt: new Date().toISOString(), equipment, sensors, alarms, audioSources, measurements },
         status: [...mappings.values()].some(Boolean) ? "CONNECTED" : "UNMAPPED", error: "", now: Date.now() });
     }
@@ -116,7 +121,7 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
     pollTimer = setInterval(() => { if ([...mappings.values()].some(Boolean)) void refresh(); else void start(); }, 15000);
     const clock = setInterval(() => { if (active) setState((current) => ({ ...current, now: Date.now() })); }, 3000);
     return () => { refreshRef.current = null; active = false; controller.abort(); stream?.close(); clearTimeout(reconnectTimer); clearInterval(pollTimer); clearInterval(clock); };
-  }, [key, projectId, revision, enabled, equipmentNames, sensorBindings]);
+  }, [key, projectId, revision, enabled, equipmentNames, sensorBindings, observationPoints]);
 
   async function acknowledge(alarm) {
     if (alarm.serverId == null || !equipmentNames.has(alarm.equipmentId)) throw new Error("경고 식별 정보를 확인할 수 없습니다.");

@@ -10,6 +10,10 @@
 
 고압차단기반에서 외부 프로젝트 ID를 사용한 센서 3종 조회, 비전 JPEG와 열화상 RAW의 연속 수신을 확인했다. 에디터는 최초 1회와 수동 갱신, 뷰어는 실시간 갱신을 사용한다. 초음파 슬롯은 OFFLINE이며 청취 세션의 정상 응답은 검증 전이다. [운영 확인 및 남은 요청](sensor-live-handoff-2026-12-21.md) · [P1 RAW 계약](thermal-raw-handoff-2026-12-21.md)
 
+## 2026-12-28 ROI 판독 연결
+
+뷰어는 함체 snapshot의 `observations`에서 `serverRoiId`, FE `measurementId`, ROI revision이 명시적으로 맞는 최신 판독만 기존 ROI 대시보드에 전달한다. 설정 원장 PUT/활성화와 기간 이력은 아직 미연결이다. `/enclosures/{uid}/observations`의 `kind` 허용값·기간 DTO와 `/slots/{slot_id}/rois` 생성·매핑 DTO 확정이 필요하다. 상세 범위는 [ROI 판독 FE 연결 현황](../monitoring/roi-reading-fe-integration-status-2026-12-28.md)을 따른다.
+
 ## 2026-12-16 단일 설비 관제 점검
 
 조명용 변압기반 최신 저장본 한 건에서 확인했다. 이번 화면 변경은 기존 API 경로와 프로젝트 저장 형식을 유지한다.
