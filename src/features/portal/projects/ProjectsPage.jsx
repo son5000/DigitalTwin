@@ -1,5 +1,5 @@
 import InstallAppButton from "@/pwa/InstallAppButton.jsx";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { GridViewIcon, ListViewIcon, MoonIcon, MoreIcon, SunIcon } from "@/components/icons";
 import { EDITOR_THEMES } from "@/features/digitalTwin/editor/constants/sceneThemes";
 import useEditorTheme from "@/features/digitalTwin/editor/store/useEditorTheme";
@@ -23,6 +23,7 @@ import { beginProtectedSave, getNavigationGuard, showProtectedProgress } from "@
 import ProjectViewerLinksDialog from "./ProjectViewerLinksDialog";
 import { isTemporaryProject, serveViewerSession } from "./projectSession.js";
 import { canUseDeveloperViewer } from "../portalSession.js";
+import DesktopServerSettings from "./DesktopServerSettings";
 
 const PROJECT_VIEW_STORAGE_KEY = "digital-twin-projects-view-v1";
 const listDateFormat = new Intl.DateTimeFormat("ko-KR", { dateStyle: "medium", timeStyle: "short", hourCycle: "h23" });
@@ -38,6 +39,8 @@ export default function ProjectsPage() {
   const themeLabel = dark ? "라이트 테마로 전환" : "다크 테마로 전환";
   const [result, setResult] = useState({ projects: [], loading: true, error: "" });
   const [serverResult, setServerResult] = useState({ items: [], nextCursor: null, loading: Boolean(projectApiBase), error: "" });
+  const [connectionRevision, setConnectionRevision] = useState(0);
+  const refreshConnectedProjects = useCallback(() => setConnectionRevision((value) => value + 1), []);
   const [bundleState, setBundleState] = useState({ busy: false, message: "", error: false });
   const [importedProjectId, setImportedProjectId] = useState(null);
   const [viewMode, setViewMode] = useState(readProjectView);
@@ -74,7 +77,7 @@ export default function ProjectsPage() {
       .then((page) => { if (!controller.signal.aborted) setServerResult({ items: page.items, nextCursor: page.nextCursor, loading: false, error: "" }); })
       .catch((error) => { if (!controller.signal.aborted) setServerResult((value) => ({ ...value, loading: false, error: error.message })); });
     return () => controller.abort();
-  }, []);
+  }, [connectionRevision]);
 
   async function loadMoreProjects() {
     if (!serverResult.nextCursor || serverResult.loading) return;
@@ -188,6 +191,7 @@ export default function ProjectsPage() {
     <header className={styles.header}>
       <Brand />
       <div className={styles.headerActions}>
+        {import.meta.env.MODE === "desktop" && <DesktopServerSettings onConnected={refreshConnectedProjects} />}
         <InstallAppButton />
         {import.meta.env.MODE !== "desktop" && <a href="/" onClick={(event) => { event.preventDefault(); navigateTo("/"); }}><ArrowLeftIcon size={16} />홈으로</a>}
         <button type="button" className={styles.themeToggle} onClick={toggleTheme} aria-label={themeLabel} title={themeLabel}>

@@ -1,0 +1,36 @@
+.trigger, .dialog button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  color: var(--portal-text);
+  background: var(--portal-surface);
+  border: 1px solid var(--portal-border);
+  border-radius: 6px;
+  padding: 8px 12px;
+  min-height: 38px;
+  font: inherit;
+  cursor: pointer;
+}
+.status { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--portal-muted); }
+.status i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.status[data-state="connected"] { color: #42b989; }
+.status[data-state="disconnected"], .status[data-state="error"] { color: #e48565; }
+.dialog {
+  width: min(480px, calc(100vw - 32px));
+  padding: 24px;
+  border: 1px solid var(--portal-border);
+  border-radius: 10px;
+  background: var(--portal-panel);
+  color: var(--portal-text);
+}
+.dialog::backdrop { background: #0008; }
+.dialog h2 { margin: 0 0 8px; font-size: 20px; }
+.dialog p { color: var(--portal-muted); font-size: 13px; line-height: 1.5; }
+.dialog label { display: grid; gap: 6px; margin-top: 14px; font-size: 14px; }
+.addressFields { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 10px; }
+.dialog form > :is([role="status"], [role="alert"]) { margin: 12px 0 0; }
+.dialog input { width: 100%; min-height: 40px; border: 1px solid var(--portal-border); border-radius: 6px; background: var(--portal-surface); color: var(--portal-text); padding: 8px 10px; font: inherit; }
+.actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.actions button:last-child { background: #2563d9; color: white; }
+.dialog :focus-visible, .trigger:focus-visible { outline: 2px solid #5295ff; outline-offset: 2px; }

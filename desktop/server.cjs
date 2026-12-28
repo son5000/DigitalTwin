@@ -12,9 +12,7 @@ const types = {
 };
 const defaults = { VITE_PROJECT_API_BASE: "", VITE_MONITORING_API_BASE: "" };
 
-function loadConfig(file) {
-  if (!fs.existsSync(file)) fs.writeFileSync(file, JSON.stringify(defaults, null, 2), { flag: "wx" });
-  const data = JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
+function normalizeConfig(data) {
   const config = { ...defaults };
   for (const key of Object.keys(config)) {
     const value = data[key]?.trim();
@@ -28,6 +26,18 @@ function loadConfig(file) {
   return config;
 }
 
+function loadConfig(file) {
+  if (!fs.existsSync(file)) fs.writeFileSync(file, JSON.stringify(defaults, null, 2), { flag: "wx" });
+  return normalizeConfig(JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")));
+}
+
+function saveConfig(file, data) {
+  const config = normalizeConfig(data);
+  fs.writeFileSync(file + ".tmp", JSON.stringify(config, null, 2));
+  fs.renameSync(file + ".tmp", file);
+  return config;
+}
+
 function startServer(root, config, port = 43180) {
   // Only serve files indexed at startup. No user-supplied path is passed to the filesystem.
   const files = new Map();
@@ -37,7 +47,6 @@ function startServer(root, config, port = 43180) {
     files.set("/" + path.relative(root, file).split(path.sep).join("/"), file);
   }
   if (!files.has("/index.html")) throw new Error("앱 파일이 없습니다. checkD를 다시 설치하세요.");
-  const settings = "globalThis.checkDConfig = Object.freeze(" + JSON.stringify(config) + ");";
   const server = http.createServer((req, res) => {
     const fail = (status) => res.writeHead(status).end();
     if (req.headers.host !== "127.0.0.1:" + server.address().port) return fail(403);
@@ -50,7 +59,7 @@ function startServer(root, config, port = 43180) {
     res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
     if (pathname === "/checkd-config.js") {
       res.setHeader("Content-Type", types[".js"]);
-      return res.end(settings);
+      return res.end("globalThis.checkDConfig = Object.freeze(" + JSON.stringify(config) + ");");
     }
     const route = /^\/(?:$|(?:projects|viewer|editor|custom)(?:\/|$))/.test(pathname);
     const file = files.get(pathname) ?? (route && files.get("/index.html"));
@@ -71,4 +80,4 @@ function startServer(root, config, port = 43180) {
   });
 }
 
-module.exports = { loadConfig, startServer };
+module.exports = { loadConfig, normalizeConfig, saveConfig, startServer };

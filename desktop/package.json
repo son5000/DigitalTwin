@@ -18,7 +18,7 @@
   "build": {
     "directories": { "output": "dist/release" },
     "appId": "kr.co.checklab.checkd.desktop",
-    "files": ["main.cjs", "server.cjs"],
+    "files": ["main.cjs", "server.cjs", "preload.cjs"],
     "extraResources": [{ "from": "dist/web", "to": "web" }],
     "win": {
       "executableName": "checkD Local",

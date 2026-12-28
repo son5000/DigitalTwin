@@ -1,11 +1,11 @@
-const { app, BrowserWindow, dialog, Menu } = require("electron");
+const { app, BrowserWindow, dialog, Menu, ipcMain } = require("electron");
 const path = require("node:path");
 const { execFile } = require("node:child_process");
-const { loadConfig, startServer } = require("./server.cjs");
+const { loadConfig, saveConfig, startServer } = require("./server.cjs");
 
 app.setAppUserModelId("kr.co.checklab.checkd.desktop");
 const configFile = path.join(app.getPath("userData"), "server.json");
-const webPreferences = { sandbox: true, contextIsolation: true, nodeIntegration: false };
+const webPreferences = { sandbox: true, contextIsolation: true, nodeIntegration: false, preload: path.join(__dirname, "preload.cjs") };
 const titleBar = process.platform === "win32" ? {
   titleBarStyle: "hidden",
   titleBarOverlay: { color: "#123d8d", symbolColor: "#ffffff", height: 32 },
@@ -28,6 +28,11 @@ async function launch() {
     return;
   }
   local = await startServer(path.join(process.resourcesPath, "web"), config);
+  ipcMain.handle("checkd:server-config", () => ({ ...config }));
+  ipcMain.handle("checkd:save-server-config", (_, data) => {
+    Object.assign(config, saveConfig(configFile, data));
+    return { ...config };
+  });
   Menu.setApplicationMenu(null);
   app.on("web-contents-created", (_, contents) => {
     contents.on("before-input-event", (event, input) => {
