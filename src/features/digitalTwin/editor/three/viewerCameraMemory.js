@@ -17,7 +17,7 @@ export function restoreEquipmentCamera(camera, controls, view, equipmentObject) 
 // only viewing targets and explicit fit requests, never editable sensor values.
 export function captureViewerCamera(camera, controls) {
   return { position: camera.position.toArray(), target: controls.target.toArray(), up: camera.up.toArray(),
-    zoom: camera.zoom, fov: camera.fov, near: camera.near, far: camera.far };
+    zoom: camera.zoom, fov: camera.fov, near: camera.near, far: camera.far, aspect: camera.aspect };
 }
 
 export function restoreViewerCamera(camera, controls, snapshot) {

@@ -2,11 +2,17 @@
 
 ## 설치
 
-1. `checkD-Setup-1.0.0-x64.exe` 파일 하나를 현장 PC에 복사해 실행하세요.
+1. `checkD-Setup-1.0.1-x64.exe` 파일 하나를 현장 PC에 복사해 실행하세요.
 2. 설치 후 바탕화면의 **checkD**를 실행하세요. 프로젝트 목록이 바로 열립니다.
 3. **구성 가져오기**에서 내보낸 프로젝트 ZIP을 선택하세요.
 
 > 현장에 가기 전에 필요한 프로젝트를 ZIP으로 내보내 설치 파일과 함께 준비하세요. 기존 PC의 프로젝트, 계정 세션, 개인 설정은 설치 파일에 포함되지 않습니다. 외부 URL로 연결한 영상과 실시간 센서 데이터는 해당 서버에 연결할 수 있어야 표시됩니다.
+
+### 기존 버전 업데이트
+
+작업을 ZIP으로 내보내고 checkD 창을 모두 닫은 뒤 같은 Windows 사용자 계정에서 새 Setup EXE를 실행하세요. 기존 버전을 먼저 제거할 필요 없이 같은 앱으로 업그레이드하도록 구성되어 있습니다. 설치 후 서버 설정과 프로젝트를 확인하세요. 실제 버전 간 설치와 데이터 보존은 현장 적용 전에 별도로 확인하세요.
+
+USB 복사 후에는 배포 담당자가 제공한 SHA-256과 `Get-FileHash .\checkD-Setup-1.0.1-x64.exe -Algorithm SHA256` 결과를 비교하세요. 1.0.1 설치 파일에는 코드 서명이 적용되지 않았습니다.
 
 ### 오프라인 작업 보관
 
@@ -43,4 +49,4 @@ npm --prefix desktop ci
 npm run build:windows
 ```
 
-결과는 `desktop/dist/release/checkD-Setup-1.0.0-x64.exe`입니다. 패키지 버전은 `desktop/package.json`에서 관리합니다.
+결과는 `desktop/dist/release/checkD-Setup-1.0.1-x64.exe`입니다. 패키지 버전은 `desktop/package.json`에서 관리합니다.

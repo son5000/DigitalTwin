@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { focusCameraOnObject } from "./cameraFocus.js";
 import { copyScanAppearance } from "./scanAppearance.js";
+import { DEFAULT_VIRTUAL_CAMERA_ASPECT, normalizeVirtualCameraAspect, virtualCameraImageSize } from "../model/virtualCameraImageSize.js";
 
 const completed = new WeakMap();
 const WIDTH = 640;
@@ -131,11 +132,15 @@ function createSnapshotCameraFromView(sourceCamera, aspect = WIDTH / HEIGHT) {
   return camera;
 }
 
-export function captureWorldSnapshot({ renderer, camera: sourceCamera, includeThermalMap = false, thermalImage = true, ...options }) {
+export function captureWorldSnapshot({ renderer, camera: sourceCamera, includeThermalMap = false, thermalImage = true, highResolution = false, imageAspect = DEFAULT_VIRTUAL_CAMERA_ASPECT, ...options }) {
+  const aspect = normalizeVirtualCameraAspect(imageAspect);
+  const { width, height } = highResolution ? virtualCameraImageSize(aspect) : { width: WIDTH, height: HEIGHT };
+  const { width: sampleWidth, height: sampleHeight } = virtualCameraImageSize(aspect, true);
   const snapshot = createSnapshotScene(options);
-  const target = new THREE.WebGLRenderTarget(WIDTH, HEIGHT, { samples: 4 });
+  // The 4K image is normally downscaled in the popup. Avoid a large MSAA buffer.
+  const target = new THREE.WebGLRenderTarget(width, height, { samples: highResolution ? 0 : 4 });
   target.texture.colorSpace = THREE.SRGBColorSpace;
-  const dataTarget = includeThermalMap ? new THREE.WebGLRenderTarget(WIDTH, HEIGHT) : null;
+  const dataTarget = includeThermalMap ? new THREE.WebGLRenderTarget(sampleWidth, sampleHeight) : null;
   if (dataTarget) dataTarget.texture.colorSpace = THREE.NoColorSpace;
   const previous = {
     target: renderer.getRenderTarget(), face: renderer.getActiveCubeFace(), mip: renderer.getActiveMipmapLevel(),
@@ -146,14 +151,13 @@ export function captureWorldSnapshot({ renderer, camera: sourceCamera, includeTh
   };
   try {
     const camera = sourceCamera
-      ? createSnapshotCameraFromView(sourceCamera)
-      : createSnapshotCamera(snapshot.content);
+      ? createSnapshotCameraFromView(sourceCamera, aspect)
+      : createSnapshotCamera(snapshot.content, aspect);
     renderer.xr.enabled = false;
     renderer.autoClear = true;
     // Snapshot lights are clones; refresh their shadow map even when the live
     // viewer caches shadows between camera movements.
     renderer.shadowMap.needsUpdate = true;
-    renderer.setViewport(0, 0, WIDTH, HEIGHT);
     renderer.setScissorTest(false);
     let thermalMap = null;
     const overlays = [];
@@ -181,9 +185,9 @@ export function captureWorldSnapshot({ renderer, camera: sourceCamera, includeTh
           renderer.setClearColor(0x000000, 0);
           renderer.setRenderTarget(dataTarget);
           renderer.render(snapshot.scene, camera);
-          const data = new Uint8Array(WIDTH * HEIGHT * 4);
-          renderer.readRenderTargetPixels(dataTarget, 0, 0, WIDTH, HEIGHT, data);
-          thermalMap = { width: WIDTH, height: HEIGHT, data, sensorIds };
+          const data = new Uint8Array(sampleWidth * sampleHeight * 4);
+          renderer.readRenderTargetPixels(dataTarget, 0, 0, sampleWidth, sampleHeight, data);
+          thermalMap = { width: sampleWidth, height: sampleHeight, data, sensorIds };
         } finally {
           snapshot.scene.background = originalBackground;
           renderer.setClearColor(previous.clearColor, previous.clearAlpha);
@@ -199,24 +203,24 @@ export function captureWorldSnapshot({ renderer, camera: sourceCamera, includeTh
     if (!thermalImage) overlays.forEach((object) => { object.visible = false; });
     renderer.setRenderTarget(target);
     renderer.render(snapshot.scene, camera);
-    const pixels = new Uint8Array(WIDTH * HEIGHT * 4);
-    renderer.readRenderTargetPixels(target, 0, 0, WIDTH, HEIGHT, pixels);
+    const pixels = new Uint8Array(width * height * 4);
+    renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels);
     const canvas = document.createElement("canvas");
-    canvas.width = WIDTH; canvas.height = HEIGHT;
+    canvas.width = width; canvas.height = height;
     const context = canvas.getContext("2d");
     if (!context) throw new Error("SNAPSHOT_CANVAS_UNAVAILABLE");
-    const image = context.createImageData(WIDTH, HEIGHT);
-    for (let y = 0; y < HEIGHT; y += 1) {
-      image.data.set(pixels.subarray((HEIGHT - y - 1) * WIDTH * 4, (HEIGHT - y) * WIDTH * 4), y * WIDTH * 4);
+    const image = context.createImageData(width, height);
+    for (let y = 0; y < height; y += 1) {
+      image.data.set(pixels.subarray((height - y - 1) * width * 4, (height - y) * width * 4), y * width * 4);
     }
     context.putImageData(image, 0, 0);
     const url = canvas.toDataURL("image/png");
     return includeThermalMap ? { url, thermalMap } : url;
   } finally {
-    renderer.setRenderTarget(previous.target, previous.face, previous.mip);
     renderer.setViewport(previous.viewport);
     renderer.setScissor(previous.scissor);
     renderer.setScissorTest(previous.scissorTest);
+    renderer.setRenderTarget(previous.target, previous.face, previous.mip);
     renderer.xr.enabled = previous.xr;
     renderer.autoClear = previous.autoClear;
     renderer.shadowMap.needsUpdate = previous.shadowNeedsUpdate;

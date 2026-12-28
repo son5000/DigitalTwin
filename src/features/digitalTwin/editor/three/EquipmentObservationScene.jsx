@@ -20,6 +20,7 @@ import { SCENE_THEMES } from "@/features/digitalTwin/editor/constants/sceneTheme
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { planeOrientation } from "../model/observationGeometry.js";
+import { DEFAULT_VIRTUAL_CAMERA_ASPECT, normalizeVirtualCameraAspect } from "../model/virtualCameraImageSize.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createDualTransformControls, attachDualTransformControls, disposeDualTransformControls, detachDualTransformControls, setDualTransformDragging } from "./dualTransformControls";
 
@@ -948,6 +949,7 @@ export default function EquipmentObservationScene({
       editPreview?.dispose();
       editPreview = null;
     }
+    let virtualCameraAspect = DEFAULT_VIRTUAL_CAMERA_ASPECT;
     const cameraApi = {
       pauseForProjectionEdit() {
         projectionEditingRef.current = true;
@@ -984,6 +986,7 @@ export default function EquipmentObservationScene({
       previewVirtualCamera: (savedCamera) => {
         const source = focusedDoorSource(), entry = renderedEquipment.get(source?.id);
         if (!source || !entry || entry.loading) return false;
+        virtualCameraAspect = normalizeVirtualCameraAspect(savedCamera.view?.aspect);
         if (savedCamera.doorState) {
           const override = enclosureDoorOverrideFromState(source, savedCamera.doorState);
           if (override) {
@@ -1105,7 +1108,7 @@ export default function EquipmentObservationScene({
           try {
             if (!projectionLayer.isReady()) return null;
             return captureWorldSnapshot({ renderer, scene, roots: [equipmentRoot, floor], camera,
-              selectionColors: [SCENE_THEMES[theme].selection, "#ffc14d"], includeThermalMap, thermalImage: false });
+              selectionColors: [SCENE_THEMES[theme].selection, "#ffc14d"], includeThermalMap, thermalImage: false, highResolution: true, imageAspect: virtualCameraAspect });
           } finally { projectionLayer.update(); }
         }
         if (thermal) {
@@ -1113,12 +1116,12 @@ export default function EquipmentObservationScene({
           if (!projectionLayer.isReady()) return null;
         }
         return captureWorldSnapshot({ renderer, scene, roots: [equipmentRoot, floor], camera,
-          selectionColors: [SCENE_THEMES[theme].selection, "#ffc14d"], includeThermalMap });
+          selectionColors: [SCENE_THEMES[theme].selection, "#ffc14d"], includeThermalMap, highResolution: true, imageAspect: virtualCameraAspect });
       },
       pickImagePoint: (u, v, textureKind = null) => {
         const entry = renderedEquipment.get(focusEquipment?.id);
         if (!entry || entry.loading) return null;
-        const snapshotCamera = camera.clone(); snapshotCamera.aspect = 640 / 400;
+        const snapshotCamera = camera.clone(); snapshotCamera.aspect = virtualCameraAspect;
         snapshotCamera.updateProjectionMatrix(); snapshotCamera.updateMatrixWorld(true);
         const probe = new THREE.Raycaster();
         probe.params.Points.threshold = .02;
@@ -1140,7 +1143,7 @@ export default function EquipmentObservationScene({
       projectImagePointToPlane: (u, v, anchorPosition = null) => {
         const entry = renderedEquipment.get(focusEquipment?.id);
         if (!entry || entry.loading) return null;
-        const snapshotCamera = camera.clone(); snapshotCamera.aspect = 640 / 400;
+        const snapshotCamera = camera.clone(); snapshotCamera.aspect = virtualCameraAspect;
         snapshotCamera.updateProjectionMatrix(); snapshotCamera.updateMatrixWorld(true);
         entry.object.updateWorldMatrix(true, false);
         const anchor = anchorPosition

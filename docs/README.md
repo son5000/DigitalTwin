@@ -1,6 +1,6 @@
 ﻿# 문서 안내
 
-정리 기준일 **2026-12-22**. 문서 36개를 주제별로 분류했다. 이 파일은 각 문서의 용도와 읽는 순서를 안내하는 전체 목록이다.
+정리 기준일 **2026-12-30**. 문서를 주제별로 분류했다. 이 파일은 각 문서의 용도와 읽는 순서를 안내하는 전체 목록이다.
 
 **2026-12-22** [센서 정렬·빠른 배치와 Windows 현장 설치](integration/editor-sensor-offline-2026-12-22.md). 센서 위치를 축별로 맞추는 예시, USB 설치와 오류 확인, 오프라인 프로젝트 보관 절차를 정리했다.
 
@@ -53,6 +53,7 @@
 
 | 파일 | 정의하는 내용 / 언제 보는가 | 관리 |
 |---|---|---|
+| [development-journal-2026-12-30.md](integration/development-journal-2026-12-30.md) | 관측 시점, GLB 표시, Windows 1.0.1 변경과 검증 결과 | 수동 관리 |
 | [editor-sensor-offline-2026-12-22.md](integration/editor-sensor-offline-2026-12-22.md) | 센서 정렬·빠른 배치, 현장 설치와 오프라인 보관 절차 | 수동 관리 |
 | [sensor-live-handoff-2026-12-21.md](integration/sensor-live-handoff-2026-12-21.md) | 고압차단기반 센서 연동 확인 결과와 담당자 확인 사항 | 수동 관리 |
 | [thermal-raw-handoff-2026-12-21.md](integration/thermal-raw-handoff-2026-12-21.md) | Thermal Master P1 열화상 RAW 연동 확인 결과 | 수동 관리 |

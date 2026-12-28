@@ -2,6 +2,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { SRGBColorSpace, TextureLoader } from "three";
 import { disposeObject3D } from "./disposeObject3D.js";
 import { prepareGltfDisplayTextures } from "./gltfTextureDisplay.js";
+import { restoreEmbeddedBaseColors } from "./gltfBaseColorTextures.js";
 
 export function validateGltfResources(data, memberNames = []) {
   const view = new DataView(data);
@@ -28,6 +29,8 @@ export async function loadStoredGltf(source, manager, displayMaterials = [], sig
   validateGltfResources(data, memberNames);
   const gltf = await new GLTFLoader(manager).parseAsync(data, "");
   try {
+    signal?.throwIfAborted();
+    await restoreEmbeddedBaseColors(gltf);
     signal?.throwIfAborted();
     for (const entry of displayMaterials) {
       const materials = new Set();

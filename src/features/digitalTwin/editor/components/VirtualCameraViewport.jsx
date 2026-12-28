@@ -9,8 +9,11 @@ import { observationTextureKind } from "../model/observationSource.js";
 import { createThermalObservationBinding } from "../model/observationSource.js";
 import { captureObservationImage } from "../api/imageObservationAsset.js";
 import { createImageObservationBinding } from "../model/imageObservation.js";
+import { normalizeVirtualCameraAspect, virtualCameraImageSize } from "../model/virtualCameraImageSize.js";
+import { observationViewName } from "../model/viewerPreset.js";
 import styles from "./VirtualCameraViewport.module.css";
 import ViewerPanelCloseButton from "./ViewerPanelCloseButton.jsx";
+import ZoomableImageViewport from "./ZoomableImageViewport.jsx";
 
 const clamp = (value) => Math.max(0, Math.min(1, value));
 const ROI_STATUS_LABELS = { NORMAL: "정상", WARNING: "요주의", DANGER: "이상", NO_DATA: "수신 대기", IDLE: "조회 전용" };
@@ -35,10 +38,13 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
   const onViewReadyRef = useRef(onViewReady);
   useEffect(() => { onViewReadyRef.current = onViewReady; }, [onViewReady]);
   const camera = cameras.find((item) => item.id === activeId);
+  const cameraName = observationViewName(camera?.name);
+  const imageSize = virtualCameraImageSize(normalizeVirtualCameraAspect(camera?.view?.aspect));
+  const imageAspect = imageSize.width / imageSize.height;
   const currentImage = image && image.camera === camera && image.thermal === thermalEnabled ? image.source : "";
   const savedPoints = points.filter((point) => point.virtualCameraRegion?.cameraId === camera?.id);
   const selectedPoint = savedPoints.find((point) => point.id === selectedRoiId);
-  const scopeTitle = adding ? "새 관심 영역" : selectedPoint?.name ?? camera?.name;
+  const scopeTitle = adding ? "새 관심 영역" : selectedPoint?.name ?? cameraName;
   const canAdd = editor || Boolean(onAdd);
   const visibleCameras = cameras.length > 8 && !expanded ? cameras.slice(0, 8) : cameras;
   const cameraId = camera?.id;
@@ -80,7 +86,7 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
       if (cancelled) return;
       if (++attempts < 16) timer = setTimeout(capture, 250);
       else {
-        setError("현재 시점의 이미지를 만들지 못했습니다. 잠시 후 가상 카메라를 다시 선택하세요.");
+        setError("현재 시점의 이미지를 만들지 못했습니다. 잠시 후 관측 시점을 다시 선택하세요.");
         if (!editor) onViewReadyRef.current?.({ cameraId: camera.id, center: null, temperature: null });
       }
     };
@@ -172,7 +178,7 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
         sourceCorners = corners.map((hit) => hit.hit.sourceUv);
       }
       const vertices = corners.map((hit) => [hit.position.x, hit.position.y, hit.position.z]);
-      const cameraRegion = { cameraId: camera.id, doorState: camera.doorState ?? null, rect, imageSize: { width: 640, height: 400 },
+      const cameraRegion = { cameraId: camera.id, doorState: camera.doorState ?? null, rect, imageSize: { ...imageSize },
         coordinateOrigin: "TOP_LEFT", space: "EQUIPMENT_MODEL_LOCAL", vertices, view: camera.view,
         ...(sourceCorners ? { texture: { kind: configuration.textureKind, sensorId: center.sensor.id,
           sourceUvCorners: sourceCorners, sourcePixelCorners: sourceCorners.map(([x, y]) => [x * (imageBinding?.originalImage?.width ?? thermalBinding?.source?.width ?? center.sensor.resolution?.width ?? 0),
@@ -198,35 +204,37 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
   const imageView = currentImage ? <div className={styles.image} data-drawing={Boolean(adding && configuration)} onDragStart={(event) => event.preventDefault()}
     onPointerDown={(event) => { if (!adding || !configuration) return; event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); const point = normalizedPoint(event); setStart(point); setEnd(point); }}
     onPointerMove={(event) => { if (start) { event.preventDefault(); setEnd(normalizedPoint(event)); } }} onPointerUp={finish} onPointerCancel={() => { setStart(null); setEnd(null); }}>
-    <img src={currentImage} alt={`${camera?.name} 시점의 설비 2D 이미지`} draggable="false" onDragStart={(event) => event.preventDefault()} />
+    <img src={currentImage} alt={`${cameraName} 설비 2D 이미지`} draggable="false" onDragStart={(event) => event.preventDefault()} />
     {savedPoints.map((point) => { const rect = point.virtualCameraRegion.rect; const regionStyle = { left: `${rect.x * 100}%`, top: `${rect.y * 100}%`, width: `${rect.width * 100}%`, height: `${rect.height * 100}%` };
       return editor || adding ? <span key={point.id} className={styles.savedRegion} style={regionStyle}><b>{point.name}</b></span>
         : <button key={point.id} type="button" data-viewer-overlay className={styles.savedRegion} style={regionStyle} aria-label={`${point.name} 관심 영역 보기`} aria-pressed={selectedRoiId === point.id} onClick={() => onRoiSelect?.(point.id)}><b>{point.name}</b></button>; })}
-    {adding && configuration && !start && <span className={styles.canvasPrompt} role="status">이미지에서 드래그</span>}
     {start && end && <span className={styles.selection} style={{ left: `${Math.min(start.x, end.x) * 100}%`, top: `${Math.min(start.y, end.y) * 100}%`, width: `${Math.abs(end.x - start.x) * 100}%`, height: `${Math.abs(end.y - start.y) * 100}%` }} />}
   </div> : <div className={styles.imagePending} role="status" aria-label="관측 이미지 불러오는 중">
     <span className={styles.loadingDots} aria-hidden="true"><i /><i /><i /></span>
   </div>;
+  const imageStage = <div className={styles.imageStage} style={{ "--image-aspect": imageAspect }}>
+    {currentImage ? <ZoomableImageViewport key={cameraId} drawing={Boolean(adding && configuration)} selecting={Boolean(start)}>{imageView}</ZoomableImageViewport> : imageView}
+  </div>;
   return <>
-    {cameras.length > 0 && !editor && <nav className={styles.launch} data-camera-safe-ui data-panel-open={panelOpen} aria-label="가상 카메라 목록">
-      <div className={styles.launchHeading}><strong>가상 카메라</strong><span>{cameras.length}개</span></div>
-      <div className={styles.cameraList}>{visibleCameras.map((item) => <button key={item.id} type="button" aria-current={activeId === item.id ? "true" : undefined} onClick={() => onActiveChange(item.id)}>{item.name}</button>)}</div>
+    {cameras.length > 0 && !editor && <nav className={styles.launch} data-camera-safe-ui data-panel-open={panelOpen} aria-label="관측 시점 목록">
+      <div className={styles.launchHeading}><strong>관측 시점</strong><span>{cameras.length}개</span></div>
+      <div className={styles.cameraList}>{visibleCameras.map((item) => <button key={item.id} type="button" aria-current={activeId === item.id ? "true" : undefined} onClick={() => onActiveChange(item.id)}>{observationViewName(item.name)}</button>)}</div>
       {cameras.length > 8 && <button type="button" className={styles.moreButton} aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>{expanded ? "접기" : `더보기 · ${cameras.length - 8}개`}</button>}
     </nav>}
     {camera && <div className={styles.backdrop} data-camera-safe-ui>
-      <section ref={dialogRef} className={styles.dialog} role="dialog" aria-modal="true" aria-label={`${camera.name} 2D 관측 이미지`} data-mode={adding ? "create" : "view"} data-editor={editor}
+      <section ref={dialogRef} className={styles.dialog} role="dialog" aria-modal="true" aria-label={`${cameraName} 2D 관측 이미지`} data-mode={adding ? "create" : "view"} data-editor={editor}
         onPointerDownCapture={() => { lastInteraction.current = performance.now(); }} onPointerMoveCapture={() => { lastInteraction.current = performance.now(); }}
         onKeyDown={(event) => { lastInteraction.current = performance.now(); if (event.key !== "Escape") return; event.stopPropagation(); if (adding) closeCreation(); else if (selectedPoint) returnToCamera(); else onActiveChange(null); }}>
         <header className={styles.dialogHeader}><div className={styles.headerContext}>{!editor && <nav className={styles.contextNavigation} aria-label="카메라 이동">
-            <label><span>카메라</span><select value={camera.id} onChange={(event) => switchCamera(event.target.value)}>
-              {cameras.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            <label><span>시점</span><select value={camera.id} onChange={(event) => switchCamera(event.target.value)}>
+              {cameras.map((item) => <option key={item.id} value={item.id}>{observationViewName(item.name)}</option>)}
             </select></label>
           </nav>}
-          {editor && <div className={styles.heading}><strong>{adding ? "새 관심 영역" : camera.name}</strong><span>{adding ? camera.name : `관심 영역 ${savedPoints.length}개`}</span></div>}
-          {editor && cameras.length > 1 && <nav className={styles.cameraNavigation} aria-label="가상 카메라 이동">
-            <label className={styles.cameraSelector}><span className={styles.navigationLabel}>카메라</span>
+          {editor && <div className={styles.heading}><strong>{adding ? "새 관심 영역" : cameraName}</strong><span>{adding ? cameraName : `관심 영역 ${savedPoints.length}개`}</span></div>}
+          {editor && cameras.length > 1 && <nav className={styles.cameraNavigation} aria-label="관측 시점 이동">
+            <label className={styles.cameraSelector}><span className={styles.navigationLabel}>시점</span>
               <select value={camera.id} onChange={(event) => switchCamera(event.target.value)}>
-                {cameras.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                {cameras.map((item) => <option key={item.id} value={item.id}>{observationViewName(item.name)}</option>)}
               </select>
             </label>
           </nav>}
@@ -234,10 +242,10 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
             {editor && addRegionAction}
             {editor
               ? <button type="button" className={`${styles.headerButton} ${styles.closeButton}`} data-viewer-action onClick={() => onActiveChange(null)}>닫기</button>
-              : <ViewerPanelCloseButton panel="가상 카메라" onClose={() => onActiveChange(null)} compact />}
+              : <ViewerPanelCloseButton panel="관측 시점" onClose={() => onActiveChange(null)} compact />}
           </div></header>
         {editor && creationBar}
-        {editor ? imageView : <div className={styles.viewerBody}>
+        {editor ? imageStage : <div className={styles.viewerBody}>
           <div className={styles.previewColumn}>
             <div className={styles.previewToolbar}>
               {creationBar}
@@ -249,11 +257,11 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
                 {addRegionAction}
               </div>
             </div>
-            {imageView}
+            {imageStage}
             {selectedPoint?.geometryType === "PLANE" && <p className={styles.regionInfo} aria-label="관측 범위 크기">
               가로 {selectedPoint.planeWidth.toFixed(2)} m · 세로 {selectedPoint.planeHeight.toFixed(2)} m
             </p>}</div>
-          <aside className={styles.roiDetails} aria-label={adding ? "새 관심 영역" : selectedPoint ? "관심 영역 상세" : `${camera.name} 관심 영역 목록`} aria-busy={roiLoading}>
+          <aside className={styles.roiDetails} aria-label={adding ? "새 관심 영역" : selectedPoint ? "관심 영역 상세" : `${cameraName} 관심 영역 목록`} aria-busy={roiLoading}>
             <div className={styles.scopeTitleRow}>
               <h2 title={scopeTitle}>{scopeTitle}</h2>
               {selectedPoint && !adding && !roiEditing && onEditSelectedRoi && <button type="button" className={styles.editButton}

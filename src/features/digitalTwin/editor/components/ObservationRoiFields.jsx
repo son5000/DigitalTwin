@@ -97,9 +97,9 @@ export default function ObservationRoiFields({ equipment, points = [], selectedP
           <summary><span>{index + 1}. {item.name || "이름 없는 항목"}</span><small>{["GENERAL", "ultrasound.db"].includes(item.metric) ? "설비에서 감지" : sensors.find((sensor) => sensor.id === item.sensorId)?.name || "카메라 영상에서 위치를 지정하세요"}{item.metric !== "GENERAL" ? ` · 경보 ${item.rules.length}개` : ""}{item.visible ? " · 표시" : " · 숨김"}</small></summary>
           <div className={styles.roiEditor}>
             <div className={styles.measurementHeading}><span>{METRICS[item.metric]?.[0] ?? item.metric}</span><ObservationRemoveButton label={`${item.name || "관측 항목"} 관측 항목 삭제`} onClick={() => selectMeasurements(selectedPoint.measurements.filter((_, i) => i !== index).map((m)=>m.metric))} /></div>
-            {!["GENERAL", "ultrasound.db"].includes(item.metric) && <p className={styles.help}>연결된 카메라 · {sensors.find((sensor) => sensor.id === item.sensorId)?.name || (virtualCameraOnly ? "가상 카메라 사진에서 영역을 그리세요." : "3D 화면의 카메라 영상에서 영역을 그리세요.")}</p>}
+            {!["GENERAL", "ultrasound.db"].includes(item.metric) && <p className={styles.help}>연결된 카메라 · {sensors.find((sensor) => sensor.id === item.sensorId)?.name || (virtualCameraOnly ? "관측 시점 사진에서 영역을 그리세요." : "3D 화면의 카메라 영상에서 영역을 그리세요.")}</p>}
             {item.metric === "GENERAL" && <p className={styles.help}>이 영역으로 수신된 초음파·온도 값을 각각 표시합니다. 특정 센서 연결은 필요하지 않습니다.</p>}
-            {item.metric?.startsWith("vision.") && selectedPoint.geometryType !== "PLANE" && <p className={styles.help}>{virtualCameraOnly ? "가상 카메라 사진에서 영역을 다시 그려주세요." : "카메라 영상에서 사각형으로 지정해야 합니다."}</p>}
+            {item.metric?.startsWith("vision.") && selectedPoint.geometryType !== "PLANE" && <p className={styles.help}>{virtualCameraOnly ? "관측 시점 사진에서 영역을 다시 그려주세요." : "카메라 영상에서 사각형으로 지정해야 합니다."}</p>}
             {item.metric === "vision.switchState" && <p className={styles.help}>지금 보이는 스위치 상태를 기준으로 저장하면 이후 화면의 변화를 판독합니다.</p>}
             {item.metric === "vision.gaugeValue" && <p className={styles.help}>카메라 사진에서 게이지의 숫자를 읽습니다. 표시 단위와 경보 기준을 입력하세요.</p>}
             {item.metric === "vision.ledState" && <p className={styles.help}>LED 색상마다 표시할 상태와 판정을 지정하세요.</p>}

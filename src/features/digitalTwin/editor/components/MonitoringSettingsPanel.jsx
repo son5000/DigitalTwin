@@ -25,17 +25,18 @@ import EquipmentAssetFilesPanel, { EquipmentAssetFilesDetails } from "./Equipmen
 import EquipmentModelSetupPanel from "./EquipmentModelSetupPanel";
 import { equipmentScanBindings } from "../model/equipmentScanBindings.js";
 import VirtualCameraFields from "./VirtualCameraFields";
+import { observationViewName } from "../model/viewerPreset.js";
 import { missingPointOwner, usesCapability } from "../model/monitoringRelations.js";
 
 const STATUS_TEXT = { DONE: "완료", SKIPPED: "건너뜀", PENDING: "미완료" };
 
 function confirmRemoval(title, plan) {
   const { cameraNames, pointCount, siblingCount } = plan;
-  const names = cameraNames.slice(0, 3).join(", ") + (cameraNames.length > 3 ? " 외 " + (cameraNames.length - 3) + "개" : "");
+  const names = cameraNames.slice(0, 3).map(observationViewName).join(", ") + (cameraNames.length > 3 ? " 외 " + (cameraNames.length - 3) + "개" : "");
   return window.confirm([title,
-    cameraNames.length && `가상 카메라 ${cameraNames.length}개 (${names})`,
+    cameraNames.length && `관측 시점 ${cameraNames.length}개 (${names})`,
     pointCount && `관심 영역 ${pointCount}개와 측정 설정이 함께 삭제됩니다.`,
-    siblingCount && `이 중 ${siblingCount}개는 같은 가상 카메라에 등록된 다른 관심 영역입니다.`,
+    siblingCount && `이 중 ${siblingCount}개는 같은 관측 시점에 등록된 다른 관심 영역입니다.`,
     "서버에 등록된 실제 센서는 유지됩니다.",
   ].filter(Boolean).join("\n"));
 }
@@ -394,27 +395,27 @@ export default function MonitoringSettingsPanel({
       {scopedPoints.some((point) => missingPointOwner(point, scopedSensors, virtualCameras)) &&
         <button type="button" className={styles.sensorRemoveAction} onClick={() => onRemoveMonitoringItems(
           { equipmentId: selectedEquipment.id, cleanup: true },
-          (plan) => confirmRemoval("센서나 가상 카메라가 삭제된 관심 영역과 관련 설정을 정리할까요?", plan))}>
+          (plan) => confirmRemoval("센서나 관측 시점가 삭제된 관심 영역과 관련 설정을 정리할까요?", plan))}>
           연결이 끊긴 관심 영역 정리
         </button>}
       <VirtualCameraFields equipment={selectedEquipment}
       onRemove={(cameraId) => onRemoveMonitoringItems({ equipmentId: selectedEquipment.id, cameraId },
-        (plan) => confirmRemoval("선택한 가상 카메라를 삭제할까요?", plan))}
+        (plan) => confirmRemoval("선택한 관측 시점를 삭제할까요?", plan))}
       cameras={viewerPreset?.virtualCameras?.[selectedEquipment.id] ?? []} cameraController={cameraController} points={scopedPoints}
       onChange={(cameras) => onViewerPresetChange?.({ virtualCameras: { ...viewerPreset?.virtualCameras, [selectedEquipment.id]: cameras } })}
       onOpen={(id) => workspaceViewControllerRef?.current?.openVirtualCamera(id)} /></div>}
 
     {tab === "POINT" && <section className={styles.settingsGroup} data-setup-field="roi-add" aria-label="관측 시점 선택">
-      <div className={styles.sectionHeading}><strong>가상 카메라</strong><span>{virtualCameras.length}개</span></div>
+      <div className={styles.sectionHeading}><strong>관측 시점</strong><span>{virtualCameras.length}개</span></div>
       {virtualCameras.length >= 3 ? <div className={styles.cameraSelectActions}>
         <label className={styles.field}><span>관측 시점</span><select value={activeObservationCameraId} onChange={(event) => setObservationCameraId(event.target.value)}>
-          {virtualCameras.map((camera, index) => <option key={camera.id} value={camera.id}>{index + 1}. {camera.name} · 관심 영역 {scopedPoints.filter((point) => point.virtualCameraRegion?.cameraId === camera.id).length}개</option>)}
+          {virtualCameras.map((camera, index) => <option key={camera.id} value={camera.id}>{index + 1}. {observationViewName(camera.name)} · 관심 영역 {scopedPoints.filter((point) => point.virtualCameraRegion?.cameraId === camera.id).length}개</option>)}
         </select></label>
         <button type="button" onClick={() => workspaceViewControllerRef?.current?.openVirtualCamera(activeObservationCameraId)}>시점 확인</button>
       </div> : <div className={styles.cameraChoices}>{virtualCameras.map((camera) => <button type="button" key={camera.id} onClick={() => { setObservationCameraId(camera.id); workspaceViewControllerRef?.current?.openVirtualCamera(camera.id); }}>
-        <span>{camera.name}</span><small>관심 영역 {scopedPoints.filter((point) => point.virtualCameraRegion?.cameraId === camera.id).length}개</small>
+        <span>{observationViewName(camera.name)}</span><small>관심 영역 {scopedPoints.filter((point) => point.virtualCameraRegion?.cameraId === camera.id).length}개</small>
       </button>)}</div>}
-      {!virtualCameras.length && <p className={styles.help}>가상 카메라 단계에서 시점을 추가하세요.</p>}
+      {!virtualCameras.length && <p className={styles.help}>관측 시점 단계에서 시점을 추가하세요.</p>}
     </section>}
     {tab === "POINT" && <ObservationRoiFields virtualCameraOnly equipment={selectedEquipment} points={scopedPoints} selectedPoint={selectedPoint} sensors={scopedSensors} onSelect={onSelectPoint} onChange={onUpdatePoint} onRemove={onRemovePoint} />}
 
