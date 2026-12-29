@@ -59,8 +59,14 @@ function thermalFrameHistory(frame) {
 const isGeneralAudioRoi = (roi) => isObservationRoi(roi)
   && (roi.measurements ?? roi.observationPoint?.measurements ?? []).some((measurement) => measurement.metric === "GENERAL");
 
-const hasThermalAnalysis = (roi) => isGeneralAudioRoi(roi) || (isObservationRoi(roi)
-  && roi.measurements?.some((measurement) => measurement.metric === "TEMPERATURE"));
+const roiMeasurements = (roi) => roi.measurements ?? roi.observationPoint?.measurements ?? [];
+
+const hasRegionReadings = (roi) => isObservationRoi(roi)
+  && roiMeasurements(roi).some((measurement) => ["GENERAL", "TEMPERATURE"].includes(measurement.metric));
+
+const hasThermalAnalysis = (roi) => isObservationRoi(roi) && roiMeasurements(roi)
+  .some((measurement) => measurement.metric === "TEMPERATURE"
+    || (measurement.metric === "GENERAL" && measurement.rules?.some((rule) => rule.metric === "TEMPERATURE")));
 
 function RoiFields({ draft, setDraft }) {
   function updateRule(index, changes) { setDraft((current) => ({ ...current, rules: current.rules.map((rule, i) => i === index ? { ...rule, ...changes } : rule) })); }
@@ -115,6 +121,7 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
   const [hiddenThermalCameraIds, setHiddenThermalCameraIds] = useState([]);
   const [thermalHistory, setThermalHistory] = useState({});
   const [thermalSamples, setThermalSamples] = useState(() => new Map());
+  const publishedReadingSignature = useRef(null);
   const panel = activePanel === undefined ? localPanel : activePanel;
   const open = panel === "ROI", audioOpen = panel === "AUDIO";
   const dataOpen = ["AUDIO", "THERMAL", "ALARMS"].includes(panel);
@@ -189,11 +196,10 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
     const targets = new Set();
     if (!editorMode && !simulation.active) {
       for (const roi of compatibleRois) {
-        if (roi.equipmentId === equipmentId && hasThermalAnalysis(roi)
-          && roi.measurements.some((item) => item.rules?.length)) targets.add(roi);
+        if (roi.equipmentId === equipmentId && hasRegionReadings(roi)) targets.add(roi);
       }
     }
-    if (currentDraft && !geometryChanged && hasThermalAnalysis(currentDraft)) targets.add(currentDraft);
+    if (currentDraft && !geometryChanged && hasRegionReadings(currentDraft)) targets.add(currentDraft);
     return [...targets].map((roi) => ({ roi, point: roiToObservationPoint(roi) }));
   }, [editorMode, simulation.active, compatibleRois, equipmentId, currentDraft, geometryChanged]);
   useEffect(() => {
@@ -204,7 +210,11 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
       let pending = false;
       const hasGrid = textures.some((frame) => frame.temperatureGrid) || activeCamera?.temperature?.pixels;
       for (const { roi, point } of regionTargets) {
-        const result = hasGrid ? sampleRegionTemperature(point, activeCamera, viewerCamera.current) : null;
+        if (!hasThermalAnalysis(roi) || !hasGrid) {
+          samples.set(roi, null);
+          continue;
+        }
+        const result = sampleRegionTemperature(point, activeCamera, viewerCamera.current);
         if (result === undefined && attempts < 15) pending = true;
         else samples.set(roi, result ?? null);
       }
@@ -233,6 +243,11 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
   useEffect(() => {
     if (!onWorkspaceReadingsChange) return;
     const rows = simulation.active ? telemetry.readings : [...telemetry.readings, ...savedReadings];
+    const signature = JSON.stringify(rows.map((row) => [row.equipmentId, row.roiId ?? row.observationPointId,
+      row.revision, row.measurementId, row.metric, row.value, row.temperatureSummary?.min,
+      row.temperatureSummary?.average, row.temperatureSummary?.max, row.measuredAt, row.quality, row.dataSource]));
+    if (signature === publishedReadingSignature.current) return;
+    publishedReadingSignature.current = signature;
     onWorkspaceReadingsChange(rows.length ? rows : EMPTY_READINGS);
   }, [simulation.active, telemetry.readings, savedReadings, onWorkspaceReadingsChange]);
   useEffect(() => () => onWorkspaceReadingsChange?.(EMPTY_READINGS), [onWorkspaceReadingsChange]);
