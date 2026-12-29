@@ -159,6 +159,10 @@ export async function requestPointAudio(projectId, equipmentId, selection, senso
   if (result?.equipmentId !== equipmentId || !url) throw new Error("위치별 음원 응답 형식을 확인하세요.");
   return { ...result, url };
 }
+export async function loadAudioReadiness(projectId, equipmentId, sensorId, signal) {
+  const result = await monitoringRequest(`${equipmentPath(projectId, equipmentId)}/audio/readiness?sensorId=${encodeURIComponent(sensorId)}`, { signal, cache: "no-store" });
+  return result?.data ?? result;
+}
 export async function uploadRoiReferenceImage(projectId, equipmentId, roiId, measurementId, frame) {
   const asset = await textureAssetRepository.get(frame.textureAssetId);
   if (!asset?.blob) throw new Error("기준 사진 원본을 찾을 수 없습니다. 현재 영상을 다시 저장하세요.");

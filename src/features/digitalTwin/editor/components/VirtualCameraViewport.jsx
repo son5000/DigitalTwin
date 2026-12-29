@@ -180,8 +180,9 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
         imageBinding.sourceRect = { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
         imageBinding.sourceQuad = sourceCorners;
       } else if (configuration.textureKind === "THERMAL") {
-        thermalBinding = createThermalObservationBinding(center.hit, equipment, center.position);
         sourceCorners = corners.map((hit) => hit.hit.sourceUv);
+        thermalBinding = createThermalObservationBinding(center.hit, equipment, center.position, sourceCorners);
+        if (!thermalBinding.rawMask) throw new Error("열화상 RAW 해상도·설정·보정 정보가 없어 서버 매핑을 만들 수 없습니다. RAW 정보가 포함된 프레임을 받은 뒤 다시 지정하세요.");
       }
       const vertices = corners.map((hit) => [hit.position.x, hit.position.y, hit.position.z]);
       const cameraRegion = { cameraId: camera.id, doorState: camera.doorState ?? null, rect, imageSize: { ...imageSize },
