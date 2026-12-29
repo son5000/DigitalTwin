@@ -2,6 +2,7 @@ import { connectionFor } from "./sensorConnections.js";
 import { thermalObservationIssue } from "./observationSource.js";
 import { observationContainsPosition } from "./observationGeometry.js";
 import { isFreshMeasurement } from "./monitoringContract.js";
+import { isHeldReading } from "./observationReadings.js";
 import { isFreshFrame } from "./sensorFrameClock.js";
 import { cameraRegionTemperature } from "./thermalFrame.js";
 
@@ -55,5 +56,11 @@ export function mergeRegionReadings(readings, derived, now) {
     && a.revision === b.revision && a.measurementId === b.measurementId && a.metric === b.metric;
   const selected = derived.filter((row) => row.metric === "TEMPERATURE"
     ? isFreshFrame(row, now) : !readings.some((item) => same(item, row) && isFreshMeasurement(item, now)));
-  return [...readings.filter((item) => !selected.some((row) => same(item, row))), ...selected];
+  const replacements = selected.map((row) => {
+    if (row.dataSource === "SIMULATION") return row;
+    const latest = readings.filter((item) => same(item, row))
+      .sort((a, b) => Date.parse(b.measuredAt) - Date.parse(a.measuredAt))[0];
+    return isHeldReading(latest) ? { ...row, serverHold: latest } : row;
+  });
+  return [...readings.filter((item) => !selected.some((row) => same(item, row))), ...replacements];
 }

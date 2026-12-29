@@ -9,12 +9,34 @@ import { join } from "node:path";
 import { createServer } from "vite";
 import * as THREE from "three";
 import { decodeThermalRaw } from "../src/features/digitalTwin/editor/model/thermalRaw.js";
+import { cameraThermalBinding } from "../src/features/digitalTwin/editor/model/thermalRoiMask.js";
+import { hasGeneralTemperatureRule } from "../src/features/digitalTwin/editor/model/observationSource.js";
 import { cameraRegionTemperature, temperaturePixels, temperatureSummary } from "../src/features/digitalTwin/editor/model/thermalFrame.js";
 
 const meta = { sensorId: "5", kind: "THERMAL", resolution: { width: 4, height: 4 }, encoding: "raw_u16le",
   thermalEncoding: "p1-kelvin64", frameIdentifier: "trial:1", rawUrl: "/api/frames/1.raw" };
 const bytes = Buffer.alloc(32);
 for (let i = 0; i < 16; i++) bytes.writeUInt16LE(64 * (290 + i), i * 2);
+
+test("일반 온도 ROI는 투영된 RAW 픽셀로만 경계를 만들고 설정 ID가 없으면 센서 연결만 저장한다", () => {
+  const point = { measurements: [{ metric: "GENERAL", rules: [{ metric: "TEMPERATURE", threshold: 20 }] }] };
+  assert.equal(hasGeneralTemperatureRule(point), true);
+  const raw = { width: 160, height: 120, settingsId: "", captureCalibrationRevision: 1714 };
+  const frame = { sensorId: "5", raw, temperatureGrid: { width: 160, height: 120, values: new Float32Array(19200) } };
+  const data = new Uint8Array([1610, 1611, 1770, 1610].flatMap((i) => [i & 255, i >> 8, 0, 1]));
+  const map = { data, sensorIds: ["fe-thermal", "other"] };
+  const binding = cameraThermalBinding(map, () => frame);
+  assert.equal(binding.sensorId, "fe-thermal");
+  assert.equal(binding.rawMask, undefined);
+  raw.settingsId = "settings-1";
+  assert.deepEqual(cameraThermalBinding(map, () => frame).rawMask, {
+    coordinateSpace: "NATIVE_RAW_PIXEL_EDGES", width: 160, height: 120, settingsId: "settings-1",
+    calibrationRevision: 1714, polygon: [[12, 10], [12, 11], [11, 11], [11, 12], [10, 12], [10, 10]],
+  });
+  assert.equal(cameraThermalBinding(map, () => ({ ...frame, sample: true })), null);
+  data[3] = 2;
+  assert.throws(() => cameraThermalBinding(map, () => frame), /여러 대/);
+});
 
 test("P1 RAW decodes little-endian values and rejects unknown encodings and sizes", () => {
   const grid = decodeThermalRaw(bytes, meta);

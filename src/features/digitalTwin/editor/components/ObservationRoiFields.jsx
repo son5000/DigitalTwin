@@ -28,7 +28,7 @@ export default function ObservationRoiFields({ equipment, points = [], selectedP
       ?? { id:createId("ROI_VALUE"), name:METRICS[metric][0], metric, unit:METRICS[metric][1], sensorId:"", visible:true, rules:[] });
     const nextKind = observationTextureKind(measurements);
     const bindings = { imageBinding: nextKind === "VISION" ? selectedPoint.imageBinding : null,
-      thermalBinding: nextKind === "THERMAL" ? selectedPoint.thermalBinding : null };
+      thermalBinding: nextKind === "THERMAL" || metrics.includes("GENERAL") ? selectedPoint.thermalBinding : null };
     onChange(selectedPoint.id, { measurements: bindObservationMeasurements(measurements, bindings), ...bindings,
       ...(nextKind !== "VISION" ? { imageAnalysis:null } : { geometryType:"PLANE" }) });
   }

@@ -3,7 +3,7 @@ import { HEATMAP_PALETTES, normalizeHeatmap } from "../model/sensorHeatmap.js";
 import { planeOrientation } from "../model/observationGeometry.js";
 
 // Appearance only: no synthetic decibels, alarms, or telemetry are generated here.
-export function createSensorHeatmap(settings, position, normal) {
+export function createSensorHeatmap(settings, position, normal, clipBounds) {
   const config = normalizeHeatmap(settings);
   const material = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
@@ -24,6 +24,20 @@ export function createSensorHeatmap(settings, position, normal) {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(config.radius * 2, config.radius * 2), material);
   mesh.position.copy(position instanceof THREE.Vector3 ? position : new THREE.Vector3(...position));
   mesh.quaternion.copy(planeOrientation(normal ?? config.normal));
+  // Crop the quad and its UVs together so an edge peak retains its radius.
+  if (clipBounds) {
+    const [left, bottom, right, top] = clipBounds;
+    const { position: vertices, uv } = mesh.geometry.attributes;
+    const local = new THREE.Vector3(), inverse = mesh.quaternion.clone().invert();
+    for (let i = 0; i < vertices.count; i++) {
+      local.fromBufferAttribute(vertices, i).applyQuaternion(mesh.quaternion).add(mesh.position);
+      local.x = THREE.MathUtils.clamp(local.x, left, right);
+      local.y = THREE.MathUtils.clamp(local.y, bottom, top);
+      local.sub(mesh.position).applyQuaternion(inverse);
+      vertices.setXYZ(i, local.x, local.y, 0);
+      uv.setXY(i, .5 + local.x / (2 * config.radius), .5 + local.y / (2 * config.radius));
+    }
+  }
   mesh.position.add(new THREE.Vector3(0, 0, .002).applyQuaternion(mesh.quaternion));
   mesh.userData.monitoringOverlay = true; mesh.userData.ownsGeometry = true; mesh.raycast = () => {}; mesh.renderOrder = 4;
   return mesh;

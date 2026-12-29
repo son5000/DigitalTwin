@@ -33,7 +33,7 @@ import { imageObservationIssue, resolveImageObservation } from "../model/imageOb
 import ObservationCreationFields from "./ObservationCreationFields.jsx";
 import { getSensorCapabilities, normalizeObservationPoint } from "../model/equipmentDetailModel.js";
 import VirtualCameraViewport from "./VirtualCameraViewport.jsx";
-import { bindObservationMeasurements, thermalObservationIssue } from "../model/observationSource.js";
+import { bindObservationMeasurements, generalThermalBinding, hasGeneralTemperatureRule, thermalObservationIssue } from "../model/observationSource.js";
 import { mergeRegionReadings, regionReadings, sampleRegionTemperature } from "../model/viewerRegionReadings.js";
 import { observationProfileIssue } from "../model/observationProfiles.js";
 import { captureObservationImage, cropObservationImageToRoi } from "../api/imageObservationAsset.js";
@@ -64,9 +64,8 @@ const roiMeasurements = (roi) => roi.measurements ?? roi.observationPoint?.measu
 const hasRegionReadings = (roi) => isObservationRoi(roi)
   && roiMeasurements(roi).some((measurement) => ["GENERAL", "TEMPERATURE"].includes(measurement.metric));
 
-const hasThermalAnalysis = (roi) => isObservationRoi(roi) && roiMeasurements(roi)
-  .some((measurement) => measurement.metric === "TEMPERATURE"
-    || (measurement.metric === "GENERAL" && measurement.rules?.some((rule) => rule.metric === "TEMPERATURE")));
+const hasThermalAnalysis = (roi) => isObservationRoi(roi) && (roiMeasurements(roi)
+  .some((measurement) => measurement.metric === "TEMPERATURE") || hasGeneralTemperatureRule(roi.measurements ? roi : roi.observationPoint));
 
 function RoiFields({ draft, setDraft }) {
   function updateRule(index, changes) { setDraft((current) => ({ ...current, rules: current.rules.map((rule, i) => i === index ? { ...rule, ...changes } : rule) })); }
@@ -425,7 +424,13 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
     setBusy(true); setError("");
     try {
       if (geometryChanged) throw new Error("설비 모델이 변경되었습니다. 관심 영역을 다시 지정하세요.");
-      const point = isObservationRoi(currentDraft) ? resolveImageObservation(roiToObservationPoint(currentDraft),equipment,sceneProps.sensors ?? []) : null;
+      let point = isObservationRoi(currentDraft) ? resolveImageObservation(roiToObservationPoint(currentDraft),equipment,sceneProps.sensors ?? []) : null;
+      const needsMapping = hasGeneralTemperatureRule(point) && !simulation.active && point.virtualCameraRegion;
+      if (needsMapping) {
+        const sources = activeCamera?.temperature?.pixels ? sampleRegionTemperature(point, activeCamera)?.sources : undefined;
+        const binding = generalThermalBinding(point, viewerCamera.current, activeVirtualCameraId, sources);
+        if (binding) point = { ...point, thermalBinding: binding };
+      }
       const imageIssue = point && imageObservationIssue(point,equipment,sceneProps.sensors ?? []);
       if (imageIssue) throw new Error(imageIssue);
       const thermalIssue = point && thermalObservationIssue(point, equipment, sceneProps.sensors ?? []);
@@ -434,7 +439,11 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
       if (profileIssue) throw new Error(profileIssue);
       const result = await monitoring.save(point ? observationPointToRoi(point) : currentDraft, equipment);
       setDraft(result); setEditing(false); setPreview(null);
-      setNotice(!editorMode && backendProject
+      setNotice(needsMapping && backendProject && !point.thermalBinding?.rawMask
+        ? point.thermalBinding?.sensorId
+          ? "센서 연결을 저장했습니다. RAW 설정 정보가 없어 서버 온도 판독은 보류됩니다."
+          : "관심 영역을 저장했습니다. 열화상 영상과 영역이 겹치는지 확인하세요."
+        : !editorMode && backendProject
         ? "관심 영역 구성을 서버 프로젝트에 저장했습니다. 판독 설정 저장과 자동 활성화는 별도 확인이 필요합니다."
         : "관심 영역을 현재 구성에 반영했습니다.");
     } catch (issue) { setError(issue.message); }
@@ -576,7 +585,8 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
       thermalAvailable={Boolean(availability.THERMAL)} thermalEnabled={virtualCameraThermal}
       onThermalChange={setVirtualCameraThermal} imageVersion={displayedImageVersion} />}
     {!editorMode && <ViewerOverlaySlot name="tools"><MonitoringQuickTools key={alarmReadKey} readKey={alarmReadKey} panel={panel} thermalActive={thermalActive} alarms={alarmFeed.alarms} disabled={busy}
-      deferAlert={editing || drawing || captureBusy} onAlert={() => { if (selectPanel("ALARMS")) setActiveVirtualCameraId(null); }} onPanelChange={selectPanel} onThermalToggle={toggleThermal} /></ViewerOverlaySlot>}
+      deferAlert={Boolean(activeVirtualCameraId) || open || audioOpen || editing || drawing || captureBusy}
+      onAlert={() => selectPanel("ALARMS")} onPanelChange={selectPanel} onThermalToggle={toggleThermal} /></ViewerOverlaySlot>}
     {dataOpen && <ViewerOverlaySlot name="panel"><aside className={`${styles.panel} ${styles.dataPanel} ${sharedPanelLayout ? styles.viewerPanel : ""}`} data-section={panel} aria-label={{ AUDIO: "소리 듣기", THERMAL: "열화상", ALARMS: "경고 이벤트" }[panel]} data-camera-safe-ui="right"><MonitoringDataPanel section={panel} equipment={equipment} key={`${equipmentId}:${panel}`} projectId={projectId} equipmentId={equipmentId} telemetry={panel === "ALARMS" ? alarmFeed : telemetry} opacity={opacity} setOpacity={setOpacity} point={point} picking={picking} setPicking={(active) => { setPickingFor(active ? equipmentId : null); setDrawingFor(null); setError(""); }} layerError={layerError || error} model={model} sensorView={Boolean(sceneProps.sensorViewId)} availability={availability} thermalReadouts={thermalReadouts} thermalHistory={thermalHistory} hiddenThermalCameraIds={hiddenThermalCameraIds} onThermalCameraVisibilityChange={(id, visible) => setHiddenThermalCameraIds((current) => visible ? current.filter((value) => value !== id) : [...new Set([...current, id])])} rois={audioRois} readings={readings} sensors={projectionSensors} onSimulationTargetChange={simulation.active ? simulation.setSelectedRoiId : undefined} onRoiSelect={setAudioRoiId} onAlarmConfirmed={openRoi} onClose={() => selectPanel(null)} /></aside></ViewerOverlaySlot>}
     {picking && <InteractionGuide message="소리를 들을 모델 표면을 클릭하세요. Esc로 취소합니다." />}
     {open && <ViewerOverlaySlot name="panel"><aside className={`${styles.panel} ${sharedPanelLayout ? styles.viewerPanel : ""}`} aria-label="관심 영역 조회 및 설정" data-camera-safe-ui="right">

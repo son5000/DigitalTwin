@@ -35,6 +35,40 @@ export function thermalObservationIssue(point, equipment, sensors) {
   return "";
 }
 
+export function hasGeneralTemperatureRule(point) {
+  return point?.measurements?.some((item) => item.metric === "GENERAL"
+    && item.rules?.some((rule) => rule.metric === "TEMPERATURE"));
+}
+
+export function generalThermalBinding(point, controller, activeCameraId, sources = []) {
+  const current = point?.thermalBinding;
+  const region = point?.virtualCameraRegion;
+  if (!hasGeneralTemperatureRule(point) || !region?.rect || !activeCameraId || region.cameraId !== activeCameraId
+    || String(current?.rawMask?.settingsId ?? "").trim()) return current;
+  const projected = controller?.equipmentId === point.equipmentId
+    ? controller?.thermalBindingForRegion?.(region.rect) : null;
+  if (projected) {
+    if (current?.sensorId && current.sensorId !== projected.sensorId) return current;
+    return { ...current, ...projected };
+  }
+  // A displayed frame may have expired while the operator was editing.
+  // Keep its single unambiguous FE binding, never infer a mask from the screen.
+  const source = sources.length === 1 && sources[0];
+  return !current?.sensorId && source?.sensorId && !source.sample
+    ? { kind: "THERMAL", sensorId: source.sensorId } : current;
+}
+
+export function createNativeRawMask(raw, polygon) {
+  const width = raw?.resolution?.width ?? raw?.width, height = raw?.resolution?.height ?? raw?.height;
+  if (!Number.isInteger(width) || width < 1 || !Number.isInteger(height) || height < 1
+    || (raw.coordinateSpace && raw.coordinateSpace !== "NATIVE_RAW_PIXEL_EDGES")
+    || !String(raw.settingsId ?? "").trim() || !String(raw.captureCalibrationRevision ?? "").trim()
+    || !Array.isArray(polygon) || polygon.length < 3 || polygon.some((p) => !Array.isArray(p) || p.length !== 2
+      || !p.every(Number.isFinite) || p[0] < 0 || p[0] > width || p[1] < 0 || p[1] > height)) return null;
+  return { coordinateSpace: "NATIVE_RAW_PIXEL_EDGES", width, height, settingsId: raw.settingsId,
+    calibrationRevision: raw.captureCalibrationRevision, polygon };
+}
+
 export function createThermalObservationBinding(hit, equipment, position, sourcePolygon = []) {
   const { sensor, frame } = hit;
   const resolution = frame?.temperatureGrid ?? frame?.resolution ?? sensor.resolution;
@@ -44,12 +78,7 @@ export function createThermalObservationBinding(hit, equipment, position, source
   const rawHeight = raw?.resolution?.height ?? raw?.height;
   const rawPolygon = sourcePolygon.length >= 3 && sourcePolygon.every((point) => Array.isArray(point) && point.length === 2
     && point.every((value) => Number.isFinite(value) && value >= 0 && value <= 1)) ? sourcePolygon : null;
-  const rawMask = Number.isInteger(rawWidth) && rawWidth > 0 && Number.isInteger(rawHeight) && rawHeight > 0
-    && raw?.settingsId != null && raw.settingsId !== "" && raw?.captureCalibrationRevision != null && rawPolygon
-    ? { coordinateSpace: "NATIVE_RAW_PIXEL_EDGES", width: rawWidth, height: rawHeight,
-      settingsId: raw.settingsId, calibrationRevision: raw.captureCalibrationRevision,
-      polygon: rawPolygon.map(([x, y]) => [x * rawWidth, y * rawHeight]) }
-    : null;
+  const rawMask = createNativeRawMask(raw, rawPolygon?.map(([x, y]) => [x * rawWidth, y * rawHeight]));
   return { schemaVersion: 1, kind: "THERMAL", sensorId: sensor.id, serverSensorId: connectionFor(sensor, "THERMAL").serverSensorId ?? null,
     serialNumber: connectionFor(sensor, "THERMAL").serialNumber ?? "", calibrationKey: thermalCalibrationKey(sensor, equipment),
     anchorPosition: { x: position.x, y: position.y, z: position.z }, coordinateSpace: "EQUIPMENT_MODEL_LOCAL",

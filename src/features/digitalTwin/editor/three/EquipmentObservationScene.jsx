@@ -48,6 +48,7 @@ import { bindMonitoringLayers } from "./monitoringLayers";
 import { bindEquipmentCoordinateFrame } from "./equipmentCoordinateFrameLayer.js";
 import { createImageObservationBinding, moveImageObservation } from "../model/imageObservation.js";
 import { createThermalObservationBinding, thermalCalibrationKey } from "../model/observationSource.js";
+import { cameraThermalBinding } from "../model/thermalRoiMask.js";
 import { captureObservationImage } from "../api/imageObservationAsset.js";
 
 import styles from "./EquipmentAssetViewer.module.css";
@@ -1091,6 +1092,15 @@ export default function EquipmentObservationScene({
       },
       temperatureForObservation: (point) => projectionLayer.sampleObservationTemperature(point),
       temperatureForVirtualCamera: (equipmentId, thermalMap) => projectionLayer.sampleCameraTemperature(equipmentId, thermalMap),
+      thermalBindingForRegion: (rect) => {
+        if (!rect || isDetailedLoading()) return null;
+        projectionLayer.update({ forceThermal: true });
+        try {
+          const map = captureWorldSnapshot({ renderer, scene, roots: [equipmentRoot, floor], camera,
+            includeThermalMap: true, thermalRegion: rect, imageAspect: virtualCameraAspect });
+          return cameraThermalBinding(map, projectionLayer.displayedThermalFrame);
+        } finally { projectionLayer.update(); }
+      },
       placeSensorFromView: (sensorId) => {
         const entry = renderedEquipment.get(focusEquipment?.id);
         if (!entry || isDetailedLoading() || !sensorCallbacksRef.current.onSensorChange) return false;

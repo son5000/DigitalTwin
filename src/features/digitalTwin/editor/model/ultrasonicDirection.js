@@ -7,7 +7,8 @@ import { ultrasonicPlacement } from "./ultrasonicPlacement.js";
 
 const UP = new Vector3(0, 1, 0);
 const SYNC_MS = 1000;
-const MARGIN = .003; // Leave room for the renderer's 2 mm surface offset.
+const DEPTH_MARGIN = new Vector3(0, 0, -.003); // Leave room for the renderer's 2 mm offset.
+const SENSOR_CLEARANCE = .15;
 
 function spaceBounds(equipment, spaces, key) {
   const slot = spaces.find((item) => (item.physicalKey ?? item.id) === key);
@@ -15,35 +16,46 @@ function spaceBounds(equipment, spaces, key) {
     const { width, height, depth } = slot.dimensions;
     const origin = new Vector3().copy(slot.origin);
     const diagonal = new Vector3(width, height, -depth).applyAxisAngle(UP, slot.rotationY);
-    return new Box3().setFromPoints([origin, diagonal.add(origin)]).expandByScalar(-MARGIN);
+    return new Box3().setFromPoints([origin, diagonal.add(origin)]).expandByVector(DEPTH_MARGIN);
   }
   // An unassigned sensor must never span several cabinet compartments.
   if (spaces.length || key !== "EQUIPMENT" || !equipment.dimensions) return null;
   const { min, max } = equipmentBounds(equipment);
-  return new Box3(new Vector3(...min), new Vector3(...max)).expandByScalar(-MARGIN);
+  return new Box3(new Vector3(...min), new Vector3(...max)).expandByVector(DEPTH_MARGIN);
 }
 
-// A single array supplies no range. Use the midpoint of the part of its
-// bearing ray inside the cavity, leaving the unmeasured axis unchanged.
-function rayMidpoint(origin, direction, bounds) {
-  let near = 0, far = Infinity;
-  for (const axis of ["x", "y", "z"]) {
-    const delta = direction[axis];
-    const lo = bounds.min[axis] - origin[axis], hi = bounds.max[axis] - origin[axis];
-    if (Math.abs(delta) < 1e-8) {
-      if (lo > 0 || hi < 0) return null;
-      continue;
-    }
-    near = Math.max(near, Math.min(lo / delta, hi / delta));
-    far = Math.min(far, Math.max(lo / delta, hi / delta));
+// One bearing does not give a range. Place it on a display scale in this compartment only.
+function displayPoint(origin, axis, forward, sample, bounds) {
+  const along = Math.abs(axis.x) >= Math.abs(axis.y) ? "x" : "y";
+  const across = along === "x" ? "y" : "x";
+  // A scan on the inside of a door is viewed from behind the microphone array.
+  // A measured DOA already uses the physical CH1 -> CH8 axis.
+  const scan = sample.angleMeaning !== "SOURCE_DOA";
+  const sign = (Math.sign(axis[along]) || 1) * (scan && along === "x" ? -1 : 1);
+  const ratio = Math.max(0, Math.min(1, .5 + sign * sample.bearingDeg / 90));
+  const center = bounds.getCenter(new Vector3());
+  const point = bounds.clampPoint(origin, new Vector3());
+  point[along] = bounds.min[along] + (bounds.max[along] - bounds.min[along]) * ratio;
+  // Move the marker visibly away from the sensor even when looking straight down its axis.
+  point[across] += origin[across] >= center[across] ? -SENSOR_CLEARANCE : SENSOR_CLEARANCE;
+  point.clamp(bounds.min, bounds.max);
+  const separation = Math.hypot(point.x - origin.x, point.y - origin.y);
+  if (separation < SENSOR_CLEARANCE) {
+    point.z = origin.z + Math.sign(forward.z) * Math.sqrt(SENSOR_CLEARANCE ** 2 - separation ** 2);
   }
-  return far > near ? origin.clone().addScaledVector(direction, (near + far) / 2) : null;
+  return { point: point.clamp(bounds.min, bounds.max), along };
 }
 
 // Each signed, projected angle constrains one plane through its own sensor.
 // Project the cavity center onto the planes together, retaining the bounds.
 function combine(rays, bounds) {
   if (rays.length < 2) return null;
+  if (rays.some(({ sample }) => sample.angleMeaning !== "SOURCE_DOA")) {
+    const horizontal = rays.find((ray) => ray.along === "x");
+    const vertical = rays.find((ray) => ray.along === "y");
+    if (rays.length !== 2 || !horizontal || !vertical) return null;
+    return new Vector3(horizontal.point.x, vertical.point.y, (horizontal.point.z + vertical.point.z) / 2);
+  }
   const point = bounds.getCenter(new Vector3());
   const offset = new Vector3(), step = new Vector3();
   for (let pass = 0; pass < 32; pass++) {
@@ -68,10 +80,9 @@ function bearing(equipment, placement, sample, bounds) {
   const forward = new Vector3(...placement.forward).applyAxisAngle(UP, yaw).normalize();
   const angle = sample.bearingDeg * Math.PI / 180;
   const normal = axis.clone().multiplyScalar(Math.cos(angle)).addScaledVector(forward, -Math.sin(angle));
-  const direction = forward.clone().multiplyScalar(Math.cos(angle)).addScaledVector(axis, Math.sin(angle));
   const origin = new Vector3(...resultPositionToModel(placement, equipment));
-  const midpoint = rayMidpoint(origin, direction, bounds);
-  return midpoint && { origin, forward, normal, midpoint, sample, side: placement.physicalKey };
+  return { origin, forward, normal, sample, side: placement.physicalKey,
+    ...displayPoint(origin, axis, forward, sample, bounds) };
 }
 
 function estimate(point, rays, bounds, equipment, modelVersion) {
@@ -79,15 +90,13 @@ function estimate(point, rays, bounds, equipment, modelVersion) {
   const position = Object.values(modelToReference(point, frame));
   const rear = rays[0].side.startsWith("INTERIOR:REAR:");
   const normal = new Vector3(0, 0, rear ? -1 : 1).applyAxisAngle(UP, -frame.rotation[1]).toArray();
-  const radiusLimit = Math.min(point.x - bounds.min.x, bounds.max.x - point.x,
-    point.y - bounds.min.y, bounds.max.y - point.y);
-  if (!(radiusLimit > 0)) return [];
   const { sample } = rays[0];
   const record = { equipmentId: equipment.id, modelVersion, sensorId: sample.sensorId,
     coordinateSpace: "EQUIPMENT_LOCAL", coordinateFrame: frame, position, normal,
     measuredAt: sample.measuredAt, quality: "GOOD", staleAfterMs: sample.staleAfterMs,
     directionEstimate: true, oneSided: equipment.enclosure?.bodyLayout === "BACK_TO_BACK",
-    radiusLimit, contributingSensorIds: rays.map((ray) => ray.sample.sensorId) };
+    clipBounds: [bounds.min.x, bounds.min.y, bounds.max.x, bounds.max.y],
+    contributingSensorIds: rays.map((ray) => ray.sample.sensorId) };
   return ["ACTUAL", "PROXY"].map((representation) => ({ ...record, representation }));
 }
 
@@ -111,7 +120,6 @@ export function viewerUltrasonicHotspots(snapshot, equipment, sensors, modelVers
     for (const sample of source.directions) {
       if (!isFreshMeasurement(sample, now)) continue;
       const ray = bearing(equipment, placement, sample, bounds);
-      if (!ray) continue;
       if (!groups.has(placement.spaceId)) groups.set(placement.spaceId, { bounds, rays: [] });
       groups.get(placement.spaceId).rays.push(ray);
     }
@@ -127,7 +135,7 @@ export function viewerUltrasonicHotspots(snapshot, equipment, sensors, modelVers
     const common = unambiguous && combine(synced, bounds);
     const combined = common ? estimate(common, synced, bounds, equipment, modelVersion) : [];
     const estimates = combined.length ? combined : synced.flatMap((ray) =>
-      estimate(ray.midpoint, [ray], bounds, equipment, modelVersion));
+      estimate(ray.point, [ray], bounds, equipment, modelVersion));
     for (const item of estimates) {
       if (!measured.some((m) => m.representation === item.representation
         && (m.sensorId == null || item.contributingSensorIds.includes(String(m.sensorId))))) result.push(item);

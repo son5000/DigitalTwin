@@ -4,7 +4,36 @@ import { equipmentMappingPath, normalizeEnclosureRoiMeasurements, summarizeEnclo
 import { hasNewAlarm, pendingAlarms } from "../src/features/digitalTwin/editor/model/viewerAlarms.js";
 import { observationReadings, observationStatus } from "../src/features/digitalTwin/editor/model/observationReadings.js";
 import { reconcileRoiAlarms, roiAlarmCandidates } from "../src/features/digitalTwin/editor/model/roiAlarms.js";
-import { regionReadings, sampleRegionTemperature } from "../src/features/digitalTwin/editor/model/viewerRegionReadings.js";
+import { mergeRegionReadings, regionReadings, sampleRegionTemperature } from "../src/features/digitalTwin/editor/model/viewerRegionReadings.js";
+
+test("일반 ROI의 서버 보류와 RAW 매핑 상태를 화면 온도와 구분한다", () => {
+  const now = Date.now();
+  const point = { id: "p", equipmentId: "eq", revision: 4, measurements: [{ id: "m", metric: "GENERAL",
+    rules: [{ metric: "TEMPERATURE", statistic: "max", operator: "gte", threshold: 20, severity: "WARNING" }] }] };
+  const ids = { serverRoiId: "5", measurementId: "m", revision: 4, metric: "TEMPERATURE" };
+  const snapshot = {
+    rois: [{ ...ids, feRoiId: "p", revision: 3, geometryStatus: "READY" },
+      { ...ids, feRoiId: "p", geometryStatus: "MAPPING_REQUIRED" }],
+    observations: [{ ...ids, roiId: "p", measuredAt: new Date(now - 90000).toISOString(),
+      status: "HELD", quality: "HELD", reason: "FRAME_UNAVAILABLE", lastValid: null }],
+  };
+  const rows = normalizeEnclosureRoiMeasurements("eq", [snapshot], [point]);
+  const held = observationReadings(point, [], rows, now);
+  const max = held.find((item) => item.statistic === "max");
+  assert.equal(max.resultStatus, "HELD");
+  assert.equal(max.reason, "FRAME_UNAVAILABLE");
+  assert.equal(max.geometryStatus, "MAPPING_REQUIRED");
+  assert.equal(max.value, null);
+  assert.deepEqual(roiAlarmCandidates(point, held), []);
+  const local = regionReadings(point, { summary: { min: 22, max: 25, average: 24 }, sources: [],
+    measuredAt: new Date(now).toISOString() }, [], {}, [], "model", now);
+  const projected = observationReadings(point, [], mergeRegionReadings(rows, local, now), now);
+  const peak = projected.find((item) => item.statistic === "max");
+  assert.equal(peak.localEstimate, true);
+  assert.equal(peak.value, 25);
+  assert.equal(peak.geometryStatus, "MAPPING_REQUIRED");
+  assert.equal(roiAlarmCandidates(point, projected).length, 1);
+});
 
 test("열화상 ROI 실측값으로 뷰어 알림을 띄우고 같은 서버 알림이 도착하면 재알림 없이 교체한다", () => {
   const now = Date.now(), measuredAt = new Date(now).toISOString();

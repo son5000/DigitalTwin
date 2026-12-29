@@ -60,11 +60,9 @@ export function bindMonitoringLayers({ renderedEquipment, getOptions, getSensors
             } else if (hotspot.coordinateFrame) normal.applyEuler(new THREE.Euler(...hotspot.coordinateFrame.rotation));
           }
           const settings = sensor?.heatmap ?? (hotspot.dataSource === "SIMULATION" ? {} : { radius: hotspot.radius });
-          const object = createSensorHeatmap(settings, position, normal);
-          if (hotspot.directionEstimate && Number.isFinite(hotspot.radiusLimit)) {
-            object.scale.setScalar(Math.min(1, 2 * hotspot.radiusLimit / object.geometry.parameters.width));
-            // The midpoint may be inside a dense scan. Keep the estimate visible
-            // from its own side without showing the rear cavity through the front.
+          const object = createSensorHeatmap(settings, position, normal, hotspot.directionEstimate ? hotspot.clipBounds : null);
+          if (hotspot.directionEstimate) {
+            // Keep the estimate visible through dense scans, but only from its own side.
             object.material.depthTest = false;
             if (hotspot.oneSided) object.material.side = THREE.FrontSide;
             object.userData.directionEstimate = true;

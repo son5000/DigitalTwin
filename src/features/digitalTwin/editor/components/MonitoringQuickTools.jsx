@@ -6,10 +6,11 @@ export default function MonitoringQuickTools({ panel, thermalActive, alarms, rea
   const previous = useRef(new Map());
   const { levels, severity } = useMemo(() => pendingAlarms(alarms), [alarms]);
   useEffect(() => {
-    if (disabled || deferAlert) return;
     const shouldOpen = hasNewAlarm(previous.current, levels);
     previous.current = levels;
-    if (shouldOpen && panel !== "ALARMS") onAlert();
+    // Still count incoming alarms while observing. Never replay a suppressed
+    // panel switch after the operator closes a view or finishes editing.
+    if (shouldOpen && !disabled && !deferAlert && panel !== "ALARMS") onAlert();
   }, [levels, disabled, deferAlert, onAlert, panel]);
   const [seen, setSeen] = useState(() => {
     try { return new Set(JSON.parse(localStorage.getItem(readKey) || "[]")); }

@@ -402,6 +402,10 @@ export function bindSensorProjectionLayer({ renderer, renderedEquipment, markers
       });
     },
     isVisible(sensorId) { return states.get(sensorId)?.targets.some(({overlay})=>isProjectionVisible(overlay)) ?? false; },
+    displayedThermalFrame(sensorId) {
+      const state = states.get(sensorId);
+      return state?.ready && state.displayedFrame?.kind === "THERMAL" ? state.displayedFrame : null;
+    },
     pickVisionSurface(sensorId, raycaster) { return pickVisionProjection(states.get(sensorId)?.targets ?? [],raycaster); },
     pickObservationSurface(kind, equipmentId, raycaster, sensorId = null) {
       const hits = [], entry = renderedEquipment.get(equipmentId);

@@ -35,15 +35,19 @@ test("각도 없는 FFT, 유효하지 않은 방향, 오래된 신호와 시험 
   }
 });
 
-test("실센서의 설정 각도 0도는 정면 추정으로 표시하고 실측 좌표와 분리한다", () => {
+test("가로 스캔은 -45°부터 +45°까지 공간의 양 끝에 맞추고 0°는 중앙에 표시한다", () => {
   const row = sample("7", 0, { angleMeaning: "SCAN_OR_CONFIGURED_DIRECTION_NOT_SOURCE_DOA" });
   const sensors = [array("7", "LEFT", { position: { x: .1, y: 1.4, z: .94 } })];
   const result = locate(sensors, [row]);
   assert.equal(result[0].directionEstimate, true);
   const [x, y, z] = point(result);
-  assert.ok(Math.abs(x - .1) < 1e-8 && y === 1.4 && z > .01 && z < .94);
-  assert.ok(point(locate(sensors, [{ ...row, angle: -90 }]))[0] > x);
-  assert.ok(point(locate(sensors, [{ ...row, angle: 90 }]))[0] < x);
+  assert.ok(Math.abs(x) < 1e-8 && Math.abs(y - 1.25) < 1e-8 && z > .01 && z <= .94);
+  const [left, , right] = result[0].clipBounds;
+  for (const angle of [-90, -45, -22.5, 0, 22.5, 45, 90]) {
+    const [px] = point(locate(sensors, [{ ...row, angle }]));
+    const ratio = Math.max(0, Math.min(1, .5 + angle / 90));
+    assert.ok(Math.abs(px - (left + (right - left) * ratio)) < 1e-8);
+  }
 });
 
 test("한 프레임의 복수 각도는 방향별로 하나씩 표시하고 이전 프레임과 중복값은 제외한다", () => {
@@ -76,9 +80,10 @@ test("가로·세로 1번 방향을 뒤집으면 해당 축만 반전되고 극�
     for (const angle of [-90, -85, 25, 90]) {
       const items = locate([array("7", side)], [sample("7", angle)]);
       const pos = point(items);
+      const [left, bottom, right, top] = items[0].clipBounds;
       assert.equal(Math.sign(pos[axis] - axis), sign * Math.sign(angle));
-      assert.ok(Math.abs(pos[1 - axis] - (1 - axis)) < 1e-8);
-      assert.ok(Math.abs(pos[0]) < .48 && pos[1] > .02 && pos[1] < 1.98 && pos[2] > .01 && pos[2] < .98);
+      assert.ok(Math.abs(Math.abs(pos[1 - axis] - (1 - axis)) - .15) < 1e-8);
+      assert.ok(pos[0] >= left - 1e-8 && pos[0] <= right + 1e-8 && pos[1] >= bottom - 1e-8 && pos[1] <= top + 1e-8 && pos[2] > .01 && pos[2] < .98);
     }
   }
 });

@@ -166,8 +166,8 @@ export function normalizeEnclosureRoiMeasurements(equipmentId, snapshots, observ
   const observationRows = snapshots.flatMap((snapshot) => [
     ...(Array.isArray(snapshot.readings) ? snapshot.readings : []),
     ...(Array.isArray(snapshot.observations) ? snapshot.observations : []),
-  ]);
-  for (const observation of observationRows) {
+  ].map((observation) => ({ observation, rois: snapshot.rois })));
+  for (const { observation, rois } of observationRows) {
     const candidates = Array.isArray(observation?.readings) ? observation.readings
       : Array.isArray(observation?.measurements) ? observation.measurements
         : [observation?.reading ?? observation?.measurement ?? observation];
@@ -193,8 +193,13 @@ export function normalizeEnclosureRoiMeasurements(equipmentId, snapshots, observ
       const measurement = (point.measurements ?? []).find((item) => String(item.id) === String(measurementId)
         && (item.metric === row.metric || (item.metric === "GENERAL" && ["TEMPERATURE", "ultrasound.db"].includes(row.metric))));
       if (!measurement) continue;
+      const geometry = Array.isArray(rois) && rois.find((meta) => meta?.feRoiId === point.id
+        && String(meta.measurementId) === String(measurement.id) && meta.metric === row.metric
+        && meta.revision === row.revision && (serverRoiId == null
+          || String(meta.serverRoiId ?? meta.roi_id) === String(serverRoiId)));
       const key = JSON.stringify([point.id, measurement.id, row.metric, measuredAt, row.sensorId ?? row.sensor_id ?? null]);
       rows.set(key, { ...row, measuredAt, roiId: point.id, observationPointId: point.id, equipmentId,
+        ...(geometry?.geometryStatus ? { geometryStatus: geometry.geometryStatus } : {}),
         measurementId: measurement.id, dataSource: "SERVER",
         serverRoiId: serverRoiId == null ? point.serverRoiId == null ? null : String(point.serverRoiId) : String(serverRoiId),
         ...(row.lastValid !== undefined ? { lastValid: row.lastValid } : {}),

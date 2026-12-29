@@ -9,9 +9,12 @@ import { gaugeReadingState } from "./gaugeReadingState.js";
 
 const temperatureCache = new WeakMap();
 const freshReading = (reading, now) => reading.projectedTemperature ? isFreshFrame(reading, now) : isFreshMeasurement(reading, now);
-function heldReading(reading, now) {
+export function isHeldReading(reading) {
   const status = String(reading?.resultStatus ?? reading?.result_status ?? reading?.status ?? reading?.quality ?? "").toUpperCase();
-  if (reading?.quality !== "HELD" && !["HELD", "HOLD", "DEFERRED", "PENDING"].includes(status)) return false;
+  return reading?.quality === "HELD" || ["HELD", "HOLD", "DEFERRED", "PENDING"].includes(status);
+}
+function heldReading(reading, now) {
+  if (!isHeldReading(reading)) return false;
   const measuredAt = Date.parse(reading?.measuredAt ?? reading?.measured_at);
   const maxAge = Math.min(60000, Math.max(1000, Number(reading?.staleAfterMs ?? reading?.stale_after_ms) || 15000));
   return Number.isFinite(measuredAt) && now - measuredAt >= -5000 && now - measuredAt <= maxAge;
@@ -31,16 +34,29 @@ function generalObservationReadings(point, item, readings, now, preview) {
   const matches = preview ? [] : readings.filter((reading) => (reading.roiId === point.id || reading.observationPointId === point.id)
     && reading.equipmentId === point.equipmentId && reading.revision === (point.revision ?? 0)
     && reading.measurementId === item.id && ["ultrasound.db", "TEMPERATURE"].includes(reading.metric)
-    && freshReading(reading, now));
-  const latest = (metric) => matches.filter((reading) => reading.metric === metric)
-    .sort((a, b) => Date.parse(b.measuredAt) - Date.parse(a.measuredAt))[0];
-  const row = (key, name, unit, value, metric, statistic = null, extra = {}) => {
-    const number = value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
-    return { ...item, id: `${item.id}:${key}`, measurementId: item.id, metric, name, unit, statistic, value: number,
-      state: assessRules(number, generalRulesFor(item, metric, statistic)), preview: false, ...extra };
+    && Number.isFinite(Date.parse(reading.measuredAt)));
+  const latest = (metric) => {
+    const reading = matches.filter((entry) => entry.metric === metric)
+      .sort((a, b) => Date.parse(b.measuredAt) - Date.parse(a.measuredAt))[0];
+    // The current server hold describes the ROI configuration and may outlast a frame.
+    if (isHeldReading(reading)) return { serverHold: reading };
+    return reading && freshReading(reading, now) ? reading : null;
   };
   const ultrasound = latest("ultrasound.db");
   const thermal = latest("TEMPERATURE");
+  const row = (key, name, unit, value, metric, statistic = null, extra = {}) => {
+    const number = value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
+    const hold = (metric === "TEMPERATURE" ? thermal : ultrasound)?.serverHold;
+    const reason = hold?.reason ?? hold?.holdReason ?? hold?.hold_reason;
+    return { ...item, id: `${item.id}:${key}`, measurementId: item.id, metric, name, unit, statistic, value: number,
+      state: hold && number == null ? { level: "EMPTY", label: "판독 보류" } : assessRules(number, generalRulesFor(item, metric, statistic)),
+      preview: false, ...extra, ...(hold ? {
+        resultStatus: "HELD", quality: hold.quality, geometryStatus: hold.geometryStatus,
+        reason: typeof reason === "string" ? reason : reason?.message ?? reason?.code,
+        lastValid: hold.lastValid ?? null, lastValidMeasuredAt: hold.lastValidMeasuredAt ?? null,
+        localEstimate: number != null,
+      } : {}) };
+  };
   const summary = roiTemperatures(thermal);
   const meanDb = Number.isFinite(ultrasound?.averageDb) ? ultrasound.averageDb : null;
   return [row("ultrasound.db", meanDb !== null || ultrasound?.aggregation === "SPATIAL_MEAN" ? "평균 초음파" : "초음파", ultrasound?.unit ?? "dB", meanDb ?? ultrasound?.value, "ultrasound.db", null,

@@ -38,6 +38,7 @@ function setup(mode, points = []) {
   globalThis.window = { localStorage: storage, dispatchEvent() {} };
   globalThis.fetch = async () => { throw new Error("backend offline"); };
   const layout = { version: 18, name: "Offline demo", savedAt: "2026-11-18T00:00:00Z", observationWorkflow: { configured: true, scopeType: "SINGLE_EQUIPMENT" },
+    siteEnvironment: { width: 10, depth: 10 },
     hierarchy: { nodes: [{ id: "equipment", type: "EQUIPMENT" }] }, observationPoints: points, observationConfig: { observationPoints: points }, equipmentAssetBindings: [] };
   const project = { id: "local", serverProjectId: "server", storageMode: mode, savedRevision: 1, serverSavedAt: layout.savedAt, layout };
   storage.setItem(projects.PROJECT_STORAGE_KEY, JSON.stringify({ version: 1, activeId: "another-editor", projects: [project] }));
@@ -68,6 +69,37 @@ test("server ID resolves to local project when saving ROI", async () => {
   const saved = await roiApi.createRoiRepository("server", storage).save(roi());
   assert.equal(projects.readProjects(storage).projects[0].layout.observationPoints[0].id, saved.id);
   assert.equal((await roiApi.createRoiRepository("server", storage).list())[0].id, saved.id);
+});
+
+test("server-managed GENERAL ROI writes the projected thermal binding and increments revision in layout", async (t) => {
+  const { generalThermalBinding } = await server.ssrLoadModule("/src/features/digitalTwin/editor/model/observationSource.js");
+  const { projectPersistenceDeps: deps } = await server.ssrLoadModule("/src/features/portal/projects/projectPersistence.js");
+  const point = { ...model.roiToObservationPoint(roi()), revision: 4, thermalBinding: null,
+    virtualCameraRegion: { cameraId: "cam", rect: { x: .1, y: .2, width: .3, height: .4 } },
+    measurements: [{ id: "m", metric: "GENERAL", rules: [{ metric: "TEMPERATURE", statistic: "max",
+      threshold: 20, severity: "WARNING", operator: "gte" }] }] };
+  setup("SERVER", [point]);
+  Object.assign(window, { location: { href: "/" }, history: {}, addEventListener() {}, removeEventListener() {} });
+  const writes = [];
+  t.mock.method(deps, "uploadProjectAssets", async () => []);
+  t.mock.method(deps, "saveProjectConfiguration", async (projectId, layout, signal, revision) => {
+    writes.push(layout.observationConfig.observationPoints[0]);
+    return { projectId, revision: revision + 1 };
+  });
+  const repo = roiApi.createRoiRepository("server", storage, { persistServerProject: true });
+  const binding = { sensorId: "fe-thermal", serverSensorId: "5", kind: "THERMAL" };
+  const controller = { equipmentId: point.equipmentId, thermalBindingForRegion: () => binding };
+  const save = (current) => repo.save(model.observationPointToRoi({ ...current,
+    thermalBinding: generalThermalBinding(current, controller, "cam") }));
+  const first = await save(point);
+  assert.equal(writes[0].revision, 5);
+  assert.deepEqual(writes[0].thermalBinding, binding);
+  binding.rawMask = { coordinateSpace: "NATIVE_RAW_PIXEL_EDGES", width: 160, height: 120,
+    settingsId: "s", calibrationRevision: 1714, polygon: [[31, 40], [50, 40], [50, 70], [31, 70]] };
+  await save(model.roiToObservationPoint(first));
+  assert.equal(writes.length, 2);
+  assert.equal(writes[1].revision, 6);
+  assert.deepEqual(writes[1].thermalBinding.rawMask, binding.rawMask);
 });
 
 test("server ROI/readings failure does not hide local points", async () => {

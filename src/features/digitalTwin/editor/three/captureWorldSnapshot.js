@@ -132,14 +132,14 @@ function createSnapshotCameraFromView(sourceCamera, aspect = WIDTH / HEIGHT) {
   return camera;
 }
 
-export function captureWorldSnapshot({ renderer, camera: sourceCamera, includeThermalMap = false, thermalImage = true, highResolution = false, imageAspect = DEFAULT_VIRTUAL_CAMERA_ASPECT, ...options }) {
+export function captureWorldSnapshot({ renderer, camera: sourceCamera, includeThermalMap = false, thermalRegion = null, thermalImage = true, highResolution = false, imageAspect = DEFAULT_VIRTUAL_CAMERA_ASPECT, ...options }) {
   const aspect = normalizeVirtualCameraAspect(imageAspect);
   const { width, height } = highResolution ? virtualCameraImageSize(aspect) : { width: WIDTH, height: HEIGHT };
   const { width: sampleWidth, height: sampleHeight } = virtualCameraImageSize(aspect, true);
   const snapshot = createSnapshotScene(options);
   // The 4K image is normally downscaled in the popup. Avoid a large MSAA buffer.
-  const target = new THREE.WebGLRenderTarget(width, height, { samples: highResolution ? 0 : 4 });
-  target.texture.colorSpace = THREE.SRGBColorSpace;
+  const target = thermalRegion ? null : new THREE.WebGLRenderTarget(width, height, { samples: highResolution ? 0 : 4 });
+  if (target) target.texture.colorSpace = THREE.SRGBColorSpace;
   const dataTarget = includeThermalMap ? new THREE.WebGLRenderTarget(sampleWidth, sampleHeight) : null;
   if (dataTarget) dataTarget.texture.colorSpace = THREE.NoColorSpace;
   const previous = {
@@ -153,6 +153,12 @@ export function captureWorldSnapshot({ renderer, camera: sourceCamera, includeTh
     const camera = sourceCamera
       ? createSnapshotCameraFromView(sourceCamera, aspect)
       : createSnapshotCamera(snapshot.content, aspect);
+    // On save, spend the entire data pass on the selected area. Only camera
+    // projection changes here; RAW coordinates come from the shader below.
+    if (thermalRegion) {
+      const { x, y, width: w, height: h } = thermalRegion;
+      camera.setViewOffset(aspect, 1, x * aspect, y, w * aspect, h);
+    }
     renderer.xr.enabled = false;
     renderer.autoClear = true;
     // Snapshot lights are clones; refresh their shadow map even when the live
@@ -200,6 +206,7 @@ export function captureWorldSnapshot({ renderer, camera: sourceCamera, includeTh
         }
       }
     }
+    if (thermalRegion) return thermalMap;
     if (!thermalImage) overlays.forEach((object) => { object.visible = false; });
     renderer.setRenderTarget(target);
     renderer.render(snapshot.scene, camera);
@@ -225,7 +232,7 @@ export function captureWorldSnapshot({ renderer, camera: sourceCamera, includeTh
     renderer.autoClear = previous.autoClear;
     renderer.shadowMap.needsUpdate = previous.shadowNeedsUpdate;
     renderer.setClearColor(previous.clearColor, previous.clearAlpha);
-    target.dispose();
+    target?.dispose();
     dataTarget?.dispose();
     snapshot.dispose();
   }

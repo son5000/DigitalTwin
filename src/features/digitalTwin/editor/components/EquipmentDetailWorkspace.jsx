@@ -2,7 +2,7 @@ import { cloneElement, useEffect, useState } from "react";
 import { DeferredEditorWorld } from "./EditorLoadingLayout";
 import { getEquipmentModelMode, getEquipmentSetup, getEquipmentSetupSteps, updateEquipmentSetup } from "../model/equipmentSetup";
 import SensorFramePreview from "./SensorFramePreview";
-import { bindObservationMeasurements } from "../model/observationSource.js";
+import { bindObservationMeasurements, generalThermalBinding, hasGeneralTemperatureRule } from "../model/observationSource.js";
 import VirtualCameraViewport from "./VirtualCameraViewport.jsx";
 import ObservationRoiFields from "./ObservationRoiFields.jsx";
 
@@ -26,6 +26,18 @@ export default function EquipmentDetailWorkspace({
   const sensorStep = setup.currentStep === "SENSOR";
   const selectedCameraPoint = observationPoints.find((point) => point.id === pointOptions?.selectedId
     && point.virtualCameraRegion?.cameraId === activeVirtualCameraId && point.equipmentId === equipment?.id);
+  const [mappingError, setMappingError] = useState(null);
+  function updateCameraPoint(id, changes) {
+    const point = { ...selectedCameraPoint, ...changes };
+    if (changes.measurements && hasGeneralTemperatureRule(point) && !point.thermalBinding?.rawMask) {
+      try {
+        const binding = generalThermalBinding(point, cameraController?.current, activeVirtualCameraId);
+        if (binding) changes = { ...changes, thermalBinding: binding };
+        setMappingError(null);
+      } catch (error) { setMappingError({ id, message: error.message }); }
+    }
+    pointOptions?.onChange?.(id, changes);
+  }
   const [placingRoi, setPlacingRoi] = useState(false);
   const viewKey = equipment?.id;
   const viewMode = viewChoice && viewChoice.key === viewKey ? viewChoice.mode : "SELECTED";
@@ -103,9 +115,11 @@ export default function EquipmentDetailWorkspace({
           editor={setup.currentStep === "POINT"} sensors={sensorBindings.filter((sensor) => sensor.equipmentIds?.includes(equipment.id))}
           points={observationPoints.filter((point) => point.equipmentId === equipment.id)}
           selectedRoiId={selectedCameraPoint?.id} onRoiSelect={pointOptions?.onSelect}
-          roiDetails={selectedCameraPoint && <ObservationRoiFields equipment={equipment} selectedPoint={selectedCameraPoint}
+          roiDetails={selectedCameraPoint && <>
+            {mappingError?.id === selectedCameraPoint.id && <p role="alert">{mappingError.message}</p>}
+            <ObservationRoiFields equipment={equipment} selectedPoint={selectedCameraPoint}
             sensors={sensorBindings.filter((sensor) => sensor.equipmentIds?.includes(equipment.id))}
-            virtualCameraOnly compact onChange={pointOptions?.onChange} />}
+            virtualCameraOnly compact onChange={updateCameraPoint} /></>}
           onAdd={(position, changes) => { const id = pointOptions?.onAdd?.(equipment.id, position, { ...changes, name: "새 관심 영역" }); if (id) pointOptions?.onSelect?.(id); return id; }} />}
       </div>
       {sensorStep && selectedSensor?.equipmentIds?.includes(equipment.id) && <SensorFramePreview key={`${selectedSensor.id}:${selectedSensor.serverSensorId}`} sensor={selectedSensor} sensorView={comparisonSensorId === selectedSensor.id} onSensorViewChange={(active) => { setViewChoice({ key: viewKey, mode: "SENSORS" }); setComparisonSensorId(active ? selectedSensor.id : null); }} />}

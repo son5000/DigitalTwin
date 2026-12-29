@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import styles from "./AudioPlayer.module.css";
 
 function formatTime(value) {
@@ -8,11 +8,13 @@ function formatTime(value) {
 }
 
 export default function AudioPlayer({
-  audioRef,
   src,
-  autoPlay = false,
+  continuous = false,
+  onPlay,
+  onPauseRequest,
+  onResumeRequest,
   loop = false,
-  preload = "metadata",
+  preload = "auto",
   ariaLabel = "오디오 재생",
   volume = 0.8,
   muted = false,
@@ -22,7 +24,8 @@ export default function AudioPlayer({
   onCanPlay,
   onError,
 }) {
-  const [playing, setPlaying] = useState(false);
+  const audioRef = useRef(null);
+  const playing = continuous;
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [localVolume, setLocalVolume] = useState(volume);
@@ -51,8 +54,12 @@ export default function AudioPlayer({
       setNotice("재생할 소리 데이터가 없습니다.");
       return;
     }
-    if (player.paused) void player.play().catch(() => setPlaying(false));
-    else player.pause();
+    if (playing || !player.paused) {
+      onPauseRequest?.();
+      player.pause();
+    } else if (!onResumeRequest?.()) {
+      void player.play().catch(() => onPauseRequest?.());
+    }
   };
 
   const setPlayerVolume = (nextValue) => {
@@ -75,16 +82,14 @@ export default function AudioPlayer({
     <audio
       ref={audioRef}
       src={src}
-      autoPlay={autoPlay}
       loop={loop}
       preload={preload}
       aria-label={ariaLabel}
       onLoadedMetadata={(event) => { setDuration(Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0); setCurrentTime(event.currentTarget.currentTime || 0); }}
       onDurationChange={(event) => setDuration(Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0)}
       onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime || 0)}
-      onPlay={() => setPlaying(true)}
-      onPause={() => setPlaying(false)}
-      onEnded={(event) => { setPlaying(false); onEnded?.(event); }}
+      onPlay={onPlay}
+      onEnded={onEnded}
       onCanPlay={onCanPlay}
       onError={onError}
     />
