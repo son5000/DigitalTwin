@@ -177,7 +177,6 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
   const receivedReadings = useMemo(() => liveReadings?.length ? [...baseReadings, ...liveReadings] : baseReadings,
     [liveReadings, baseReadings]);
   const previewReading = preview?.signature === JSON.stringify(currentDraft) ? preview.reading : null;
-  const reading = currentDraft ? getRoiReading(currentDraft, geometryChanged ? null : saved && !dirty ? readings.find((item) => item.roiId === currentDraft.id) : telemetry.demo && !telemetry.simulated ? { ...demoReading(currentDraft, telemetry.now), status: null } : previewReading, telemetry.now) : null;
   const demoFrameTime = Math.floor(telemetry.now / 5000) * 5000;
   const layerData = useMemo(() => {
     if (telemetry.simulated) return { textures: [], hotspots: telemetry.hotspots };
@@ -240,6 +239,7 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
   const dashboardReadings = useMemo(() => mergeRegionReadings(receivedReadings,
     derived.filter(({ roi }) => roi === currentDraft).map(({ row }) => row), telemetry.now),
   [receivedReadings, derived, currentDraft, telemetry.now]);
+  const reading = currentDraft ? getRoiReading(currentDraft, geometryChanged ? null : saved && !dirty ? readings.find((item) => item.roiId === currentDraft.id) : telemetry.demo && !telemetry.simulated ? { ...demoReading(currentDraft, telemetry.now), status: null } : previewReading, telemetry.now) : null;
   useEffect(() => {
     if (!onWorkspaceReadingsChange) return;
     const rows = simulation.active ? telemetry.readings : [...telemetry.readings, ...savedReadings];
