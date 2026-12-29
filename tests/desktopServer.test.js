@@ -12,9 +12,12 @@ function tempFolder(t) {
   return dir;
 }
 
-test("현장 설치본은 외부 API 없이 시작하고 기존 두 API 주소만 읽는다", (t) => {
+test("현장 설치본은 로컬 18446 포트를 기본으로 사용하고 설정한 두 API 주소를 우선한다", (t) => {
   const file = join(tempFolder(t), "server.json");
-  assert.deepEqual(loadConfig(file), { VITE_PROJECT_API_BASE: "", VITE_MONITORING_API_BASE: "" });
+  const defaults = { VITE_PROJECT_API_BASE: "http://127.0.0.1:18446/api/v1", VITE_MONITORING_API_BASE: "http://127.0.0.1:18446/api/fe/v1" };
+  assert.deepEqual(loadConfig(file), defaults);
+  writeFileSync(file, JSON.stringify({ VITE_PROJECT_API_BASE: "", VITE_MONITORING_API_BASE: "" }));
+  assert.deepEqual(loadConfig(file), defaults);
   const config = { VITE_PROJECT_API_BASE: "http://192.168.1.2:8080/api/v1", VITE_MONITORING_API_BASE: "https://intranet/api/fe/v1" };
   writeFileSync(file, "\uFEFF" + JSON.stringify({ ...config, VITE_PROJECT_API_BASE: config.VITE_PROJECT_API_BASE + "/", ignored: true }));
   assert.deepEqual(loadConfig(file), config);
@@ -44,7 +47,7 @@ test("로컬 서버는 앱 경로, 한글 파일, 글꼴을 제공하며 외부 
   assert.equal(font.headers.get("content-type"), "font/woff2");
   assert.equal(font.headers.get("content-length"), "4");
   const settings = await fetch(origin + "/checkd-config.js");
-  assert.match(await settings.text(), /"VITE_PROJECT_API_BASE":""/);
+  assert.equal(await settings.text(), `globalThis.checkDConfig = Object.freeze(${JSON.stringify(config)});`);
   assert.equal(settings.headers.get("cache-control"), "no-store");
   for (const url of ["/missing.js", "/api/v1/projects", "/..%2fserver.json", "/..%5cserver.json"]) {
     assert.equal((await fetch(origin + url)).status, 404);

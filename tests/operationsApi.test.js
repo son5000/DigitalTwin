@@ -76,7 +76,7 @@ test("server source never imports legacy business data or generated viewer notif
 
 test("operations load failures show user guidance without raw server messages", async () => {
   for (const [details, expected] of [
-    [{ status: 404 }, /운영대장 기능이 비활성화/],
+    [{ status: 404 }, /운영대장 API에서 404.*API 경로 또는 서버 배포 상태/],
     [{ status: 401 }, /로그인/],
     [{ status: 403 }, /조회할 권한/],
     [{ requestInfo: { failureType: "NETWORK" } }, /인터넷 연결/],

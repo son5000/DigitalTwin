@@ -159,11 +159,26 @@ test("only synchronized server copies can open offline and unsaved edits never o
   assert.equal(calls, 1);
 });
 
-test("alarm acknowledgement remains persisted when backend is unavailable", async () => {
+test("explicit local alarm acknowledgement is saved without a server", async () => {
   setup("LOCAL");
-  const result = await client.acknowledgeAlarm("local", "equipment", "alarm");
+  const result = await client.acknowledgeAlarm("local", "equipment", "alarm", true);
   assert.equal(result.storage, "LOCAL");
   assert.equal(client.readAlarmAcknowledgements("local", "equipment", storage).alarm, result.acknowledgedAt);
+});
+
+test("server alarm acknowledgement is recorded only after success", async () => {
+  setup("SERVER");
+  const acknowledge = () => client.acknowledgeAlarm("server", "equipment", "alarm");
+  const stored = () => client.readAlarmAcknowledgements("server", "equipment", storage).alarm;
+  await assert.rejects(acknowledge(), /backend offline/);
+  assert.equal(stored(), undefined);
+  globalThis.fetch = async () => Response.json({}, { status: 409 });
+  await assert.rejects(acknowledge(), /이미 해제된 경고/);
+  assert.equal(stored(), undefined);
+  globalThis.fetch = async () => new Response(null, { status: 204 });
+  const result = await acknowledge();
+  assert.equal(result.storage, "SERVER");
+  assert.equal(stored(), result.acknowledgedAt);
 });
 
 test("server deletion and access rejection do not reopen a synchronized cached viewer", async () => {

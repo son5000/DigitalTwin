@@ -131,7 +131,6 @@ export async function getSensorFrame(sensorId, signal, kind, onResponse) {
 }
 export const equipmentPath = (projectId, equipmentId) => `/projects/${encodeURIComponent(projectId)}/equipment/${encodeURIComponent(equipmentId)}`;
 export async function loadEquipmentTelemetry(projectId, equipmentId, signal) {
-  requireLegacyMonitoring("설비별 실시간 관제");
   return validateTelemetry(await monitoringRequest(`${equipmentPath(projectId, equipmentId)}/monitoring`, { signal }), equipmentId);
 }
 export async function requestPointAudio(projectId, equipmentId, selection, sensorIds, signal) {
@@ -144,7 +143,6 @@ export async function requestPointAudio(projectId, equipmentId, selection, senso
   return result;
 }
 export async function uploadRoiReferenceImage(projectId, equipmentId, roiId, measurementId, frame) {
-  requireLegacyMonitoring("관심 영역 기준 사진 업로드");
   const asset = await textureAssetRepository.get(frame.textureAssetId);
   if (!asset?.blob) throw new Error("기준 사진 원본을 찾을 수 없습니다. 현재 영상을 다시 저장하세요.");
   const form = new FormData();
@@ -157,8 +155,9 @@ export async function uploadRoiReferenceImage(projectId, equipmentId, roiId, mea
   });
   if (!response.ok) throw new Error(`기준 사진을 서버에 저장하지 못했습니다 (${response.status}).`);
   const result = await response.json();
-  if (!result?.assetId) throw new Error("서버의 기준 사진 식별 번호를 확인하세요.");
-  return { ...frame, serverAssetId: result.assetId };
+  const url = mediaUrl(result?.url);
+  if (!result?.assetId || !url) throw new Error("서버의 기준 사진 식별 번호와 이미지 주소를 확인하세요.");
+  return { ...frame, serverAssetId: result.assetId, url };
 }
 export function readAlarmAcknowledgements(projectId, equipmentId, storage = window.localStorage) {
   const raw = storage.getItem(`digital-twin-alarm-ack-v1:${projectId}:${equipmentId}`);
@@ -167,11 +166,17 @@ export function readAlarmAcknowledgements(projectId, equipmentId, storage = wind
 export async function acknowledgeAlarm(projectId, equipmentId, alarmId, localOnly = false) {
   const acknowledgedAt = new Date().toISOString();
   const records = readAlarmAcknowledgements(projectId, equipmentId);
-  window.localStorage.setItem(`digital-twin-alarm-ack-v1:${projectId}:${equipmentId}`, JSON.stringify({ ...records, [alarmId]: acknowledgedAt }));
-  if (!localOnly) try {
-    requireLegacyMonitoring("설비별 경고 확인");
+  const storageKey = `digital-twin-alarm-ack-v1:${projectId}:${equipmentId}`;
+  if (localOnly) {
+    window.localStorage.setItem(storageKey, JSON.stringify({ ...records, [alarmId]: acknowledgedAt }));
+    return { acknowledgedAt, storage: "LOCAL" };
+  }
+  try {
     await monitoringRequest(`${equipmentPath(projectId, equipmentId)}/alarms/${encodeURIComponent(alarmId)}/acknowledge`, { method: "POST" });
-    return { acknowledgedAt, storage: "SERVER" };
-  } catch { /* Acknowledgement remains local when the service is unavailable. */ }
-  return { acknowledgedAt, storage: "LOCAL" };
+  } catch (error) {
+    if (error.status === 409) error.message = "이미 해제된 경고입니다. 최신 상태를 다시 확인해 주세요.";
+    throw error;
+  }
+  window.localStorage.setItem(storageKey, JSON.stringify({ ...records, [alarmId]: acknowledgedAt }));
+  return { acknowledgedAt, storage: "SERVER" };
 }

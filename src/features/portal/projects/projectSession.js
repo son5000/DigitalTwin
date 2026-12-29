@@ -39,6 +39,12 @@ export function listSessionProjects(storage = window.localStorage) { return [...
 // Keep the original Blob out of JSON checkpoints, diagnostics and viewer snapshots.
 export function getPendingUpload(id, storage) { return session(storage).uploads.get(id); }
 export function getServerBundle(id, storage) { return session(storage).serverBundles.get(id); }
+export function setServerBundle(id, bundle, storage) {
+  const state = session(storage), project = state.projects.get(id);
+  if (project && bundle?.projectId === project.serverProjectId && bundle.revision === project.savedRevision) {
+    state.serverBundles.set(id, bundle);
+  }
+}
 export function setPendingUpload(id, upload, storage) {
   const { uploads } = session(storage);
   if (upload) uploads.set(id, upload);
@@ -106,13 +112,12 @@ export function updateSessionProject(id, changes, storage = window.localStorage)
 }
 export function registerSessionProject(project, assets, storage = window.localStorage) {
   const state = session(storage);
-  // Only verified downloads can supply a reusable manifest. Never export it with a project.
+  // A reopened project can only reuse its own verified download.
   state.serverBundles.delete(project.id);
-  if (assets.serverBundle && assets.serverBundle.projectId === project.serverProjectId
-    && assets.serverBundle.revision === project.savedRevision) state.serverBundles.set(project.id, assets.serverBundle);
   // New projects send their original local UUID on creation. Server IDs are not mapping keys.
   const externalProjectId = project.externalProjectId ?? (project.serverProjectId || project.storageMode === "SERVER" ? null : project.id);
   state.projects.set(project.id, { ...project, externalProjectId, sessionOnly: true, storageMode: project.storageMode ?? "LOCAL" });
+  if (assets.serverBundle) setServerBundle(project.id, assets.serverBundle, storage);
   state.values.set(`${ROI_PREFIX}${project.id}`, JSON.stringify(project.layout?.importedRois ?? []));
   state.values.delete(`${ROI_PREFIX}${project.id}:local`);
   for (const kind of Object.keys(files)) for (const asset of assets[kind] ?? []) files[kind].set(asset.id, { owner: project.id, asset });

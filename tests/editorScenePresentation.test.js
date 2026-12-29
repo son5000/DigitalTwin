@@ -28,7 +28,7 @@ test("sensor and camera switches are independent and older combined viewer setti
   assert.equal(sceneOverlayVisible({}, "CAMERAS"), false);
 });
 
-test("hidden editor overlays release their geometry and rebuild without changing equipment or sensor settings", async () => {
+test("hidden sensors release geometry while ROI markers remain available for alerts and selection", async () => {
   const server = await createServer({ configFile: false, envDir: false, optimizeDeps: { noDiscovery: true, include: [] },
     server: { middlewareMode: true, hmr: false, ws: false, watch: null },
     resolve: { alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) } } });
@@ -53,8 +53,17 @@ test("hidden editor overlays release their geometry and rebuild without changing
     layer.markers.get("sensor").traverse((child) => child.geometry?.addEventListener("dispose", () => { markerDisposed = true; }));
     const hidden = { SENSORS: { visible: false }, CAMERAS: { visible: false }, OBSERVATIONS: { visible: false } };
     layer.update({ sensors, observationPoints, displayLayers: { equipment: hidden } });
-    assert.equal(layer.markers.size, 0); assert.equal(layer.pointMarkers.size, 0);
-    assert.deepEqual(host.children, [scan]); assert.equal(markerDisposed, true); assert.equal(scanDisposed, false);
+    layer.updateVisibility(null, undefined, { equipment: hidden });
+    assert.equal(layer.markers.size, 0); assert.equal(layer.pointMarkers.size, 1);
+    const pointMarker = layer.pointMarkers.get("point");
+    assert.equal(pointMarker.visible, false);
+    assert.deepEqual(host.children, [scan, pointMarker.parent]);
+    assert.equal(markerDisposed, true); assert.equal(scanDisposed, false);
+    layer.updateVisibility(null, undefined, { equipment: hidden }, "point");
+    assert.equal(pointMarker.visible, true);
+    pointMarker.userData.statusLevel = "WARNING";
+    layer.updateVisibility(null, undefined, { equipment: hidden });
+    assert.equal(pointMarker.visible, true);
     const thermal = normalizeSensorBinding({ id: "thermal", equipmentIds: ["equipment"], capabilities: ["THERMAL"], textureProjection: { enabled: true, kind: "THERMAL" } });
     for (const sensorsVisible of [true, false]) {
       layer.update({ sensors: [...sensors, thermal], displayLayers: { equipment: {

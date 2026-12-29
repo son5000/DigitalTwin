@@ -1,7 +1,7 @@
 {
   "name": "checkd-desktop",
   "productName": "checkD",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "checkD 디지털 트윈",
   "author": "Checklab",
   "private": true,

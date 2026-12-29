@@ -416,7 +416,9 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
     return true;
   }
   async function persist(event) {
-    event.preventDefault(); setBusy(true); setError("");
+    event.preventDefault();
+    if (busy || captureBusy) return;
+    setBusy(true); setError("");
     try {
       if (geometryChanged) throw new Error("설비 모델이 변경되었습니다. 관심 영역을 다시 지정하세요.");
       const point = isObservationRoi(currentDraft) ? resolveImageObservation(roiToObservationPoint(currentDraft),equipment,sceneProps.sensors ?? []) : null;
@@ -539,8 +541,8 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
         <small className={styles.hint}>{reading.measuredAt ? `측정 ${new Date(reading.measuredAt).toLocaleTimeString("ko-KR")}` : "이 영역에 대응하는 센서 데이터를 기다리고 있습니다."}</small>
         <fieldset disabled={busy} className={styles.fields}><RoiFields draft={currentDraft} setDraft={setDraft} /></fieldset>
       </>}
-      <div className={styles.actions}><button type="submit" disabled={busy}>{busy ? "저장 중…" : "관심 영역 저장"}</button>
-        {saved && <button type="button" disabled={busy} onClick={remove}>관심 영역 삭제</button>}</div>
+      <div className={styles.actions}><button type="submit" disabled={busy || captureBusy}>{busy && !activeVirtualCameraId ? "저장 중…" : "관심 영역 저장"}</button>
+        {saved && <button type="button" disabled={busy || captureBusy} onClick={remove}>관심 영역 삭제</button>}</div>
     </form>}
     {drawing && error && <p role="alert" className={styles.error}>{error}</p>}
   </>;
@@ -564,7 +566,7 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
       onError: setError, onCancel: () => { setDrawingFor(null); setPickingFor(null); },
     }} />
     {developerTools && <ViewerSimulationPanel simulation={simulation} />}
-    {!editorMode && equipment && <VirtualCameraViewport equipment={equipment} cameras={virtualCameras}
+    {!editorMode && equipment && <VirtualCameraViewport equipment={equipment} cameras={virtualCameras} roiSaving={busy}
       cameraController={viewerCamera} activeId={activeVirtualCameraId} onActiveChange={changeVirtualCamera} points={displayPoints} sensors={projectionSensors} onAdd={addCameraRoi}
       panelOpen={dataOpen || open || panel === "DETAIL"} selectedRoiId={currentDraft?.id} roiStatuses={statuses} onRoiSelect={selectCameraRoi} onEditSelectedRoi={editCurrentRoi} roiDetails={roiDetailContent}
       roiLoading={Boolean(currentDraft && hasThermalAnalysis(currentDraft) && thermalRoiSample?.roiId === currentDraft.id && thermalRoiSample.pending)} roiEditing={editing}

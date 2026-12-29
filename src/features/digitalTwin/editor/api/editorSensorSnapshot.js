@@ -8,7 +8,7 @@ export async function loadEditorSensorSnapshot(key, signal, onResponse) {
   if (kind === "ULTRASONIC") {
     const uid = projectId && equipmentId && await loadEquipmentMapping(projectId, equipmentId, signal);
     if (!uid) return { frame: { kind, sensorId, synthetic, status: "UNMAPPED" } };
-    const snapshot = await loadEnclosureSnapshot(uid, kind, signal);
+    const snapshot = await loadEnclosureSnapshot(uid, kind, projectId, equipmentId, signal);
     const source = ultrasonicSource(snapshot, equipmentId, uid, String(sensorId), synthetic);
     const latest = source?.readings[0];
     return { frame: { kind, sensorId, synthetic, status: source?.status ?? "UNMAPPED",

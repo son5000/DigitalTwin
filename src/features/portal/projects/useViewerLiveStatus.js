@@ -37,8 +37,9 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
       const equipment = [], sensors = [], alarms = [], audioSources = [];
       for (const equipmentId of equipmentIds) {
         const uid = mappings.get(equipmentId);
-        const summary = summarizeEnclosure(equipmentId, uid ? snapshots.get(uid) ?? [] : [], sensorBindings);
-        audioSources.push(...ultrasonicSources(equipmentId, uid, snapshots.get(uid) ?? [], sensorBindings));
+        const equipmentSnapshots = uid ? snapshots.get(equipmentId) ?? [] : [];
+        const summary = summarizeEnclosure(equipmentId, equipmentSnapshots, sensorBindings);
+        audioSources.push(...ultrasonicSources(equipmentId, uid, equipmentSnapshots, sensorBindings));
         equipment.push(summary.equipment);
         sensors.push(...summary.sensors);
         for (const alarm of summary.alarms) {
@@ -48,7 +49,7 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
       }
       const measurements = equipmentIds.flatMap((equipmentId) => {
         const uid = mappings.get(equipmentId);
-        return uid ? normalizeEnclosureRoiMeasurements(equipmentId, snapshots.get(uid) ?? [], observationPoints) : [];
+        return uid ? normalizeEnclosureRoiMeasurements(equipmentId, snapshots.get(equipmentId) ?? [], observationPoints) : [];
       });
       measurements.push(...audioSources.flatMap((source) => source.readings)
         .filter((reading) => reading.pointId && reading.measurementId && Number.isInteger(reading.revision)));
@@ -58,15 +59,16 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
     async function refresh() {
       const version = ++requestVersion;
       try {
-        const requests = [...new Set([...mappings.values()].filter(Boolean))].flatMap((uid) => {
-          const ids = equipmentIds.filter((id) => mappings.get(id) === uid);
-          const types = new Set(ids.flatMap(viewTypes));
-          return [...types].map(async (type) => [uid, await loadEnclosureSnapshot(uid, type, controller.signal)]);
+        const requests = equipmentIds.flatMap((equipmentId) => {
+          const uid = mappings.get(equipmentId);
+          if (!uid) return [];
+          return [...new Set(viewTypes(equipmentId))].map(async (type) => [equipmentId,
+            await loadEnclosureSnapshot(uid, type, projectId, equipmentId, controller.signal)]);
         });
         const entries = await Promise.all(requests);
         if (!active || version !== requestVersion) return;
         snapshots.clear();
-        for (const [uid, snapshot] of entries) snapshots.set(uid, [...(snapshots.get(uid) ?? []), snapshot]);
+        for (const [equipmentId, snapshot] of entries) snapshots.set(equipmentId, [...(snapshots.get(equipmentId) ?? []), snapshot]);
         report();
       } catch (error) { reportError(error); }
     }
@@ -126,7 +128,15 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
   async function acknowledge(alarm) {
     if (alarm.serverId == null || !equipmentNames.has(alarm.equipmentId)) throw new Error("경고 식별 정보를 확인할 수 없습니다.");
     const refresh = refreshRef.current;
-    await monitoringRequest(`${equipmentPath(projectId, alarm.equipmentId)}/alarms/${encodeURIComponent(alarm.serverId)}/acknowledge`, { method: "POST" });
+    try {
+      await monitoringRequest(`${equipmentPath(projectId, alarm.equipmentId)}/alarms/${encodeURIComponent(alarm.serverId)}/acknowledge`, { method: "POST" });
+    } catch (error) {
+      if (error.status === 409) {
+        if (refresh && refreshRef.current === refresh) await refresh();
+        error.message = "이미 해제된 경고입니다. 최신 상태를 다시 확인해 주세요.";
+      }
+      throw error;
+    }
     if (refresh && refreshRef.current === refresh) await refresh();
   }
   return enabled && projectApiBase && state.key === key ? { ...state, acknowledge } : { ...DISCONNECTED, key };

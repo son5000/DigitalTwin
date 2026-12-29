@@ -199,7 +199,7 @@ test("server edits reuse verified original files and replace same-size file edit
     writes.push(method + " " + path);
     if (path.endsWith("/project-assets")) return Response.json({ data: { asset: await reference(body.get("file"), "replacement") } });
     draft = JSON.parse(body);
-    return Response.json({ data: { projectId: "server", revision: 8 } });
+    return Response.json({ data: { projectId: "server", revision: draft.baseRevision + 1 } });
   };
   for (const change of ["name", "sensor", "model", "texture", "cover"]) {
     const saved = await loadEditableProject("server");
@@ -227,6 +227,14 @@ test("server edits reuse verified original files and replace same-size file edit
     assert.equal(draft.layout.sensorBindings[0].angle, next.sensorBindings[0].angle);
     if (reuse) assert.deepEqual(draft.assetManifest, [original]);
     else assert.equal(draft.assetManifest[0].asset_id, "replacement");
+    const confirmed = draft.assetManifest;
+    const renamed = { ...next, name: "Second edit" };
+    session.updateSessionProject("local", { layout: renamed }, storage);
+    writes.length = 0;
+    await persistence.persistImportedProject("local", undefined, { storage, layout: renamed });
+    assert.deepEqual(writes, ["PUT /api/v1/projects/server/draft"], change);
+    assert.equal(draft.baseRevision, 8);
+    assert.deepEqual(draft.assetManifest, confirmed);
     session.removeSessionProject("local", storage);
   }
 });

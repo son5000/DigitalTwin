@@ -1,4 +1,5 @@
 import { assertProjectId, isRecord, projectApiBase, projectRequest } from "./projectConfigurationApi.js";
+import { equipmentPath, monitoringApiBase, monitoringRequest } from "../../digitalTwin/editor/api/monitoringClient.js";
 import { connectionRows } from "../../digitalTwin/editor/model/sensorConnections.js";
 import { syncFrameClock } from "../../digitalTwin/editor/model/sensorFrameClock.js";
 
@@ -18,21 +19,25 @@ export async function loadEquipmentMapping(projectId, equipmentId, signal) {
   return result.enclosureUid;
 }
 
-export async function loadEnclosureSnapshot(enclosureUid, viewType, signal) {
-  if (typeof enclosureUid !== "string" || !enclosureUid || !["VISION", "THERMAL", "ULTRASONIC"].includes(viewType)) {
+export async function loadEnclosureSnapshot(enclosureUid, viewType, projectId, equipmentId, signal) {
+  if (typeof enclosureUid !== "string" || !enclosureUid || !["VISION", "THERMAL", "ULTRASONIC"].includes(viewType)
+    || typeof projectId !== "string" || !projectId.trim() || typeof equipmentId !== "string" || !equipmentId.trim()) {
     throw new Error("함체 관측 요청을 확인해 주세요.");
   }
+  assertProjectId(projectId);
   const startedAt = Date.now();
-  const result = await projectRequest(`/enclosures/${encodeURIComponent(enclosureUid)}/snapshot?view_type=${viewType}`, {
+  const query = new URLSearchParams({ view_type: viewType });
+  const response = await monitoringRequest(`${equipmentPath(projectId, equipmentId)}/snapshot?${query}`, {
     signal, cache: "no-store",
   });
-  if (!isRecord(result?.enclosure) || result.enclosure.uid !== enclosureUid || !Array.isArray(result.slots)
-    || !Array.isArray(result.observations) || !Array.isArray(result.alarms)
-    || !Number.isFinite(Date.parse(result.server_time))) {
+  const result = isRecord(response?.data) ? response.data : response;
+  if ((result?.enclosure && (!isRecord(result.enclosure) || result.enclosure.uid !== enclosureUid))
+    || (result?.enclosureUid != null && result.enclosureUid !== enclosureUid) || !Array.isArray(result?.slots)
+    || (!Array.isArray(result?.observations) && !Array.isArray(result?.readings)) || !Array.isArray(result?.alarms)
+    || !Number.isFinite(Date.parse(result?.server_time))) {
     throw new Error("서버의 함체 스냅샷 형식을 확인해 주세요.");
   }
-  const monitoringBase = import.meta.env?.VITE_MONITORING_API_BASE?.trim();
-  if (!signal?.aborted && monitoringBase && new URL(monitoringBase, globalThis.location?.origin).origin
+  if (!signal?.aborted && monitoringApiBase && new URL(monitoringApiBase, globalThis.location?.origin).origin
     === new URL(projectApiBase, globalThis.location?.origin).origin) {
     syncFrameClock(result.server_time, startedAt, Date.now());
   }
@@ -77,11 +82,14 @@ export function enclosureAlarms(equipmentId, snapshots) {
 export function summarizeEnclosure(equipmentId, snapshots, sensorBindings) {
   const slots = snapshots.flatMap((item) => item.slots);
   const alarms = enclosureAlarms(equipmentId, snapshots);
-  const observations = snapshots.flatMap((item) => item.observations);
+  const observations = snapshots.flatMap((item) => [
+    ...(Array.isArray(item.observations) ? item.observations : []),
+    ...(Array.isArray(item.readings) ? item.readings : []),
+  ]);
   const serverTime = snapshots[0]?.server_time ?? null;
   const severity = alarms.some((item) => item.severity === "DANGER") ? "DANGER"
     : alarms.some((item) => item.severity === "WARNING") ? "WARNING" : null;
-  const measuredAt = observations.map((item) => item.time).filter((value) => Number.isFinite(Date.parse(value)))
+  const measuredAt = observations.map((item) => item.time ?? item.measuredAt ?? item.measured_at).filter((value) => Number.isFinite(Date.parse(value)))
     .sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
   const age = measuredAt ? Date.now() - Date.parse(measuredAt) : Infinity;
   const freshObservation = age >= -5000 && age <= 60000;
@@ -104,7 +112,7 @@ export function summarizeEnclosure(equipmentId, snapshots, sensorBindings) {
 }
 
 function pointServerRoiIds(point) {
-  return typeof point.serverRoiId === "string" && point.serverRoiId.trim() ? [point.serverRoiId.trim()] : [];
+  return point.serverRoiId == null || !String(point.serverRoiId).trim() ? [] : [String(point.serverRoiId).trim()];
 }
 
 // Enclosure observation rows use backend ROI IDs. Translate only an explicit
@@ -112,30 +120,50 @@ function pointServerRoiIds(point) {
 // match by name, list order, or a sensor-wide latest value.
 export function normalizeEnclosureRoiMeasurements(equipmentId, snapshots, observationPoints = []) {
   const mappings = new Map();
+  const pointsByFeId = new Map();
   for (const point of observationPoints) {
     if (point.equipmentId !== equipmentId || typeof point.id !== "string") continue;
+    pointsByFeId.set(point.id, point);
     for (const id of pointServerRoiIds(point)) mappings.set(id, point);
   }
   const rows = new Map();
-  for (const observation of snapshots.flatMap((snapshot) => snapshot.observations ?? [])) {
+  const observationRows = snapshots.flatMap((snapshot) => [
+    ...(Array.isArray(snapshot.readings) ? snapshot.readings : []),
+    ...(Array.isArray(snapshot.observations) ? snapshot.observations : []),
+  ]);
+  for (const observation of observationRows) {
     const candidates = Array.isArray(observation?.readings) ? observation.readings
       : Array.isArray(observation?.measurements) ? observation.measurements
         : [observation?.reading ?? observation?.measurement ?? observation];
     for (const candidate of candidates) {
       const row = candidate === observation ? candidate : { ...observation, ...candidate };
-      const serverRoiId = row?.roiId ?? row?.roi_id ?? row?.observationPointId ?? row?.observation_point_id;
-      const point = serverRoiId == null ? null : mappings.get(String(serverRoiId));
-      if (!point || typeof row.measurementId !== "string" || !row.measurementId
+      const feRoiId = row?.feRoiId ?? row?.fe_roi_id ?? row?.roiId;
+      const explicitPoint = feRoiId == null ? null : pointsByFeId.get(String(feRoiId));
+      const serverRoiId = row?.serverRoiId ?? row?.server_roi_id ?? row?.roi_id
+        ?? row?.observationPointId ?? row?.observation_point_id
+        ?? (!explicitPoint ? row?.roiId : null);
+      const serverMappedPoint = serverRoiId == null ? null : mappings.get(String(serverRoiId));
+      if (explicitPoint && serverMappedPoint && explicitPoint.id !== serverMappedPoint.id) continue;
+      if (explicitPoint && serverRoiId != null && explicitPoint.serverRoiId != null
+        && String(explicitPoint.serverRoiId) !== String(serverRoiId)) continue;
+      const point = explicitPoint ?? serverMappedPoint;
+      const measurementId = row?.measurementId ?? row?.measurement_id;
+      const measuredAt = row?.measuredAt ?? row?.measured_at ?? row?.time;
+      if (!point || row.equipmentId != null && row.equipmentId !== equipmentId
+        || measurementId == null || !String(measurementId)
         || !Number.isInteger(row.revision) || row.revision !== (point.revision ?? 0)
-        || !Number.isFinite(Date.parse(row.measuredAt))
+        || !Number.isFinite(Date.parse(measuredAt))
         || typeof row.metric !== "string") continue;
-      const measurement = (point.measurements ?? []).find((item) => item.id === row.measurementId
+      const measurement = (point.measurements ?? []).find((item) => String(item.id) === String(measurementId)
         && item.metric === row.metric);
       if (!measurement) continue;
-      const key = JSON.stringify([point.id, measurement.id, row.metric, row.measuredAt, row.sensorId ?? null]);
-      rows.set(key, { ...row, roiId: point.id, observationPointId: point.id, equipmentId,
+      const key = JSON.stringify([point.id, measurement.id, row.metric, measuredAt, row.sensorId ?? row.sensor_id ?? null]);
+      rows.set(key, { ...row, measuredAt, roiId: point.id, observationPointId: point.id, equipmentId,
         measurementId: measurement.id, dataSource: "SERVER",
-        serverRoiId: String(serverRoiId) });
+        serverRoiId: serverRoiId == null ? point.serverRoiId == null ? null : String(point.serverRoiId) : String(serverRoiId),
+        ...(row.lastValid !== undefined ? { lastValid: row.lastValid } : {}),
+        ...(row.lastValidMeasuredAt ?? row.last_valid_measured_at
+          ? { lastValidMeasuredAt: row.lastValidMeasuredAt ?? row.last_valid_measured_at } : {}) });
     }
   }
   return [...rows.values()];

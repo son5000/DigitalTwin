@@ -1,10 +1,10 @@
 import * as repository from "./projectRepository.js";
 import * as configuration from "./projectConfigurationApi.js";
-import { uploadProjectAssets } from "./projectAssetApi.js";
+import { uploadProjectAssets, verifiedBundleSignature } from "./projectAssetApi.js";
 import { listProjectConfigurations } from "./projectListApi.js";
 import { prepareRepresentativeImages } from "./projectRepresentativeImages.js";
 import { beginProtectedSave } from "../../../navigationGuard.js";
-import { getPendingUpload, getServerBundle, setPendingUpload } from "./projectSession.js";
+import { getPendingUpload, getServerBundle, setPendingUpload, setServerBundle } from "./projectSession.js";
 
 export const projectPersistenceDeps = { ...repository, ...configuration, uploadProjectAssets, listProjectConfigurations };
 
@@ -132,6 +132,11 @@ export async function persistImportedProject(localId, deps = projectPersistenceD
     }
     onProgress("서버 저장 확인 후 브라우저 상태를 갱신하는 중입니다.");
     deps.markProjectSavedRevision(localId, options.layout ?? checkpoint.layout, checkpoint.saved.revision, storage, checkpoint.serverProjectId);
+    // Only advance the reusable file set after the server has accepted this draft.
+    const signature = verifiedBundleSignature(checkpoint.assetManifest);
+    if (signature) setServerBundle(localId, {
+      projectId: checkpoint.serverProjectId, revision: checkpoint.saved.revision, manifest: checkpoint.assetManifest, signature,
+    }, storage);
     deps.setProjectPendingSave(localId, null, storage);
     return { localImported: true, serverSaved: true, projectId: checkpoint.serverProjectId, revision: checkpoint.saved.revision };
   } catch (error) {
@@ -148,8 +153,8 @@ export async function persistImportedProject(localId, deps = projectPersistenceD
   }
 }
 
-export async function persistViewerProjectLayout(localId, layout, { signal, storage = window.localStorage } = {}) {
+export async function persistViewerProjectLayout(localId, layout, { signal, storage = window.localStorage, navigationGuard } = {}) {
   const project = projectPersistenceDeps.readProjects(storage).projects.find((item) => item.id === localId);
   if (!project || project.storageMode !== "SERVER") throw new Error("서버 프로젝트를 찾을 수 없습니다. 프로젝트를 다시 연 뒤 저장해 주세요.");
-  return persistImportedProject(localId, projectPersistenceDeps, { signal, storage, layout });
+  return persistImportedProject(localId, projectPersistenceDeps, { signal, storage, layout, navigationGuard });
 }

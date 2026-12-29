@@ -23,14 +23,17 @@ export function ultrasonicSource(snapshot, equipmentId, uid, sensorId, synthetic
   const slot = snapshot.slots.find((s) => s.sensor_type === "ULTRASONIC" && String(s.sensor_id) === sensorId);
   if (slot?.slot_id == null) return null;
   const slotId = String(slot.slot_id);
-  const readings = snapshot.observations.flatMap((observation) => {
-    if (observation.sensor_id == null && observation.slot_id == null) return [];
-    if (observation.sensor_id != null && String(observation.sensor_id) !== sensorId) return [];
-    if (observation.slot_id != null && String(observation.slot_id) !== slotId) return [];
-    const measuredAt = observation.time ?? observation.measuredAt;
-    const value = observation.level_db ?? (["US_LEVEL_DB", "ultrasound.db"].includes(observation.metric) ? observation.value : null);
+  const rows = [...(snapshot.observations ?? []), ...(snapshot.readings ?? [])];
+  const readings = rows.flatMap((observation) => {
+    const sourceSensorId = observation.sensor_id ?? observation.sensorId;
+    const sourceSlotId = observation.slot_id ?? observation.slotId;
+    if (sourceSensorId == null && sourceSlotId == null) return [];
+    if (sourceSensorId != null && String(sourceSensorId) !== sensorId) return [];
+    if (sourceSlotId != null && String(sourceSlotId) !== slotId) return [];
+    const measuredAt = observation.time ?? observation.measuredAt ?? observation.measured_at;
+    const value = observation.level_db ?? observation.levelDb ?? (["US_LEVEL_DB", "ultrasound.db"].includes(observation.metric) ? observation.value : null);
     if (!Number.isFinite(value) || !Number.isFinite(Date.parse(measuredAt))) return [];
-    const pointId = observation.roi_id ?? observation.roiId ?? observation.observationPointId;
+    const pointId = observation.roi_id ?? observation.serverRoiId ?? observation.feRoiId ?? observation.roiId ?? observation.observationPointId;
     return [{ equipmentId, sensorId, pointId, roiId: pointId, revision: observation.revision,
       measurementId: observation.measurement_id ?? observation.measurementId, metric: "ultrasound.db",
       value, unit: "dB", quality: observation.quality, measuredAt, staleAfterMs: observation.staleAfterMs,

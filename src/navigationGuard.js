@@ -5,13 +5,13 @@ export const subscribeToNavigationGuard = (listener) => { listeners.add(listener
 export const getNavigationGuard = () => active;
 
 // Acquired synchronously before the first save await, shared by the router and dialog.
-export function beginProtectedSave(message, { title, help } = {}) {
+export function beginProtectedSave(message, { title, help, inlineProgress = false } = {}) {
   if (typeof window === "undefined") return { update() {}, release() {} };
   if (active) throw new Error("다른 서버 저장이 진행 중입니다. 완료 후 다시 시도하세요.");
   const url = window.location.href, historyState = window.history.state;
   const beforeUnload = (event) => { event.preventDefault(); event.returnValue = ""; };
   window.addEventListener("beforeunload", beforeUnload);
-  active = { message, title, help, navigationBlocked: false, url, historyState };
+  active = { message, title, help, inlineProgress, navigationBlocked: false, url, historyState };
   emit();
   let released = false;
   return {

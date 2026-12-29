@@ -24,5 +24,5 @@ function SaveDialog({ state }) {
 
 export default function ProjectSaveProgressDialog() {
   const state = useSyncExternalStore(subscribeToNavigationGuard, getNavigationGuard, () => null);
-  return state ? <SaveDialog state={state} /> : null;
+  return state && !state.inlineProgress ? <SaveDialog state={state} /> : null;
 }

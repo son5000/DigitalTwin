@@ -5,6 +5,7 @@ import { projectApiBase } from "../../../portal/projects/projectConfigurationApi
 import { getSessionStorage } from "../../../portal/projects/projectSession.js";
 import { serializeLayout } from "./layoutRepository.js";
 import { retainedRois } from "../../../portal/projects/projectRawRois.js";
+import { beginProtectedSave, showProtectedProgress } from "../../../../navigationGuard.js";
 
 export { roiStorageKey };
 import { monitoringApiBase, monitoringRequest as request, uploadRoiReferenceImage } from "./monitoringClient.js";
@@ -65,7 +66,7 @@ export function createRoiRepository(projectId, storage = window.localStorage, { 
       ...(removed ? { removedId: roi.id } : point ? { point } : {}) } }));
     return point ? observationPointToRoi(point) : roi;
   }
-  async function saveServerProjectLayout() {
+  async function saveServerProjectLayout(navigationGuard) {
     if (!projectApiBase) return false;
     const project = readProjects(storage).projects.find((item) => item.id === localId);
     if (project?.storageMode !== "SERVER") return false;
@@ -81,9 +82,48 @@ export function createRoiRepository(projectId, storage = window.localStorage, { 
     }
     updateProjectLayout(localId, layout, storage);
     const { persistViewerProjectLayout } = await import("../../../portal/projects/projectPersistence.js");
-    await persistViewerProjectLayout(localId, layout, { storage });
+    await persistViewerProjectLayout(localId, layout, { storage, navigationGuard });
     storage.removeItem(localModeKey);
     return true;
+  }
+  async function withUploadedReferenceFrames(roi) {
+    const uploadProjectId = localProject?.externalProjectId || localProject?.serverProjectId || projectId;
+    const measurements = await Promise.all((roi.measurements ?? []).map(async (item) => {
+      const config = item.analysisConfig ?? {};
+      const uploadFrame = async (frame) => {
+        if (frame?.textureAssetId && (!frame.serverAssetId || !frame.url)) {
+          return uploadRoiReferenceImage(uploadProjectId, roi.equipmentId, roi.id, item.id, frame);
+        }
+        if (frame?.serverAssetId && !frame.url) throw new Error("저장된 기준 사진의 이미지 주소가 없습니다. 현재 영상에서 다시 촬영해 주세요.");
+        return frame;
+      };
+      const codes = ["POWER_ON", "POWER_OFF"];
+      const [referenceFrame, ...frames] = await Promise.all([
+        uploadFrame(config.referenceFrame), ...codes.map((code) => uploadFrame(config.states?.[code]?.referenceFrame)),
+      ]);
+      const states = { ...config.states };
+      codes.forEach((code, index) => {
+        if (frames[index]) states[code] = { ...states[code], referenceFrame: frames[index] };
+      });
+      return { ...item, analysisConfig: { ...config,
+        ...(referenceFrame ? { referenceFrame } : {}), ...(Object.keys(states).length ? { states } : {}) } };
+    }));
+    return { ...roi, measurements,
+      ...(roi.observationPoint ? { observationPoint: { ...roi.observationPoint, measurements } } : {}) };
+  }
+  async function saveServerChange(roi, removed = false) {
+    const guard = beginProtectedSave("관심 영역 저장 중", { inlineProgress: true });
+    try {
+      await showProtectedProgress();
+      // The backend reads the uploaded reference IDs from the saved layout.
+      const saved = removed ? writeLocal(roi, true) : writeLocal({
+        ...await withUploadedReferenceFrames(roi), revision: roi.revision + 1, updatedAt: new Date().toISOString(),
+      });
+      await saveServerProjectLayout(guard);
+      if (!removed) return readLocal().find((item) => item.id === saved.id) ?? saved;
+    } finally {
+      guard.release();
+    }
   }
   return {
     get shared() { return isShared(); },
@@ -109,31 +149,11 @@ export function createRoiRepository(projectId, storage = window.localStorage, { 
       const shared = isShared();
       const serverManaged = persistServerProject && Boolean(projectApiBase) && localProject?.storageMode === "SERVER";
       // Keep local changes authoritative across refresh/reload until explicitly synced.
-      if (!serverManaged) storage.setItem(localModeKey, "1");
+      if (serverManaged) return saveServerChange(roi);
+      storage.setItem(localModeKey, "1");
       const saved = writeLocal({ ...roi, revision: roi.revision + 1, updatedAt: new Date().toISOString() });
-      if (serverManaged) {
-        await saveServerProjectLayout();
-        return readLocal().find((item) => item.id === saved.id) ?? saved;
-      }
       if (shared) try {
-        const measurements = await Promise.all((roi.measurements ?? []).map(async (item) => {
-          const config = item.analysisConfig ?? {};
-          const uploadFrame = async (frame) => frame?.textureAssetId && !frame.serverAssetId
-            ? uploadRoiReferenceImage(projectId, roi.equipmentId, roi.id, item.id, frame) : frame;
-          const [referenceFrame, ...stateFrames] = await Promise.all([
-            uploadFrame(config.referenceFrame),
-            ...["POWER_ON", "POWER_OFF"].map(async (stateCode) => [stateCode,
-              await uploadFrame(config.states?.[stateCode]?.referenceFrame)]),
-          ]);
-          const states = { ...config.states };
-          for (const [stateCode, frame] of stateFrames) {
-            if (frame) states[stateCode] = { ...states[stateCode], referenceFrame: frame };
-          }
-          return { ...item, analysisConfig: { ...config,
-            ...(referenceFrame ? { referenceFrame } : {}), ...(Object.keys(states).length ? { states } : {}) } };
-        }));
-        const withAssets = { ...roi, measurements,
-          ...(roi.observationPoint ? { observationPoint: { ...roi.observationPoint, measurements } } : {}) };
+        const withAssets = await withUploadedReferenceFrames(roi);
         const payload = roiToReferencePayload(withAssets, equipment);
         const result = await request(`${path}/${encodeURIComponent(roi.id)}`, {
           method: "PUT", headers: { "If-Match": String(roi.revision) }, body: JSON.stringify(payload), signal: AbortSignal.timeout(15000),
@@ -153,9 +173,9 @@ export function createRoiRepository(projectId, storage = window.localStorage, { 
       if (records.find((item) => item.id === roi.id)?.revision !== roi.revision) throw new Error("다른 화면에서 변경했습니다. 목록을 새로고침하세요.");
       const shared = isShared();
       const serverManaged = persistServerProject && Boolean(projectApiBase) && localProject?.storageMode === "SERVER";
-      if (!serverManaged) storage.setItem(localModeKey, "1");
+      if (serverManaged) return saveServerChange(roi, true);
+      storage.setItem(localModeKey, "1");
       writeLocal(roi, true);
-      if (serverManaged) { await saveServerProjectLayout(); return; }
       if (shared) try {
         await request(`${path}/${encodeURIComponent(roi.id)}`, { method: "DELETE", headers: { "If-Match": String(roi.revision) }, signal: AbortSignal.timeout(15000) });
         // Keep the local list authoritative so stale server lists cannot revive it.

@@ -9,6 +9,13 @@ import { gaugeReadingState } from "./gaugeReadingState.js";
 
 const temperatureCache = new WeakMap();
 const freshReading = (reading, now) => reading.projectedTemperature ? isFreshFrame(reading, now) : isFreshMeasurement(reading, now);
+function heldReading(reading, now) {
+  const status = String(reading?.resultStatus ?? reading?.result_status ?? reading?.status ?? reading?.quality ?? "").toUpperCase();
+  if (!["HOLD", "DEFERRED", "PENDING"].includes(status)) return false;
+  const measuredAt = Date.parse(reading?.measuredAt ?? reading?.measured_at);
+  const maxAge = Math.min(60000, Math.max(1000, Number(reading?.staleAfterMs ?? reading?.stale_after_ms) || 15000));
+  return Number.isFinite(measuredAt) && now - measuredAt >= -5000 && now - measuredAt <= maxAge;
+}
 function roiTemperatures(reading) {
   if (!reading || reading.temperatureScope !== "ROI") return null;
   if (!temperatureCache.has(reading)) {
@@ -55,7 +62,8 @@ export function observationReadings(point, sensors = [], readings = [], now = Da
       && reading.equipmentId === point.equipmentId && reading.revision === (point.revision ?? 0)
       && reading.measurementId === item.id && ((item.metric === "ultrasound.db" && (!sensor?.capabilityConnections || !reading.sensorId)) || reading.dataSource === "SIMULATION"
         || (connection?.serverSensorId && reading.sensorId === connection.serverSensorId))
-      && (item.metric === "vision.gaugeValue" || freshReading(reading, now))).sort((a, b) => Date.parse(b.measuredAt) - Date.parse(a.measuredAt))[0];
+      && (item.metric === "vision.gaugeValue" || freshReading(reading, now)
+        || item.metric === "vision.ledState" && heldReading(reading, now))).sort((a, b) => Date.parse(b.measuredAt) - Date.parse(a.measuredAt))[0];
     if (item.metric === "vision.gaugeValue") return gaugeReadingState(item, reading, now, preview);
     if (["vision.switchState", "vision.valveState"].includes(item.metric) && !preview) {
       const profile = item.analysisConfig ?? {};
@@ -77,10 +85,18 @@ export function observationReadings(point, sensors = [], readings = [], now = Da
             : reading?.value === 0 || reading?.value === "0" || reading?.value === false ? "POWER_OFF" : null;
         const stateConfig = stateCode ? profile.states?.[stateCode] : null;
         const level = stateCode ? stateConfig?.level ?? "IDLE" : "EMPTY";
+        const onHold = !stateCode && heldReading(reading, now);
         return { ...item, value: stateCode === "POWER_ON" ? 1 : stateCode === "POWER_OFF" ? 0 : null,
           stateCode, displayValue: stateCode ? (stateCode === "POWER_ON" ? "켜짐" : "꺼짐") : null,
-          measuredAt: reading?.measuredAt ?? null, reason: reading?.reason ?? null,
-          state: { level, label: { NORMAL: "정상", WARNING: "주의", DANGER: "이상", IDLE: "기준 미설정", EMPTY: "수신 대기" }[level] ?? "기준 미설정" } };
+          resultStatus: reading?.resultStatus ?? reading?.result_status ?? reading?.status ?? null,
+          measuredAt: reading?.measuredAt ?? reading?.measured_at ?? null,
+          reason: (() => {
+            const reason = reading?.reason ?? reading?.holdReason ?? reading?.hold_reason;
+            return typeof reason === "string" ? reason : reason?.message ?? reason?.code ?? null;
+          })(),
+          lastValid: reading?.lastValid ?? reading?.last_valid ?? null,
+          lastValidMeasuredAt: reading?.lastValidMeasuredAt ?? reading?.last_valid_measured_at ?? null,
+          state: { level, label: onHold ? "판독 보류" : { NORMAL: "정상", WARNING: "주의", DANGER: "이상", IDLE: "기준 미설정", EMPTY: "수신 대기" }[level] ?? "기준 미설정" } };
       }
       const colorKey = reading?.colorKey ?? reading?.color?.key;
       const mapping = profile.colors?.find((entry) => entry.colorKey === colorKey);

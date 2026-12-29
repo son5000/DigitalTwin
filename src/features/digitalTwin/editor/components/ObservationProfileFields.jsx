@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { DEFAULT_FREQUENCY_BANDS, LED_COLORS, OBSERVATION_STATES, STATE_PAIRS, ledDetectionMode, stateLabel, statePair } from "../model/observationProfiles.js";
 import { textureAssetRepository } from "../api/textureAssetRepository.js";
+import { viewerFetch } from "../../../portal/viewer/viewerCommunication.js";
+import { mediaUrl } from "../model/monitoringContract.js";
 import styles from "./ObservationProfileFields.module.css";
 import ObservationRuleFields, { ObservationRemoveButton } from "./ObservationRuleFields.jsx";
 
@@ -20,20 +22,32 @@ function referenceFrame(point) {
 function LedReferencePreview({ stateName, frame }) {
   const [preview, setPreview] = useState(null);
   useEffect(() => {
-    let active = true, url;
-    if (!frame?.textureAssetId) {
+    let active = true, objectUrl;
+    const controller = new AbortController();
+    if (!frame?.textureAssetId && !frame?.url) {
       setPreview(frame?.serverAssetId ? { saved: true, unavailable: true } : null);
-      return () => { active = false; };
+      return () => { active = false; controller.abort(); };
     }
     setPreview({ loading: true });
-    textureAssetRepository.get(frame.textureAssetId).then((asset) => {
-      if (!active) return;
-      if (!asset?.blob) throw new Error("missing image");
-      url = URL.createObjectURL(asset.blob);
-      setPreview({ saved: true, url });
-    }).catch(() => { if (active) setPreview({ saved: true, unavailable: true }); });
-    return () => { active = false; if (url) URL.revokeObjectURL(url); };
-  }, [frame?.textureAssetId, frame?.serverAssetId]);
+    void (async () => {
+      try {
+        let blob;
+        if (frame?.textureAssetId) blob = (await textureAssetRepository.get(frame.textureAssetId))?.blob;
+        if (!blob && frame?.url) {
+          const url = mediaUrl(frame.url);
+          if (!url) throw new Error("invalid image URL");
+          const response = await viewerFetch(url, { cache: "no-store", credentials: "same-origin",
+            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]) });
+          if (!response.ok) throw new Error("image unavailable");
+          blob = await response.blob();
+        }
+        if (!blob) throw new Error("missing image");
+        objectUrl = URL.createObjectURL(blob);
+        if (active) setPreview({ saved: true, url: objectUrl });
+      } catch { if (active) setPreview({ saved: true, unavailable: true }); }
+    })();
+    return () => { active = false; controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [frame?.textureAssetId, frame?.serverAssetId, frame?.url]);
   if (!frame?.textureAssetId && !frame?.serverAssetId) return <p className={styles.note}>기준 사진 미등록</p>;
   if (preview?.loading) return <p className={styles.note} role="status">기준 사진 확인 중…</p>;
   if (preview?.unavailable) return <p className={styles.note}>기준 사진 등록 · 미리보기를 불러올 수 없습니다.</p>;

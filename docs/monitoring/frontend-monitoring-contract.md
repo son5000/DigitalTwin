@@ -1,5 +1,13 @@
 ﻿# 센서 보정·관측 프론트 연동 준비
 
+## 2026-12-29 서버 프로젝트 관심 영역
+
+- 관측 기본 경로는 `/api/fe/v1/projects/{projectId}/equipment/{equipmentId}`다. 외부 프로젝트 ID를 우선하며 없으면 서버 프로젝트 ID를 사용한다.
+- 새 기준 사진은 `POST /roi-reference-assets`로 업로드한다. 응답 최상위의 `assetId`와 `url`을 기준 사진에 반영한 뒤 프로젝트 API의 `PUT /api/v1/projects/{serverProjectId}/draft`를 호출한다. 서버가 저장한 구성으로 판독 설정을 생성하므로 별도 ROI PUT은 보내지 않는다.
+- `GET /snapshot?view_type=VISION`의 `readings`와 `observations`를 확인한다. `serverRoiId`와 FE의 `roiId`를 구분하고 `measurementId`, `metric`, 정수 `revision`을 대조한다. 서버 ROI 매핑 전에는 명시적인 FE ID가 필요하다.
+- LED 보류 결과는 사유와 `lastValid`, `lastValidMeasuredAt`을 따로 표시한다. 마지막 유효값을 현재 판정에 사용하지 않는다.
+- `POST /alarms/{alarmId}/acknowledge` 성공 시 확인을 기록한다. 409는 이미 해제된 알람으로 안내한다. [검증 범위와 설치 파일](../integration/development-journal-2026-12-29.md)
+
 ## 구현 범위
 
 2026-12-01 SDK 대조: 화면 시계는 legacy telemetry 중지와 독립적으로 1초마다 진행한다(`b02e55f`). 실시간 frame 조회의 `VITE_SENSOR_FRAME_POLL_MS`는 기본 2000ms, 허용 2000~60000ms이며 잘못된 값은 2000ms다. 요청 시작부터 경과 시간을 제외해 다음 요청을 예약하되 이전 요청과 겹치지 않는다. 샘플 전용 반복 조회 없음과 에디터 실측 중지 정책은 유지한다. 촬영 measuredAt과 기존 -5초~기본 15초 freshness는 변경하지 않는다. 네트워크/디코딩 지연을 포함한 2초 표시나 30fps 인수 완료를 의미하지 않는다.

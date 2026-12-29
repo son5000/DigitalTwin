@@ -48,7 +48,7 @@ test("영상 응답의 Date가 노출되지 않아도 같은 서버의 함체 �
     const camera = { serverSensorId: "4", textureProjection: { kind: "VISION", enabled: true } };
     const frame = { ...await getSensorFrame("4", undefined, "VISION"), quality: "GOOD" };
     assert.equal(sensorProjectionFrame(camera, [frame], now), null);
-    await loadEnclosureSnapshot("cabinet", "VISION");
+    await loadEnclosureSnapshot("cabinet", "VISION", "project-1", "equipment-1");
     assert.equal(sensorProjectionFrame(camera, [frame], now), frame);
     assert.equal(frame.measuredAt, measuredAt);
     assert.equal(isFreshMeasurement(frame, now), false);

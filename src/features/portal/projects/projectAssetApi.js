@@ -13,6 +13,9 @@ import { restoreRepresentativeImages } from "./projectRepresentativeImages.js";
 // Blobs are immutable. Compare their identity as well as all record metadata,
 // so replacing a file with the same name, size or asset ID cannot reuse old bytes.
 const blobIds = new WeakMap();
+// Keep Blob identities in this session only, including during a draft retry.
+const verifiedSignatures = new WeakMap();
+export const verifiedBundleSignature = (manifest) => verifiedSignatures.get(manifest);
 let nextBlobId = 0;
 function assetSignature(assets, representativeIds) {
   return JSON.stringify(["equipment", "textures", "custom"].map((kind) =>
@@ -34,8 +37,9 @@ export async function uploadProjectAssets(projectId, layout, signal, { retry, on
   if (!upload) {
     const assets = await collectProjectAssets(layout, images);
     signal?.throwIfAborted();
-    if (serverBundle?.projectId === projectId && images
-      && serverBundle.signature === assetSignature(assets, new Set(images.textures.map(({ id }) => id)))) {
+    const signature = images && assetSignature(assets, new Set(images.textures.map(({ id }) => id)));
+    if (serverBundle?.projectId === projectId && signature && serverBundle.signature === signature) {
+      verifiedSignatures.set(serverBundle.manifest, signature);
       return serverBundle.manifest;
     }
     if (Object.values(assets).every((items) => !items.length)) return [];
@@ -43,11 +47,13 @@ export async function uploadProjectAssets(projectId, layout, signal, { retry, on
     const archive = await encodeProjectAssets(projectId, assets);
     if (!archive) return [];
     const metadata = await prepareNativeUpload(projectId, archive, signal);
-    upload = { archive, metadata };
+    upload = { archive, metadata, signature };
     onPrepared?.(upload);
   }
   if (retry) onUpload?.();
-  return [await uploadNativeAssetBundle(projectId, upload.archive, signal, undefined, upload.metadata)];
+  const manifest = [await uploadNativeAssetBundle(projectId, upload.archive, signal, undefined, upload.metadata)];
+  if (upload.signature) verifiedSignatures.set(manifest, upload.signature);
+  return manifest;
 }
 
 export async function loadProjectAssets(projectId, revision, layout, signal, assetManifest = [], { sessionOnly = false, onProgress, onViewerFile } = {}) {

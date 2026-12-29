@@ -64,7 +64,7 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
   const simulationEquipment = useMemo(() => [...tree.nodes.values()].filter((node) => ["EQUIPMENT", "SITE_OBJECT"].includes(node.type) && getViewerEquipmentContext(tree, node)), [tree]);
   const linkedNode = requestedEquipmentId ? [...tree.nodes.values()].find((node) => node.id === requestedEquipmentId && getViewerEquipmentContext(tree, node)) : null;
   const monitoring = useRoiMonitoring(project.id);
-  const live = useViewerLiveStatus(project.externalProjectId, project.revision,
+  const live = useViewerLiveStatus(project.externalProjectId || project.serverProjectId || project.id, project.revision,
     project.storageMode === "SERVER", tree, layout);
   const [roiTarget, setRoiTarget] = useState(null);
   const [linkNotice, setLinkNotice] = useState("");

@@ -15,6 +15,20 @@ function formatValue(row) {
   return `${Number(row.value.toFixed(2))}${row.unit ? ` ${row.unit}` : ""}`;
 }
 
+function formatLastValid(row) {
+  const record = row.lastValid;
+  if (record == null) return null;
+  const rawValue = record && typeof record === "object"
+    ? record.stateCode ?? record.state_code ?? record.state?.code ?? record.displayValue ?? record.value
+    : record;
+  const code = String(rawValue ?? "").toUpperCase();
+  const value = code === "POWER_ON" || rawValue === 1 || rawValue === true ? "켜짐"
+    : code === "POWER_OFF" || rawValue === 0 || rawValue === false ? "꺼짐"
+    : typeof rawValue === "number" && row.unit ? `${rawValue}${row.unit}` : String(rawValue ?? "");
+  const measuredAt = row.lastValidMeasuredAt ?? (record && typeof record === "object" ? record.measuredAt ?? record.measured_at : null);
+  return `${value || "값 없음"}${measuredAt && Number.isFinite(Date.parse(measuredAt)) ? ` · ${new Date(measuredAt).toLocaleString("ko-KR")}` : ""}`;
+}
+
 function SettingsDisclosure({ compact, label, children }) {
   return compact ? <details className={styles.cameraSettings}><summary>{label}</summary>{children}</details> : children;
 }
@@ -50,6 +64,7 @@ export default function RoiDashboard({ roi, sensors = [], readings, now, connect
           <span>{point ? (row.sourceNames?.length ? row.sourceNames.join(", ") : row.sourceMode === "EQUIPMENT_REGION" ? "이 영역에서 감지" : sensors.find((sensor) => sensor.id === row.sensorId)?.name ?? "연결된 카메라 없음") : "영역 측정값"}</span>
           <span>{row.metric === "vision.gaugeValue" && Number.isFinite(row.needleAngleDeg) ? `바늘 ${row.needleAngleDeg.toFixed(1)}° · ` : ""}{row.resultStatus ? row.state.label : row.value === null ? "데이터 없음" : row.state.label}</span>
           {row.reason && <span>{row.reason}</span>}
+          {formatLastValid(row) && <span>마지막 유효값: {formatLastValid(row)}</span>}
           {row.metric === "vision.gaugeValue" && row.measuredAt && <span>촬영 {new Date(row.measuredAt).toLocaleString("ko-KR")}{row.method ? ` · ${row.method}` : ""}{row.configVersion != null ? ` · 설정 v${row.configVersion}` : ""}</span>}
         </dd>
       </div>)}

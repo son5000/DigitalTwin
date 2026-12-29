@@ -65,12 +65,8 @@
   background: var(--viewer-selected, var(--portal-panel, #17242b));
 }
 .dialog[data-editor="false"] .creationBar button:focus-visible { outline-offset: -3px; }
-.contextNavigation { position: absolute; left: 50%; display: flex; flex: none; align-items: center; width: min(260px, calc(100% - 160px)); min-width: 170px; max-width: 260px; transform: translateX(-50%); }
-.contextNavigation label { display: flex; align-items: center; gap: 7px; width: 100%; min-width: 0; }
-.contextNavigation label > span { flex: none; color: var(--portal-text, #e5edf3); font-size: 14px; font-weight: 600; white-space: nowrap; }
-.dialog .contextNavigation select { flex: 1; width: 100%; min-width: 0; box-sizing: border-box; height: 28px; padding: 2px 6px; border: 1px solid var(--portal-border, #456071); border-radius: 5px; background: var(--portal-surface, #25343d); color: var(--portal-text, #e5edf3); font: inherit; font-size: 11px; line-height: 1.3; cursor: pointer; }
-.dialog[data-editor="false"] .contextNavigation select:focus { outline: none; box-shadow: none; }
-.contextNavigation label:has(select:focus-visible) > span { text-decoration: underline; text-underline-offset: 3px; }
+.contextNavigation { flex: 0 1 260px; min-width: 0; }
+.dialog .contextNavigation select { display: block; width: 100%; box-sizing: border-box; height: 34px; padding: 4px 8px; border: 1px solid var(--portal-border, #456071); border-radius: 5px; background: var(--portal-surface, #25343d); color: var(--portal-text, #e5edf3); font: inherit; font-size: 14px; line-height: 1.3; cursor: pointer; }
 .contextNavigation select:disabled { color: var(--portal-muted, #a9b8c4); cursor: default; }
 .displaySwitch { display: inline-flex; flex: none; align-items: center; gap: 2px; min-height: 32px; box-sizing: border-box; padding: 2px; border: 1px solid var(--portal-border, #456071); border-radius: 5px; background: var(--portal-surface, #25343d); }
 .dialog .displaySwitch button { min-height: 26px; padding: 2px 9px; border: 0; background: transparent; color: var(--portal-muted, #a9b8c4); font-size: 12px; white-space: nowrap; }
@@ -151,6 +147,9 @@
 .emptyRegions { padding: 10px 2px; color: var(--portal-muted, #a9b8c4); font-size: 12px; }
 .analysisStatus { display: flex; align-items: center; gap: 11px; min-height: 72px; color: var(--portal-muted, #a9b8c4); }
 .analysisSpinner { flex: none; width: 17px; height: 17px; border: 2px solid var(--portal-border, #456071); border-top-color: var(--portal-blue, #469beb); border-radius: 50%; animation: analysisSpin .7s linear infinite; }
+.dialog[aria-busy="true"] { isolation: isolate; }
+.saveOverlay { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; background: rgb(4 13 25 / 24%); cursor: progress; }
+.saveOverlay .analysisSpinner { width: 36px; height: 36px; border: 4px solid rgb(230 243 255 / 48%); border-top-color: #53baff; filter: drop-shadow(0 1px 4px rgb(0 0 0 / 65%)); }
 @keyframes analysisSpin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .analysisSpinner { animation: none; border-top-color: var(--portal-blue, #469beb); } }
 .imageFrame { position: relative; overflow: hidden; outline: 1px solid var(--portal-border, #456071); border-radius: 5px; touch-action: none; }
@@ -172,7 +171,7 @@
 .feedback { margin: 0 14px 14px; color: var(--portal-muted, #a9b8c4); font-size: 12px; }
 .launch, .dialog[data-editor="false"] { border-color: var(--viewer-border, #456071); background: var(--viewer-panel-surface, var(--portal-panel, #17242b)); box-shadow: inset 0 1px 0 var(--viewer-highlight, transparent), var(--viewer-panel-shadow, 0 16px 45px rgb(0 0 0 / 25%)); border-radius: 14px; }
 .launch button:hover, .launch button[aria-current="true"] { border-color: transparent var(--viewer-accent, #76c6ff) var(--viewer-accent, #76c6ff) transparent; background: var(--viewer-selected, var(--portal-surface, #25343d)); }
-.dialog[data-editor="false"] .dialogHeader { background: var(--viewer-surface, var(--portal-panel, #17242b)); border-bottom-color: var(--viewer-border, #456071); }
+.dialog[data-editor="false"] .dialogHeader { flex: none; min-height: 48px; background: var(--viewer-surface, var(--portal-panel, #17242b)); border-bottom-color: var(--viewer-border, #456071); }
 .dialog[data-editor="false"] :is(.headerButton, .addRegionButton, select) { border-color: var(--viewer-border, #456071); background: var(--viewer-surface, var(--portal-surface, #25343d)); border-radius: 8px; }
 .dialog[data-editor="false"] .headerActions button:hover { border-color: transparent var(--viewer-accent, #76c6ff) var(--viewer-accent, #76c6ff) transparent; background: var(--viewer-selected, var(--portal-surface, #25343d)); }
 .dialog[data-editor="false"] .displaySwitch button[aria-pressed="true"] {
@@ -192,7 +191,7 @@
   .roiDetails { height: auto; overflow: visible; }
   .scopeContent, .regionList { flex: none; overflow: visible; }
 }
-@media (max-width: 560px) { .headerContext { flex: none; } .contextNavigation { width: 180px; min-width: 160px; } .cameraNavigation select { width: 150px; } .launch[data-panel-open="true"] { top: calc(var(--overlay-top, 12px) + var(--tools-offset, 48px) + 8px); right: var(--overlay-right, 12px); width: min(200px, calc(100% - var(--overlay-left, 80px) - var(--overlay-right, 12px))); max-height: 33vh; } }
+@media (max-width: 560px) { .dialog[data-editor="true"] .headerContext { flex: none; } .cameraNavigation select { width: 150px; } .launch[data-panel-open="true"] { top: calc(var(--overlay-top, 12px) + var(--tools-offset, 48px) + 8px); right: var(--overlay-right, 12px); width: min(200px, calc(100% - var(--overlay-left, 80px) - var(--overlay-right, 12px))); max-height: 33vh; } }
 @media (pointer: coarse) { .dialog button, .dialog .displaySwitch button, .previewToolbar .creationBar button, .launch button { min-height: 44px; } .dialog .addButton, .scopeTitleRow .editButton { width: 44px; } .cameraNavigation select, .contextNavigation select { min-height: 44px; } }
 
 .launch button, .dialog .regionList button { transition: background-color .12s ease, color .12s ease; }

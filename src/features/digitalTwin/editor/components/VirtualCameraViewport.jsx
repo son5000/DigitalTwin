@@ -23,7 +23,7 @@ function normalizedPoint(event) {
 }
 
 export default function VirtualCameraViewport({ equipment, cameras = [], cameraController, activeId, onActiveChange, editor = false, sensors = [], points = [], onAdd,
-  panelOpen = false, selectedRoiId = null, roiStatuses = {}, onRoiSelect, onEditSelectedRoi, roiDetails, roiLoading = false, roiEditing = false, onViewReady,
+  panelOpen = false, selectedRoiId = null, roiStatuses = {}, onRoiSelect, onEditSelectedRoi, roiDetails, roiLoading = false, roiSaving = false, roiEditing = false, onViewReady,
   thermalAvailable = false, thermalEnabled = false, onThermalChange, imageVersion = "" }) {
   const [image, setImage] = useState(null);
   const [error, setError] = useState("");
@@ -229,12 +229,13 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
     </nav>}
     {camera && <div className={styles.backdrop} data-camera-safe-ui>
       <section ref={dialogRef} className={styles.dialog} role="dialog" aria-modal="true" aria-label={`${cameraName} 2D 관측 이미지`} data-mode={adding ? "create" : "view"} data-editor={editor}
+        aria-busy={roiSaving} inert={roiSaving}
         onPointerDownCapture={() => { lastInteraction.current = performance.now(); }} onPointerMoveCapture={() => { lastInteraction.current = performance.now(); }}
         onKeyDown={(event) => { lastInteraction.current = performance.now(); if (event.key !== "Escape") return; event.stopPropagation(); if (adding) closeCreation(); else if (selectedPoint) returnToCamera(); else onActiveChange(null); }}>
         <header className={styles.dialogHeader}><div className={styles.headerContext}>{!editor && <nav className={styles.contextNavigation} aria-label="카메라 이동">
-            <label><span>시점</span><select value={camera.id} onChange={(event) => switchCamera(event.target.value)}>
+            <select aria-label="관측 시점" value={camera.id} onChange={(event) => switchCamera(event.target.value)}>
               {cameras.map((item) => <option key={item.id} value={item.id}>{observationViewName(item.name)}</option>)}
-            </select></label>
+            </select>
           </nav>}
           {editor && <div className={styles.heading}><strong>{adding ? "새 관심 영역" : cameraName}</strong><span>{adding ? cameraName : `관심 영역 ${savedPoints.length}개`}</span></div>}
           {editor && cameras.length > 1 && <nav className={styles.cameraNavigation} aria-label="관측 시점 이동">
@@ -295,7 +296,7 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
               <p>항목을 고른 뒤 왼쪽 이미지에서 해당 영역을 드래그하세요.</p>
             </div> : selectedPoint && (
               <div className={styles.scopeContent} key={selectedPoint.id}>
-                {roiLoading ? <div className={styles.analysisStatus} role="status" aria-live="polite">
+                {roiLoading && !roiSaving ? <div className={styles.analysisStatus} role="status" aria-live="polite">
                   <span className={styles.analysisSpinner} aria-hidden="true" /><span>관측 데이터를 분석하는 중…</span>
                 </div> : roiDetails}
               </div>
@@ -304,6 +305,9 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
         </div>}
         {error && <p className={styles.feedback} role="status">{error}</p>}
       </section>
+      {roiSaving && <div className={styles.saveOverlay} role="status" aria-label="관심 영역 저장 중">
+        <span className={styles.analysisSpinner} aria-hidden="true" />
+      </div>}
     </div>}
   </>;
 }
