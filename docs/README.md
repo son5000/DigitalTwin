@@ -2,7 +2,7 @@
 
 정리 기준일 **2026-12-30**. 문서를 주제별로 분류했다. 이 파일은 각 문서의 용도와 읽는 순서를 안내하는 전체 목록이다.
 
-**2026-12-29** [개발일지와 Windows 1.0.6](integration/development-journal-2026-12-29.md). 센서별 FFT와 측정 시각, LED 판독 보류, 파일 내용 비교를 통한 ZIP 재전송 방지, 설치 파일 검증 결과를 기록했다.
+**2026-12-29** [개발일지와 Windows 1.0.7](integration/development-journal-2026-12-29.md). 센서 선택 강조, 초음파 방향별 히트맵, 실센서 청취 요청과 [서버 409 확인 사항](monitoring/ultrasonic-audio-409.md)을 정리했다.
 
 **2026-12-22** [센서 정렬·빠른 배치와 Windows 현장 설치](integration/editor-sensor-offline-2026-12-22.md). 센서 위치를 축별로 맞추는 예시, USB 설치와 오류 확인, 오프라인 프로젝트 보관 절차를 정리했다.
 
@@ -59,7 +59,7 @@
 | 파일 | 정의하는 내용 / 언제 보는가 | 관리 |
 |---|---|---|
 | [development-journal-2026-12-30.md](integration/development-journal-2026-12-30.md) | 관측 시점, GLB 표시, Windows 1.0.1 변경과 검증 결과 | 수동 관리 |
-| [development-journal-2026-12-29.md](integration/development-journal-2026-12-29.md) | 관심 영역 저장, 판독·알람 연동, 센서별 FFT, Windows 1.0.5·1.0.6 설치 파일과 SHA-256 | 수동 관리 |
+| [development-journal-2026-12-29.md](integration/development-journal-2026-12-29.md) | 관심 영역 저장, 판독·알람 연동, 센서 선택과 초음파 히트맵, Windows 1.0.5~1.0.7 설치 파일과 SHA-256 | 수동 관리 |
 | [editor-sensor-offline-2026-12-22.md](integration/editor-sensor-offline-2026-12-22.md) | 센서 정렬·빠른 배치, 현장 설치와 오프라인 보관 절차 | 수동 관리 |
 | [sensor-live-handoff-2026-12-21.md](integration/sensor-live-handoff-2026-12-21.md) | 고압차단기반 센서 연동 확인 결과와 담당자 확인 사항 | 수동 관리 |
 | [thermal-raw-handoff-2026-12-21.md](integration/thermal-raw-handoff-2026-12-21.md) | Thermal Master P1 열화상 RAW 연동 확인 결과 | 수동 관리 |

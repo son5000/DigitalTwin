@@ -321,7 +321,8 @@
 .sensorList button { background: transparent; transition: background-color .12s ease, box-shadow .12s ease; }
 .sensorList button:active { background: var(--viewer-selected); }
 .sensorList button:hover { background: var(--portal-surface); }
-.sensorList button[aria-pressed="true"] { box-shadow: inset 2px 0 var(--viewer-accent); background: var(--portal-surface); }
+.sensorList button[aria-pressed="true"] { box-shadow: inset 3px 0 var(--viewer-accent); background: var(--viewer-selected); }
+.sensorList button[aria-pressed="true"] span { color: var(--viewer-accent); }
 .sensorList span { min-width: 0; color: var(--portal-text); font-size: 12px; }
 .sensorList small { display: block; margin-top: 3px; color: var(--portal-muted); font-size: 11px; }
 .sensorList em { flex-shrink: 0; color: var(--portal-muted); font-size: 11px; font-style: normal; }

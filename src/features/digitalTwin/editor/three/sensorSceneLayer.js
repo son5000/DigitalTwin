@@ -3,7 +3,7 @@ import { observationReadings, observationStatus } from "../model/observationRead
 import { getSensorMountPose } from "../model/equipmentEnclosure.js";
 import * as THREE from "three";
 import { normalizeObservationPoint, getSensorCapabilities } from "../model/equipmentDetailModel.js";
-import { createSensorMarker } from "./sensorPresentation.js";
+import { createSensorHighlight, createSensorMarker } from "./sensorPresentation.js";
 import { disposeObject3D } from "./disposeObject3D.js";
 import { createRoiOverlay } from "./roiOverlay.js";
 import { planeOrientation } from "../model/observationGeometry.js";
@@ -12,6 +12,7 @@ import { heatmapPreviewPosition } from "../model/sensorHeatmap.js";
 import { resolveImageObservation } from "../model/imageObservation.js";
 import { sceneOverlayVisible, sensorOverlayKind } from "../model/sceneOverlayVisibility.js";
 import { isImageOnlyBinding, usesVisionCamera } from "../model/visionSurfaceBinding.js";
+import { resolveImageSurface } from "../model/textureSurfaceMapping.js";
 
 // Own only sensor markers, point markers and links. Never dispose equipment/scans.
 export function createSensorSceneLayer({ root, renderedEquipment, origin, theme = "dark", defaultOverlayVisible = true, addCameraFrustum = () => {} }) {
@@ -19,6 +20,13 @@ export function createSensorSceneLayer({ root, renderedEquipment, origin, theme 
   const objects = [];
   const pointMarkers = new Map();
   const pointBadges = new Map();
+  let highlight = null;
+  function positionImageHighlight(anchor, equipment, projection) {
+    const surface = resolveImageSurface(equipment, projection);
+    anchor.position.fromArray(surface.origin)
+      .addScaledVector(new THREE.Vector3(...surface.right), surface.width / 2)
+      .addScaledVector(new THREE.Vector3(...surface.up), surface.height / 2);
+  }
   function imageGeometry(point) {
     const center = new THREE.Vector3(point.localPosition.x,point.localPosition.y,point.localPosition.z);
     const geometry = new THREE.BufferGeometry().setFromPoints((point.imageAnalysis?.world.vertices ?? []).map((v)=>new THREE.Vector3(...v).sub(center)));
@@ -45,29 +53,49 @@ export function createSensorSceneLayer({ root, renderedEquipment, origin, theme 
     }
   }
   function clear() {
+    if (highlight) disposeObject3D(highlight.scene);
+    highlight = null;
     for (const object of objects) { object.removeFromParent(); disposeObject3D(object); }
     objects.length = 0; markers.clear(); pointMarkers.clear(); pointBadges.clear();
   }
-  function update({ sensors = [], observationPoints = [], bindings = [], selectedSensorId, selectedPointId, previewReadings, readings, now, editorStage, displayLayers = {}, viewSensorId = null, highlightedPointId = null }) {
+  function update({ sensors = [], observationPoints = [], bindings = [], selectedSensorId, highlightSelected = false, selectedPointId, previewReadings, readings, now, editorStage, displayLayers = {}, viewSensorId = null, highlightedPointId = null }) {
     clear();
     const sensorPositions = new Map();
+    // Image-only bindings have no physical camera pose. Highlight the mapped face.
+    const selected = highlightSelected && sensors.find((item) => item.id === selectedSensorId);
+    if (selected && isImageOnlyBinding(selected) && selected.textureProjection?.enabled) {
+      const projection = selected.textureProjection;
+      const equipmentId = projection.equipmentId ?? selected.equipmentIds?.[0];
+      const entry = renderedEquipment.get(equipmentId);
+      if (entry?.item) {
+        const anchor = new THREE.Object3D();
+        anchor.userData.sensorEquipmentId = equipmentId;
+        anchor.userData.imageProjection = projection;
+        positionImageHighlight(anchor, entry.item, projection);
+        entry.object.add(anchor);
+        objects.push(anchor);
+        highlight = createSensorHighlight(null, anchor);
+      }
+    }
     sensors.filter((sensor) => !isImageOnlyBinding(sensor) && sensor.equipmentIds?.some((id) => renderedEquipment.has(id))).forEach((sensor) => {
       const equipmentId = sensor.equipmentIds.find((id) => renderedEquipment.has(id));
       const overlayKind = sensorOverlayKind(sensor);
       const showMarker = sceneOverlayVisible(displayLayers[equipmentId], overlayKind, defaultOverlayVisible);
+      const focused = sensor === selected;
       // A surface preview can switch to camera projection without committing the binding.
       const editingProjection = editorStage === "SENSOR" && sensor.id === selectedSensorId;
       const needsPose = sensor.id === viewSensorId || (sensor.textureProjection?.enabled && (editingProjection || sensor.textureProjection.kind === "THERMAL" || usesVisionCamera(sensor)));
-      if (!showMarker && !needsPose) return;
+      if (!showMarker && !focused && !needsPose) return;
       const host = sensor.mountMode === "EQUIPMENT" ? renderedEquipment.get(sensor.surfaceMount?.equipmentId ?? sensor.equipmentIds?.[0]) : null;
       const mountPose = host ? getSensorMountPose(sensor, host.item) : null;
       if ((sensor.surfaceMount || sensor.scanSlotMount) && !mountPose) return;
       const base = host ? new THREE.Vector3() : new THREE.Vector3(-(Number(origin.x) || 0), -(Number(origin.y) || 0), -(Number(origin.z) || 0));
       const position = base.clone().add(new THREE.Vector3(Number(sensor.position?.x) || 0, Number(sensor.position?.y) || 0, Number(sensor.position?.z) || 0));
       // Thermal projection and camera views need a pose, not a rendered model.
-      const marker = showMarker ? createSensorMarker(sensor, sensor.id === selectedSensorId) : new THREE.Object3D();
-      marker.visible = showMarker;
-      marker.userData.overlayPoseOnly = !showMarker;
+      const marker = showMarker && !focused ? createSensorMarker(sensor, sensor.id === selectedSensorId) : new THREE.Object3D();
+      if (focused) highlight = createSensorHighlight(sensor, marker);
+      marker.visible = showMarker || focused;
+      marker.userData.overlayPoseOnly = !marker.visible;
       marker.position.copy(mountPose?.position ?? position);
       if (mountPose) marker.rotation.copy(mountPose.rotation);
       else marker.rotation.set(Number(sensor.rotation?.x) || 0, Number(sensor.rotation?.y) || 0, Number(sensor.rotation?.z) || 0);
@@ -174,7 +202,7 @@ export function createSensorSceneLayer({ root, renderedEquipment, origin, theme 
       object.visible = Boolean(entry && !entry.loading)
         && !object.userData.overlayPoseOnly
         && !(highlightedPointId && object.userData.sourceDeviceId)
-        && !(object.userData.overlayKind && !sceneOverlayVisible(layers, object.userData.overlayKind, defaultOverlayVisible))
+        && !(object !== highlight?.anchor && object.userData.overlayKind && !sceneOverlayVisible(layers, object.userData.overlayKind, defaultOverlayVisible))
         && !(object.userData.observationPointId && !alerting && (highlightedPointId
           ? object.userData.observationPointId !== highlightedPointId
           : !(layers?.OBSERVATIONS?.visible ?? defaultOverlayVisible)))
@@ -197,6 +225,11 @@ export function createSensorSceneLayer({ root, renderedEquipment, origin, theme 
     }
   }
   function updateMountedPoses(sensors) {
+    const anchor = highlight?.anchor;
+    if (anchor?.userData.imageProjection) {
+      const host = renderedEquipment.get(anchor.userData.sensorEquipmentId);
+      if (host?.item) positionImageHighlight(anchor, host.item, anchor.userData.imageProjection);
+    }
     for (const marker of pointMarkers.values()) {
       if (!marker.userData.imagePoint) continue;
       const point = resolveImageObservation(marker.userData.imagePoint, renderedEquipment.get(marker.userData.equipmentId)?.item,sensors);
@@ -222,5 +255,6 @@ export function createSensorSceneLayer({ root, renderedEquipment, origin, theme 
       line.geometry.computeBoundingSphere(); line.computeLineDistances();
     }
   }
-  return { markers, pointMarkers, update, updateReadings, updateObservationLabels, updateMountedPoses, updateVisibility, dispose: clear };
+  return { markers, pointMarkers, update, updateReadings, updateObservationLabels, updateMountedPoses, updateVisibility,
+    renderHighlight: (renderer, camera) => highlight?.render(renderer, camera), dispose: clear };
 }

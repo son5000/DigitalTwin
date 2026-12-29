@@ -675,7 +675,8 @@ export default function EquipmentObservationScene({
       readingsRef.current = { readings, tick: readingKey };
       const { selectedSensorId, transformTools } = next;
       detachDualTransformControls(transform);
-      sensorLayer.update({ ...next, readings, now: monitoringOptionsRef.current?.now, displayLayers, viewSensorId, highlightedPointId });
+      sensorLayer.update({ ...next, highlightSelected: !sensorCallbacksRef.current.onSensorChange && !next.editorStage,
+        readings, now: monitoringOptionsRef.current?.now, displayLayers, viewSensorId, highlightedPointId });
       selectedMarker = pointOptionsRef.current?.editing && next.selectedPointId ? sensorLayer.pointMarkers.get(next.selectedPointId) : sensorMarkers.get(selectedSensorId);
       if ((!editorStageRef.current || editorStageRef.current === "SENSOR" || (editorStageRef.current === "POINT" && selectedMarker?.userData.observationPointId)) && !pointOptionsRef.current?.placing && !placingSensorRef.current && !sensorViewRef.current && selectedMarker && sensorCallbacksRef.current.onSensorChange) attachDualTransformControls(transform, selectedMarker, transformTools, { camera });
       else { transform.translate.enabled = false; transform.rotate.enabled = false; }
@@ -1380,6 +1381,7 @@ export default function EquipmentObservationScene({
       sensorLayer.updateObservationLabels(camera, renderer, pointOptionsRef.current?.selectedId, hoveredPointId, Boolean(sensorViewRef.current), modelLayersRef.current, monitoringOptionsRef.current?.highlightRoiId);
       syncViewerShadows();
       renderer.render(scene, camera);
+      sensorLayer.renderHighlight(renderer, camera);
       onRendered?.();
       sampleFrames++;
       const elapsed = performance.now() - sampleStart;

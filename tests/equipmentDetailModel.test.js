@@ -147,6 +147,47 @@ test("센서 이동·회전·크기·선택 갱신과 제거는 기존 스캔 �
   } finally { await server.close(); }
 });
 
+test("뷰어 센서 표시가 꺼져 있어도 선택 센서만 마지막에 그리며 선택 해제 시 복원한다", async () => {
+  const server = await createServer({ configFile: false, server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true, include: [] }, resolve: { alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) } } });
+  try {
+    const { createSensorSceneLayer } = await server.ssrLoadModule("/src/features/digitalTwin/editor/three/sensorSceneLayer.js");
+    const root = new THREE.Group(), host = new THREE.Group();
+    host.position.x = 5;
+    root.add(host);
+    const entry = { object: host, item: { id: "E", dimensions: { width: 1, height: 2, depth: 1 } } };
+    const layer = createSensorSceneLayer({ root, renderedEquipment: new Map([["E", entry]]), origin: {}, defaultOverlayVisible: false });
+    const sensors = ["A", "B"].map((id, index) => normalizeSensorBinding({ id, equipmentIds: ["E"], mountMode: "EQUIPMENT",
+      position: { x: index, y: 1, z: 0 }, deviceKind: "ULTRASONIC" }));
+    const camera = new THREE.PerspectiveCamera();
+    const draws = [];
+    const renderer = { domElement: { clientHeight: 800 }, autoClear: true, clearDepth() { draws.push("depth"); },
+      render(scene) {
+        assert.equal(this.autoClear, false);
+        const model = scene.children.find((child) => child.userData.sensorId);
+        draws.push([model.userData.sensorId, model.matrix.elements[12]]);
+      } };
+    function select(selectedSensorId, visible = false) {
+      const displayLayers = { E: { SENSORS: { visible } } };
+      layer.update({ sensors, selectedSensorId, displayLayers, highlightSelected: true });
+      layer.updateVisibility(null, undefined, displayLayers);
+      root.updateMatrixWorld(true);
+      layer.renderHighlight(renderer, camera);
+      assert.equal(renderer.autoClear, true);
+      assert.equal(displayLayers.E.SENSORS.visible, visible);
+    }
+    select("A");
+    assert.deepEqual([...layer.markers.keys()], ["A"]);
+    select("B");
+    assert.deepEqual([...layer.markers.keys()], ["B"]);
+    select(null);
+    assert.equal(layer.markers.size, 0);
+    select("B", true);
+    assert.equal(layer.markers.size, 2);
+    assert.deepEqual(draws, ["depth", ["A", 5], "depth", ["B", 6], "depth", ["B", 6]]);
+    layer.dispose();
+  } finally { await server.close(); }
+});
+
 test("센서 표시 지름은 5cm가 기본이며 저장 복원과 위치·측정 범위가 독립적이다", () => {
   const original = normalizeSensorBinding({ id: "S", position: { x: 1, y: 2, z: 3 }, far: 12 });
   assert.equal(original.markerDiameter, 0.05);

@@ -332,6 +332,22 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
     else markSelected(equipmentContext?.node.key ?? tree.root?.key);
   }
 
+  function selectDetailSensor(sensor) {
+    if (selectedSensorId === sensor.id) {
+      setSelectedSensorId(null);
+      return;
+    }
+    const ids = sensor.equipmentIds ?? [];
+    const host = ids.includes(activeEquipment?.id) ? activeEquipment
+      : model.equipment.find((item) => ids.includes(item.id)) ?? model.siteObjects.find((item) => ids.includes(item.id));
+    if (host && (!hasMonitoringWorkspace || host.id !== activeEquipment?.id || selectedPartId)) {
+      selectEquipment(host.id, null, model.siteObjects.includes(host) ? "SITE_OBJECT" : "EQUIPMENT");
+      setEquipmentDetail(true);
+      setRightPanel("DETAIL");
+    }
+    setSelectedSensorId(sensor.id);
+  }
+
   function selectTreeNode(node) {
     if (node.type === "ROI") {
       if (equipmentId !== node.equipmentId || !(showEquipment || equipmentDetail)) {
@@ -523,11 +539,8 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
                 const sensorState = live.snapshot?.sensors.find((item) => item.bindingId === sensor.id
                   && (!focusedLiveEquipmentId || item.equipmentId === focusedLiveEquipmentId) && isFreshMeasurement(item, live.now));
                 return <li key={sensor.id}>
-                  <button type="button" aria-pressed={selectedSensorId === sensor.id} onClick={() => {
-                    const host = model.equipment.find((item) => sensor.equipmentIds?.includes(item.id));
-                    if (host) selectEquipment(host.id);
-                    setSelectedSensorId(sensor.id);
-                  }}><span>{sensor.name || "센서"}<small>{sensorCapabilityLabel(sensor)}</small></span><em>{sensorState ? { ONLINE: "연결됨", OFFLINE: "연결 끊김", UNREGISTERED: "미등록", FAULT: "센서 오류", UNKNOWN: "상태 미확인" }[sensorState.connectionStatus] : "수신 대기"}</em></button>
+                  <button type="button" aria-pressed={selectedSensorId === sensor.id} onClick={() => selectDetailSensor(sensor)}>
+                    <span>{sensor.name || "센서"}<small>{sensorCapabilityLabel(sensor)}</small></span><em>{sensorState ? { ONLINE: "연결됨", OFFLINE: "연결 끊김", UNREGISTERED: "미등록", FAULT: "센서 오류", UNKNOWN: "상태 미확인" }[sensorState.connectionStatus] : "수신 대기"}</em></button>
                 </li>;
               })}</ul> : <p className={viewerStyles.empty}>이 종류의 센서가 없습니다.</p>}
             </details>)}
