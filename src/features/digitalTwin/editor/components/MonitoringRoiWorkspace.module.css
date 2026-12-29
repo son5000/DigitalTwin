@@ -88,9 +88,11 @@
 .thermalOpacity { margin-top: 12px; }
 .dataPanel article { padding: 8px; border: 1px solid var(--roi-border); border-radius: 5px; }
 .dataPanel article button { display: block; margin-top: 8px; }
-.alarmHeading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
-.alarmHeading strong { min-width: 0; }
-.alarmHeading time { flex: none; white-space: nowrap; color: var(--roi-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.alarmHeading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+.alarmHeading time { margin-left: auto; white-space: nowrap; color: var(--roi-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.alarmOrigin { border: 1px solid var(--roi-muted); padding: 2px 6px; font-size: 12px; white-space: nowrap; }
+.alarmName, .alarmMessage { overflow-wrap: anywhere; line-height: 1.5; }
+.alarmMessage { margin: 4px 0 8px; font-variant-numeric: tabular-nums; }
 .panel { position: absolute; top: 58px; right: 12px; bottom: 70px; z-index: 25; width: min(310px, calc(100% - 24px)); box-sizing: border-box; overflow: auto; overscroll-behavior: contain; padding: 14px; border: 1px solid var(--roi-border); border-radius: 9px; background: var(--roi-bg); box-shadow: 0 8px 24px rgb(0 0 0 / 15%); font-size: 12px; line-height: 1.6; }
 .panel header, .draftHeading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .panelHeader { flex-wrap: nowrap !important; padding-bottom: 10px; border-bottom: 1px solid var(--roi-border); }

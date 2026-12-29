@@ -135,6 +135,7 @@ export async function loadEquipmentTelemetry(projectId, equipmentId, signal) {
   return validateTelemetry(response?.data ?? response, equipmentId);
 }
 const audioErrors = {
+  AUDIO_DIRECTION_UNVERIFIED: "서버에서 초음파 센서의 청취 각도 기준을 확인하지 못해 음원을 받을 수 없습니다.",
   AUDIO_MODEL_CONTEXT_UNVERIFIED: "서버에서 현재 3D 모델과 청취 좌표의 연결을 확인할 수 없습니다.",
   AUDIO_ROI_DIRECTION_UNVERIFIED: "관심 영역에 초음파 수음 방향이 연결되지 않았습니다.",
 };

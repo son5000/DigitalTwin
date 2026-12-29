@@ -96,8 +96,6 @@ export default function MonitoringDataPanel({ section = "AUDIO", equipment, proj
     if (detailCameraId && detailCamera && !dialog?.open) dialog?.showModal();
     else if ((!detailCameraId || !detailCamera) && dialog?.open) dialog.close();
   }, [detailCameraId, detailCamera]);
-  const audioReading = selectedRoi && isObservationRoi(selectedRoi)
-    ? observationReadings(roiToObservationPoint(selectedRoi), sensors, readings, telemetry.now).find((row) => row.metric === "ultrasound.db") : null;
   const coordinateFrame = useMemo(() => getEquipmentCoordinateFrame(equipment), [equipment]);
   const referencePoint = useMemo(() => {
     if (!point) return point;
@@ -113,15 +111,11 @@ export default function MonitoringDataPanel({ section = "AUDIO", equipment, proj
   const audioSensors = useMemo(() => ultrasonicSensorsAtPosition(sensors, equipment, equipmentId, audioTargetPosition),
     [sensors, equipment, equipmentId, audioTargetPosition]);
   const audioSensorIds = useMemo(() => listeningSensorIds(audioSensors), [audioSensors]);
+  const audioReading = selectedRoi && isObservationRoi(selectedRoi)
+    ? observationReadings(roiToObservationPoint(selectedRoi), sensors, readings, telemetry.now).find((row) => row.metric === "ultrasound.db") : null;
   const pointKey = JSON.stringify([selection, equipmentId, audioSensorIds]);
   useEffect(() => {
     if (section !== "AUDIO" || !selection || !listening || telemetry.simulated) return;
-    if (!audioSensorIds.length) {
-      setAudio(null);
-      setError("선택 공간에 청취 가능한 실물 초음파 센서가 없습니다.");
-      return;
-    }
-    setError("");
     const controller = new AbortController();
     let active = true, timer, lastRevision = "", retryDelay = 3000;
     const poll = async () => {
@@ -150,7 +144,16 @@ export default function MonitoringDataPanel({ section = "AUDIO", equipment, proj
         }
       } finally { if (active && retryDelay) timer = setTimeout(poll, retryDelay); }
     };
-    queueMicrotask(() => { if (active) void poll(); });
+    queueMicrotask(() => {
+      if (!active) return;
+      if (!audioSensorIds.length) {
+        setAudio(null);
+        setError("선택 공간에 청취 가능한 실물 초음파 센서가 없습니다.");
+        return;
+      }
+      setError("");
+      void poll();
+    });
     return () => { active = false; clearTimeout(timer); controller.abort(); queuedAudio.current = null; };
   }, [section, selection, listening, projectId, equipmentId, model, pointKey, audioSensorIds, telemetry.simulated, retry]);
   useEffect(() => {
@@ -238,10 +241,13 @@ export default function MonitoringDataPanel({ section = "AUDIO", equipment, proj
     <div className={styles.list} ref={alarmListRef}>{telemetry.alarms.map((alarm) => (
       <article key={alarm.id} data-status={alarm.severity}>
         <div className={styles.alarmHeading}>
-          <strong>{alarm.severity === "DANGER" ? "이상" : "요주의"} · {alarm.name ?? alarm.roiId ?? "설비"}</strong>
+          <span className={styles.alarmOrigin}>{alarm.simulated || ["SIMULATION", "DEMO"].includes(alarm.dataSource)
+            ? "시뮬레이션" : alarm.dataSource === "ROI_JUDGEMENT" ? "뷰어" : "서버"}</span>
+          <strong>{alarm.severity === "DANGER" ? "이상" : "요주의"}</strong>
           {Number.isFinite(Date.parse(alarm.occurredAt)) && <time dateTime={alarm.occurredAt}>{new Date(alarm.occurredAt).toLocaleTimeString("ko-KR")}</time>}
         </div>
-        {alarm.message && <p>{alarm.message}</p>}
+        <strong className={styles.alarmName}>{alarm.name ?? alarm.roiId ?? "설비"}</strong>
+        {(alarm.detail || alarm.message) && <p className={styles.alarmMessage}>{alarm.detail || alarm.message}</p>}
         {alarm.dataSource === "ROI_JUDGEMENT" ? <button type="button" onClick={() => onAlarmConfirmed?.(alarm.roiId)}>관심 영역 열기</button>
           : alarm.dataSource === "ENCLOSURE" && alarm.serverId == null && !alarm.acknowledgedAt
           ? <p className={styles.hint}>경고 식별 정보가 없어 확인할 수 없습니다.</p>

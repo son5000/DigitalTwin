@@ -36,7 +36,7 @@ function generalObservationReadings(point, item, readings, now, preview) {
     .sort((a, b) => Date.parse(b.measuredAt) - Date.parse(a.measuredAt))[0];
   const row = (key, name, unit, value, metric, statistic = null, extra = {}) => {
     const number = value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
-    return { ...item, id: `${item.id}:${key}`, measurementId: item.id, metric, name, unit, value: number,
+    return { ...item, id: `${item.id}:${key}`, measurementId: item.id, metric, name, unit, statistic, value: number,
       state: assessRules(number, generalRulesFor(item, metric, statistic)), preview: false, ...extra };
   };
   const ultrasound = latest("ultrasound.db");
@@ -74,7 +74,7 @@ export function observationReadings(point, sensors = [], readings = [], now = Da
         : ![pair[1], pair[2]].includes(profile.referenceState) ? null
           : comparison === 0 ? profile.referenceState : comparison === 1 ? pair.slice(1).find((value) => value !== profile.referenceState) : null;
       const level = code ? profile.levels?.[code] ?? "NORMAL" : "EMPTY";
-      return { ...item, value: code ? (code === profile.referenceState ? 0 : 1) : null,
+      return { ...item, measuredAt: reading?.measuredAt, stateCode: code, value: code ? (code === profile.referenceState ? 0 : 1) : null,
         displayValue: code ? stateLabel(code) : null, state: code ? { level, label: { NORMAL: "정상", WARNING: "주의", DANGER: "이상" }[level] } : { level: "EMPTY", label: "수신 대기" } };
     }
     if (item.metric === "vision.ledState" && !preview) {
@@ -104,7 +104,7 @@ export function observationReadings(point, sensors = [], readings = [], now = Da
       const mapping = profile.colors?.find((entry) => entry.colorKey === colorKey);
       const color = LED_COLORS.find((entry) => entry.id === colorKey);
       const level = mapping?.level ?? "IDLE";
-      return { ...item, value: mapping ? 1 : null, colorKey,
+      return { ...item, measuredAt: reading?.measuredAt, value: mapping ? 1 : null, colorKey,
         displayValue: mapping ? `${color?.label ?? colorKey} · ${stateLabel(mapping.stateCode)}` : colorKey ? "미설정 색상" : null,
         state: { level: colorKey ? level : "EMPTY", label: colorKey ? { NORMAL: "정상", WARNING: "주의", DANGER: "이상", IDLE: "기준 미설정" }[level] : "수신 대기" } };
     }
@@ -113,12 +113,12 @@ export function observationReadings(point, sensors = [], readings = [], now = Da
       return [["max", "최고 온도"], ["min", "최저 온도"], ["average", "평균 온도"]].map(([statistic, name]) => {
         const value = summary?.[statistic] ?? null;
         const state = getSensorReadingState(item, value);
-        return { ...item, id: `${item.id}:${statistic}`, measurementId: item.id, name, statistic, value, state, unit: "°C", sampleCount: summary?.count ?? 0, preview: false };
+        return { ...item, id: `${item.id}:${statistic}`, measurementId: item.id, name, statistic, value, state, measuredAt: reading?.measuredAt, unit: "°C", sampleCount: summary?.count ?? 0, preview: false };
       });
     }
     const value = preview ? item.previewValue : reading?.value;
     const state = getSensorReadingState(item, value);
-    return { ...item, value: state.level === "EMPTY" ? null : Number(value), state, preview: preview && state.level !== "EMPTY" };
+    return { ...item, measuredAt: reading?.measuredAt, value: state.level === "EMPTY" ? null : Number(value), state, preview: preview && state.level !== "EMPTY" };
   });
 }
 

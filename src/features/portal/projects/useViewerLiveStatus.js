@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { equipmentPath, monitoringRequest } from "../../digitalTwin/editor/api/monitoringClient.js";
+import { backendFeMode, equipmentPath, monitoringRequest } from "../../digitalTwin/editor/api/monitoringClient.js";
 import { projectApiBase } from "./projectConfigurationApi.js";
 import { ultrasonicHotspots, ultrasonicSources } from "./ultrasonicSources.js";
 import { reportCommunicationError } from "../viewer/viewerCommunication.js";
 import { getViewerEquipmentContext } from "../viewer/worldTreeModel.js";
-import { loadEnclosureSnapshot, loadEquipmentMapping, normalizeEnclosureRoiMeasurements, openViewerEvents, summarizeEnclosure } from "./projectViewerLiveApi.js";
+import { loadEnclosureSnapshot, loadEquipmentAlarms, loadEquipmentMapping, normalizeEnclosureRoiMeasurements, openViewerEvents, summarizeEnclosure } from "./projectViewerLiveApi.js";
 
 const DISCONNECTED = { snapshot: null, status: "DISCONNECTED", error: "", now: 0 };
 
-export default function useViewerLiveStatus(projectId, revision, enabled, tree, layout) {
+export default function useViewerLiveStatus(projectId, revision, enabled, tree, layout, observationPoints) {
   const key = `${projectId}:${revision}`;
   const [state, setState] = useState({ ...DISCONNECTED, key });
   const refreshRef = useRef(null);
@@ -16,13 +16,14 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
     .filter((node) => ["EQUIPMENT", "SITE_OBJECT"].includes(node.type) && getViewerEquipmentContext(tree, node))
     .map((node) => [node.id, node.label])), [tree]);
   const sensorBindings = useMemo(() => layout.sensorBindings ?? layout.observationConfig?.sensorBindings ?? [], [layout]);
-  const observationPoints = useMemo(() => layout.observationPoints ?? layout.observationConfig?.observationPoints ?? [], [layout]);
 
   useEffect(() => {
     if (!enabled || !projectId || !projectApiBase || !Number.isInteger(revision) || revision < 1) return;
     let active = true, stream, reconnectTimer, pollTimer, requestVersion = 0, lastSnapshotAt = 0;
     const controller = new AbortController();
     const mappings = new Map(), snapshots = new Map(), eventSequences = new Map();
+    const alarmLists = new Map();
+    let alarmVersion = 0, lastAlarmRequest = 0;
     const equipmentIds = [...equipmentNames.keys()];
     const viewTypes = (equipmentId) => {
       const types = new Set(sensorBindings.filter((item) => item.equipmentIds?.includes(equipmentId))
@@ -32,13 +33,13 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
     const reportError = (error) => {
       if (active && error.name !== "AbortError") setState((current) => ({ ...current, key, status: "ERROR", error: error.message, now: Date.now() }));
     };
-    function report() {
+    function report(alarmsOnly = false) {
       if (!active) return;
       const equipment = [], sensors = [], alarms = [], audioSources = [], hotspots = [];
       for (const equipmentId of equipmentIds) {
         const uid = mappings.get(equipmentId);
         const equipmentSnapshots = uid ? snapshots.get(equipmentId) ?? [] : [];
-        const summary = summarizeEnclosure(equipmentId, equipmentSnapshots, sensorBindings);
+        const summary = summarizeEnclosure(equipmentId, equipmentSnapshots, sensorBindings, alarmLists.get(equipmentId), observationPoints);
         audioSources.push(...ultrasonicSources(equipmentId, uid, equipmentSnapshots, sensorBindings));
         for (const snapshot of equipmentSnapshots) {
           if (snapshot.view?.view_type === "ULTRASONIC") hotspots.push(...ultrasonicHotspots(equipmentId, snapshot));
@@ -56,8 +57,22 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
       });
       measurements.push(...audioSources.flatMap((source) => source.readings)
         .filter((reading) => reading.pointId && reading.measurementId && Number.isInteger(reading.revision)));
-      setState({ key, snapshot: { projectId, revision, generatedAt: new Date().toISOString(), equipment, sensors, alarms, audioSources, measurements, hotspots },
+      const snapshot = { projectId, revision, generatedAt: new Date().toISOString(), equipment, sensors, alarms, audioSources, measurements, hotspots };
+      setState((previous) => alarmsOnly ? { ...previous, snapshot, now: Date.now() } : { key, snapshot,
         status: [...mappings.values()].some(Boolean) ? "CONNECTED" : "UNMAPPED", error: "", now: Date.now() });
+    }
+    // Alarm delivery must not wait for a camera snapshot or a new texture.
+    async function refreshAlarms() {
+      if (!backendFeMode) return;
+      const version = ++alarmVersion;
+      lastAlarmRequest = Date.now();
+      const ids = equipmentIds.filter((id) => mappings.get(id));
+      const results = await Promise.allSettled(ids.map((id) => loadEquipmentAlarms(projectId, id, controller.signal)));
+      if (!active || version !== alarmVersion) return;
+      results.forEach((result, index) => {
+        if (result.status === "fulfilled") alarmLists.set(ids[index], result.value);
+      });
+      if (results.some((result) => result.status === "fulfilled")) report(true);
     }
     async function refresh() {
       const version = ++requestVersion;
@@ -78,7 +93,8 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
         report();
       } catch (error) { reportError(error); }
     }
-    refreshRef.current = refresh;
+    const refreshAll = () => Promise.all([refresh(), refreshAlarms()]);
+    refreshRef.current = refreshAll;
     function connect() {
       if (!active || ![...mappings.values()].some(Boolean)) return;
       try {
@@ -100,6 +116,7 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
             const sequence = BigInt(notice.seq);
             if (last?.epoch === notice.stream_epoch && sequence <= last.sequence) return;
             eventSequences.set(notice.enclosure_uid, { epoch: notice.stream_epoch, sequence });
+            if (notice.type === "alarm.changed") void refreshAlarms();
             void refresh();
           } catch { /* Invalid notifications do not replace the last valid REST snapshot. */ }
         };
@@ -117,7 +134,7 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
         const entries = await Promise.all(equipmentIds.map(async (id) => [id, await loadEquipmentMapping(projectId, id, controller.signal)]));
         if (!active) return;
         for (const [id, uid] of entries) mappings.set(id, uid);
-        await refresh();
+        await refreshAll();
         if (active) connect();
       } catch (error) { reportError(error); }
     }
@@ -129,6 +146,7 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
     // The device expires after 10 s. Avoid polling on top of fresh event updates.
     const hasUltrasound = equipmentIds.some((id) => viewTypes(id).includes("ULTRASONIC"));
     pollTimer = setInterval(() => {
+      if (Date.now() - lastAlarmRequest >= 14000 && [...mappings.values()].some(Boolean)) void refreshAlarms();
       if (hasUltrasound && Date.now() - lastSnapshotAt < 3000) return;
       if ([...mappings.values()].some(Boolean)) void refresh(); else void start();
     }, hasUltrasound ? 5000 : 15000);

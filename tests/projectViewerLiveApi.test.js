@@ -2,7 +2,70 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { equipmentMappingPath, normalizeEnclosureRoiMeasurements, summarizeEnclosure, viewerEventsUrl } from "../src/features/portal/projects/projectViewerLiveApi.js";
 import { hasNewAlarm, pendingAlarms } from "../src/features/digitalTwin/editor/model/viewerAlarms.js";
-import { observationReadings } from "../src/features/digitalTwin/editor/model/observationReadings.js";
+import { observationReadings, observationStatus } from "../src/features/digitalTwin/editor/model/observationReadings.js";
+import { reconcileRoiAlarms, roiAlarmCandidates } from "../src/features/digitalTwin/editor/model/roiAlarms.js";
+import { regionReadings, sampleRegionTemperature } from "../src/features/digitalTwin/editor/model/viewerRegionReadings.js";
+
+test("열화상 ROI 실측값으로 뷰어 알림을 띄우고 같은 서버 알림이 도착하면 재알림 없이 교체한다", () => {
+  const now = Date.now(), measuredAt = new Date(now).toISOString();
+  const point = { id: "p", equipmentId: "eq", name: "온도 변화 감지", revision: 2,
+    virtualCameraRegion: { cameraId: "cam", rect: { x: 0, y: 0, width: .5, height: 1 } },
+    measurements: [{ id: "m", metric: "GENERAL", rules: [
+      { metric: "TEMPERATURE", statistic: "max", operator: "gte", threshold: 20, severity: "WARNING" },
+      { metric: "ultrasound.db", operator: "gt", threshold: 60, severity: "DANGER" },
+    ] }] };
+  const pixels = { width: 4, height: 1, values: [24, 25, 80, 90], sourceIndices: [1, 1, 1, 1], sources: [{ measuredAt }] };
+  const sample = sampleRegionTemperature(point, { cameraId: "cam", temperature: { pixels } });
+  const controller = { temperatureForObservation: () => sample };
+  assert.equal(sampleRegionTemperature(point, null, controller), sample);
+  const readings = regionReadings(point, sample, [], {}, [], "model", now);
+  const candidates = (time) => roiAlarmCandidates(point, observationReadings(point, [], readings, time));
+  const first = reconcileRoiAlarms(null, candidates(now), []);
+  assert.equal(first.alarms.length, 1);
+  assert.equal(first.alarms[0].name, point.name);
+  assert.equal(first.alarms[0].message, "최고 온도 25.0°C · 기준 ≥ 20.0°C (+5.0°C)");
+  assert.equal(candidates(now + 61000).length, 0);
+  readings.push({ equipmentId: "eq", roiId: "p", measurementId: "m", revision: 2, quality: "GOOD",
+    metric: "ultrasound.db", value: 65, measuredAt });
+  const both = reconcileRoiAlarms(first.events, candidates(now), []);
+  const server = summarizeEnclosure("eq", [], [], [{ id: "a", roiId: "p", metric: "temperature.max",
+    measurementId: "m", severity: "WARNING", state: "OPEN", occurredAt: measuredAt }], [point]).alarms;
+  const merged = reconcileRoiAlarms(both.events, candidates(now), server);
+  assert.equal(merged.alarms.length, 2);
+  assert.equal(merged.alarms[0].serverId, "a");
+  assert.match(merged.alarms[1].message, /초음파.*\+5.0dB/);
+  assert.equal(hasNewAlarm(pendingAlarms(both.alarms).levels, pendingAlarms(merged.alarms).levels), false);
+  assert.equal(reconcileRoiAlarms(merged.events, candidates(now), []).alarms.length, 1);
+});
+
+test("일반 ROI는 온도·초음파 판독을 구분하고 임계치를 넘어도 서버 알림을 대신 만들지 않는다", () => {
+  const point = { id: "p", equipmentId: "eq", revision: 2, measurements: [{ id: "m", metric: "GENERAL",
+    rules: [{ metric: "TEMPERATURE", statistic: "max", operator: "gte", threshold: 20, severity: "WARNING" }] }] };
+  const reading = { roiId: "p", measurementId: "m", revision: 2, metric: "TEMPERATURE", quality: "GOOD",
+    measuredAt: new Date().toISOString(), temperatureScope: "ROI", temperatureSummary: { max: 25, average: 24.5, min: 23.8 } };
+  const snapshot = { slots: [], readings: [reading, { ...reading, revision: 1 }, { ...reading, metric: "vision.ledState" }] };
+  const rows = normalizeEnclosureRoiMeasurements("eq", [snapshot], [point]);
+  assert.equal(rows.length, 1);
+  assert.equal(observationStatus(observationReadings(point, [], rows, Date.now())).level, "WARNING");
+  assert.deepEqual(summarizeEnclosure("eq", [snapshot], []).alarms, []);
+  snapshot.readings.push({ ...reading, metric: "ultrasound.db", value: 42 });
+  assert.deepEqual(normalizeEnclosureRoiMeasurements("eq", [snapshot], [point]).map((item) => item.metric), ["TEMPERATURE", "ultrasound.db"]);
+});
+
+test("설비 알림은 판독값과 독립적으로 표시하고 함체 중복·확인·해제를 반영한다", () => {
+  const points = [{ id: "led", equipmentId: "eq", serverRoiId: "32", name: "표시등" }];
+  const open = { alarmId: "9", serverRoiId: "32", severity: "WARNING", occurredAt: new Date().toISOString() };
+  const listed = (alarms, snapshots = []) => summarizeEnclosure("eq", snapshots, [], alarms, points).alarms;
+  const [alarm] = listed([open, { ...open, equipmentId: "other", alarmId: "10" }]);
+  assert.equal(alarm.roiId, "led");
+  assert.equal(alarm.serverId, "9");
+  assert.equal(pendingAlarms([alarm]).severity, "WARNING");
+  const snapshot = { slots: [], alarms: [{ alarm_id: 9, state: "OPEN", severity: "WARNING" }] };
+  const ack = listed([{ ...open, acknowledgedAt: open.occurredAt }], [snapshot]);
+  assert.equal(ack.length, 1);
+  assert.equal(pendingAlarms(ack).severity, undefined);
+  assert.deepEqual(listed([{ ...open, state: "CLEARED" }], [snapshot]), []);
+});
 
 test("LED HELD 품질은 현재 상태를 확정하지 않고 보류 사유와 마지막 유효값을 보존한다", () => {
   const measurement = { id: "m", metric: "vision.ledState", sensorId: "led", analysisConfig: { detectionMode: "ON_OFF" } };

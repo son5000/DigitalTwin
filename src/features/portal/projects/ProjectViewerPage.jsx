@@ -42,6 +42,8 @@ import { SITE_INTERACTION_MODES } from "@/features/digitalTwin/editor/constants/
 import { MOVEMENT_PLAYBACK_STATES } from "@/features/digitalTwin/editor/model/movementPath";
 import { getProjectName } from "../../digitalTwin/editor/model/projectMetadata.js";
 import useViewerLiveStatus from "./useViewerLiveStatus";
+import { mergeRegionReadings } from "../../digitalTwin/editor/model/viewerRegionReadings.js";
+import { reconcileRoiAlarms, roiAlarmCandidates, surfaceAlarmCandidates } from "../../digitalTwin/editor/model/roiAlarms.js";
 import { UltrasonicContext } from "../../digitalTwin/editor/store/ultrasonicContext.js";
 import styles from "./ProjectsPage.module.css";
 import viewerStyles from "./ProjectViewerPage.module.css";
@@ -64,8 +66,9 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
   const simulationEquipment = useMemo(() => [...tree.nodes.values()].filter((node) => ["EQUIPMENT", "SITE_OBJECT"].includes(node.type) && getViewerEquipmentContext(tree, node)), [tree]);
   const linkedNode = requestedEquipmentId ? [...tree.nodes.values()].find((node) => node.id === requestedEquipmentId && getViewerEquipmentContext(tree, node)) : null;
   const monitoring = useRoiMonitoring(project.id);
+  const observationPoints = useMemo(() => monitoring.rois.filter(isObservationRoi).map(roiToObservationPoint), [monitoring.rois]);
   const live = useViewerLiveStatus(project.externalProjectId || project.serverProjectId || project.id, project.revision,
-    project.storageMode === "SERVER", tree, layout);
+    project.storageMode === "SERVER", tree, layout, observationPoints);
   const [roiTarget, setRoiTarget] = useState(null);
   const [linkNotice, setLinkNotice] = useState("");
   const [copiedLink, setCopiedLink] = useState("");
@@ -100,7 +103,7 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
     return () => query.removeEventListener("change", update);
   }, []);
   const [rightPanel, setRightPanel] = useState(null);
-  const [simulationReadings, setSimulationReadings] = useState(EMPTY_ITEMS);
+  const [workspaceReadings, setWorkspaceReadings] = useState(EMPTY_ITEMS);
   const detailOpen = rightPanel === "DETAIL";
   const panelVisible = detailOpen || rightPanel === "ALARMS" || ((showEquipment || equipmentDetail) && ["ROI", "AUDIO", "THERMAL"].includes(rightPanel));
   const sidebarVisible = !sidebarCollapsed && !(compactLayout && panelVisible);
@@ -187,7 +190,6 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
   }, [isolatedEquipmentView, model.equipment, activeEquipment, equipmentContext?.outdoor]);
   const hasMonitoringWorkspace = !equipmentOverview && (showEquipment || equipmentDetail) && detailEquipment.length > 0;
   const serverAlarms = live.snapshot?.alarms ?? EMPTY_ITEMS;
-  const overviewAlarms = !hasMonitoringWorkspace && (serverAlarms.length > 0 || rightPanel === "ALARMS");
   const worldEquipment = useMemo(() => model.equipment.filter((item) =>
     !getViewerEquipmentContext(tree, tree.nodes.get(worldNodeKey("EQUIPMENT", item.id)))?.floor), [model.equipment, tree]);
   const equipmentFocus = useMemo(() => equipmentContext ? {
@@ -217,25 +219,27 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
     : focusedLiveStatus ? `설비 상태 · ${LIVE_STATUS_LABELS[focusedLiveStatus]}`
       : Object.keys(liveEquipmentStatuses).length ? `위험 ${liveSummary.DANGER ?? 0} · 주의 ${liveSummary.WARNING ?? 0} · 정상 ${liveSummary.NORMAL ?? 0} · 미확인 ${liveSummary.NO_DATA ?? 0}` : "실시간 데이터 수신 대기";
   const roiJudgements = useMemo(() => {
-    const readings = [
+    const now = Math.max(monitoring.now, live.now);
+    const simulated = new Set(workspaceReadings.filter((row) => row.dataSource === "SIMULATION").map((reading) => reading.roiId));
+    const realReadings = [
       ...monitoring.readings,
       ...(liveConnected ? live.snapshot?.measurements ?? EMPTY_ITEMS : EMPTY_ITEMS),
-      ...simulationReadings,
-    ].map((reading) => {
+    ].filter((reading) => !simulated.has(reading.roiId ?? reading.observationPointId ?? reading.pointId));
+    const readings = mergeRegionReadings(realReadings, workspaceReadings, now).map((reading) => {
       const pointId = reading.observationPointId ?? reading.pointId ?? reading.roiId;
       return { ...reading, roiId: reading.roiId ?? pointId, observationPointId: reading.observationPointId ?? reading.pointId };
     });
-    const now = Math.max(monitoring.now, live.now);
     const modelVersions = new Map([...model.equipment, ...model.siteObjects].map((equipment) => [equipment.id,
       modelReference(equipment, layout.equipmentAssetBindings ?? EMPTY_ITEMS).version]));
     return monitoring.rois.map((roi) => {
       const expectedVersion = roi.surface?.model?.version;
       const modelVersion = modelVersions.get(roi.equipmentId);
       const compatible = !expectedVersion || !modelVersion || expectedVersion === modelVersion;
-      let status = "NO_DATA", measuredAt = null;
+      let status = "NO_DATA", measuredAt = null, alerts = EMPTY_ITEMS;
       if (compatible && isObservationRoi(roi)) {
         const rows = observationReadings(roiToObservationPoint(roi), model.sensors, readings, now);
         const state = observationStatus(rows);
+        alerts = roiAlarmCandidates(roi, rows, simulated.has(roi.id));
         status = state.level === "EMPTY" ? "NO_DATA" : state.level;
         measuredAt = rows.map((row) => row.measuredAt).filter(Boolean).sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
       } else if (compatible) {
@@ -243,23 +247,26 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
           .sort((a, b) => Date.parse(b.measuredAt) - Date.parse(a.measuredAt))[0];
         const result = getRoiReading(roi, reading, now);
         status = result.status;
+        alerts = surfaceAlarmCandidates(roi, result, simulated.has(roi.id));
         measuredAt = result.measuredAt;
       }
-      return { roi, status: ROI_STATUSES[status] ? status : "NO_DATA", measuredAt };
+      return { roi, status: ROI_STATUSES[status] ? status : "NO_DATA", measuredAt, alerts };
     });
-  }, [monitoring.readings, monitoring.rois, monitoring.now, liveConnected, live.snapshot?.measurements, live.now, simulationReadings, model.equipment, model.siteObjects, model.sensors, layout.equipmentAssetBindings]);
+  }, [monitoring.readings, monitoring.rois, monitoring.now, liveConnected, live.snapshot?.measurements, live.now, workspaceReadings, model.equipment, model.siteObjects, model.sensors, layout.equipmentAssetBindings]);
   const scopedRoiJudgements = equipmentContext || showEquipment
     ? roiJudgements.filter(({ roi }) => roi.equipmentId === activeEquipment?.id) : roiJudgements;
   const roiJudgementCounts = scopedRoiJudgements.reduce((counts, { status }) => {
     if (status === "NORMAL" || status === "WARNING" || status === "DANGER") counts[status] += 1;
     return counts;
   }, { NORMAL: 0, WARNING: 0, DANGER: 0 });
-  const roiJudgementAlerts = roiJudgements.filter(({ status }) => status === "WARNING" || status === "DANGER")
-    .filter(({ roi, status }) => !serverAlarms.some((alarm) => alarm.roiId === roi.id
-      && (status === "WARNING" || alarm.severity === "DANGER")))
-    .map(({ roi, status, measuredAt }) => ({ id: `roi-judgement:${roi.id}`, roiId: roi.id, equipmentId: roi.equipmentId,
-      name: roi.name, severity: status, occurredAt: measuredAt, message: "관심 영역 임계치 판정", dataSource: "ROI_JUDGEMENT" }));
-  const projectAlarms = { alarms: [...serverAlarms, ...roiJudgementAlerts], status: live.status, acknowledge: live.acknowledge };
+  const [alarmFeed, setAlarmFeed] = useState({ alarms: EMPTY_ITEMS });
+  if (alarmFeed.judgements !== roiJudgements || alarmFeed.server !== serverAlarms) {
+    const candidates = roiJudgements.flatMap((item) => item.alerts);
+    setAlarmFeed({ ...reconcileRoiAlarms(alarmFeed.events, candidates, serverAlarms),
+      judgements: roiJudgements, server: serverAlarms });
+  }
+  const projectAlarms = { alarms: alarmFeed.alarms, status: live.status, acknowledge: live.acknowledge };
+  const overviewAlarms = !hasMonitoringWorkspace && (alarmFeed.alarms.length > 0 || rightPanel === "ALARMS");
   const highRoiJudgements = roiJudgements.filter(({ status }) => status === "WARNING" || status === "DANGER")
     .sort((a, b) => (a.status === b.status ? SENSOR_NAME_ORDER.compare(a.roi.name ?? "", b.roi.name ?? "") : a.status === "DANGER" ? -1 : 1));
   const scopedHighRoiJudgements = highRoiJudgements.filter(({ roi }) => scopedRoiJudgements.some((item) => item.roi.id === roi.id));
@@ -429,7 +436,7 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
           {equipmentOverview ? <EquipmentObservationScene key="equipment-overview" overview equipmentList={overviewEquipment} terrainEnvironment={terrainEnvironment} gridSettings={layout.gridSettings ?? DEFAULT_GRID_SETTINGS}
             snapshotRequest={snapshotRequest} onSnapshot={setSnapshot} cameraMemory={viewerCameraMemory}
             theme={theme} onCameraControlsChange={setCameraControls} onZoomChange={setZoom} />
-            : showEquipment || equipmentDetail ? detailEquipment.length ? <MonitoringRoiWorkspace key={equipmentId ?? "world"} projectId={project.id} projectAlarms={projectAlarms} onSimulationReadingsChange={setSimulationReadings} initialRoi={roiTarget?.equipmentId === equipmentId ? roiTarget : null} activePanel={rightPanel} sharedPanelLayout onPanelChange={setRightPanel} equipmentList={detailEquipment} focusEquipmentId={equipmentId} selectedPartId={selectedPartId}
+            : showEquipment || equipmentDetail ? detailEquipment.length ? <MonitoringRoiWorkspace key={equipmentId ?? "world"} projectId={project.id} projectAlarms={projectAlarms} onWorkspaceReadingsChange={setWorkspaceReadings} initialRoi={roiTarget?.equipmentId === equipmentId ? roiTarget : null} activePanel={rightPanel} sharedPanelLayout onPanelChange={setRightPanel} equipmentList={detailEquipment} focusEquipmentId={equipmentId} selectedPartId={selectedPartId}
             animateEquipmentFocus preserveWorldOnSelection={!selectedPartId} focusSelectionVersion={treeSelection.version} cameraMemory={viewerCameraMemory}
             snapshotRequest={snapshotRequest} onSnapshot={setSnapshot}
             sensors={model.sensors} observationPoints={model.points} assetBindings={layout.equipmentAssetBindings ?? EMPTY_ITEMS}

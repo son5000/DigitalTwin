@@ -21,7 +21,7 @@ import { UltrasonicContext } from "../store/ultrasonicContext.js";
 import { viewerUltrasonicHotspots } from "../model/ultrasonicDirection.js";
 import { sensorProjectionFrame } from "../model/sensorProjection.js";
 import { isFreshFrame } from "../model/sensorFrameClock.js";
-import { cameraRegionTemperature, temperatureSummary } from "../model/thermalFrame.js";
+import { temperatureSummary } from "../model/thermalFrame.js";
 import { observationReadings, observationStatus } from "../model/observationReadings.js";
 import ObservationRoiFields from "./ObservationRoiFields";
 import InteractionGuide from "./InteractionGuide";
@@ -34,7 +34,7 @@ import ObservationCreationFields from "./ObservationCreationFields.jsx";
 import { getSensorCapabilities, normalizeObservationPoint } from "../model/equipmentDetailModel.js";
 import VirtualCameraViewport from "./VirtualCameraViewport.jsx";
 import { bindObservationMeasurements, thermalObservationIssue } from "../model/observationSource.js";
-import { observationContainsPosition } from "../model/observationGeometry.js";
+import { mergeRegionReadings, regionReadings, sampleRegionTemperature } from "../model/viewerRegionReadings.js";
 import { observationProfileIssue } from "../model/observationProfiles.js";
 import { captureObservationImage, cropObservationImageToRoi } from "../api/imageObservationAsset.js";
 
@@ -86,7 +86,7 @@ function RoiFields({ draft, setDraft }) {
   </>;
 }
 
-export default function MonitoringRoiWorkspace({ projectId: providedId, projectAlarms, activePanel, onPanelChange, onSimulationReadingsChange, sharedPanelLayout = false, editorMode = false, initialRoi = null, ...sceneProps }) {
+export default function MonitoringRoiWorkspace({ projectId: providedId, projectAlarms, activePanel, onPanelChange, onWorkspaceReadingsChange, sharedPanelLayout = false, editorMode = false, initialRoi = null, ...sceneProps }) {
   const [projectId] = useState(() => providedId || readProjects().activeId);
   const monitoring = useRoiMonitoring(projectId, { live: !editorMode });
   const { preview: queryPreview, shared } = monitoring;
@@ -101,10 +101,6 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
   const backendProject = Boolean(projectApiBase) && (!storedProject || storedProject.storageMode === "SERVER");
   const liveTelemetry = useEquipmentTelemetry(projectId, equipmentId, compatibleRois, editorMode || simulation.active || backendProject);
   const telemetry = simulation.telemetry ?? liveTelemetry;
-  useEffect(() => {
-    onSimulationReadingsChange?.(simulation.active ? telemetry.readings : EMPTY_READINGS);
-  }, [simulation.active, telemetry.readings, onSimulationReadingsChange]);
-  useEffect(() => () => onSimulationReadingsChange?.(EMPTY_READINGS), [onSimulationReadingsChange]);
   const projectionFrames = useSensorProjectionFrames(projectionSensors, editorMode, { live: !simulation.active });
   const { frames: editorFrames } = useContext(EditorVisionFrames);
   const localCamera = useRef(null);
@@ -118,7 +114,7 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
   const [audioRoiId, setAudioRoiId] = useState("");
   const [hiddenThermalCameraIds, setHiddenThermalCameraIds] = useState([]);
   const [thermalHistory, setThermalHistory] = useState({});
-  const [thermalRoiSample, setThermalRoiSample] = useState(null);
+  const [thermalSamples, setThermalSamples] = useState(() => new Map());
   const panel = activePanel === undefined ? localPanel : activePanel;
   const open = panel === "ROI", audioOpen = panel === "AUDIO";
   const dataOpen = ["AUDIO", "THERMAL", "ALARMS"].includes(panel);
@@ -171,13 +167,8 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
     : null, [liveSnapshot, equipment, sceneProps.sensors, model.version, telemetry.now]);
   const baseReadings = telemetry.status === "DISCONNECTED" ? monitoring.readings : telemetry.readings;
   const liveReadings = !simulation.active && ultrasonic?.status === "CONNECTED" ? ultrasonic.snapshot?.measurements : null;
-  const readings = useMemo(() => liveReadings?.length ? [...baseReadings, ...liveReadings] : baseReadings,
+  const receivedReadings = useMemo(() => liveReadings?.length ? [...baseReadings, ...liveReadings] : baseReadings,
     [liveReadings, baseReadings]);
-  const statuses = useMemo(() => Object.fromEntries(monitoring.rois.map((roi) => {
-    const status = isObservationRoi(roi) ? observationStatus(observationReadings(roiToObservationPoint(roi), sceneProps.sensors, compatibleRois.includes(roi) ? readings : [], telemetry.now)).level
-      : getRoiReading(roi, compatibleRois.includes(roi) ? readings.find((reading) => reading.roiId === roi.id) : null, telemetry.now).status;
-    return [roi.id, ROI_STATUSES[status] ? status : "NO_DATA"];
-  })), [monitoring.rois, compatibleRois, readings, telemetry.now, sceneProps.sensors]);
   const previewReading = preview?.signature === JSON.stringify(currentDraft) ? preview.reading : null;
   const reading = currentDraft ? getRoiReading(currentDraft, geometryChanged ? null : saved && !dirty ? readings.find((item) => item.roiId === currentDraft.id) : telemetry.demo && !telemetry.simulated ? { ...demoReading(currentDraft, telemetry.now), status: null } : previewReading, telemetry.now) : null;
   const demoFrameTime = Math.floor(telemetry.now / 5000) * 5000;
@@ -193,73 +184,63 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
     return [...layerData.textures, ...projectionFrames, ...editorFrames, ...simulation.thermalFrames.filter((frame) => !sampleIds.has(frame.bindingId))];
   }, [layerData.textures, projectionFrames, editorFrames, simulation.thermalFrames]);
   const sampledCameraId = roiCameraId(currentDraft);
-  const cameraSample = sampledCameraId ? cameraOverview : null;
-  const directSampleTextures = sampledCameraId ? null : textures;
+  const activeCamera = activeVirtualCameraId === cameraOverview?.cameraId ? cameraOverview : null;
+  const regionTargets = useMemo(() => {
+    const targets = new Set();
+    if (!editorMode && !simulation.active) {
+      for (const roi of compatibleRois) {
+        if (roi.equipmentId === equipmentId && hasThermalAnalysis(roi)
+          && roi.measurements.some((item) => item.rules?.length)) targets.add(roi);
+      }
+    }
+    if (currentDraft && !geometryChanged && hasThermalAnalysis(currentDraft)) targets.add(currentDraft);
+    return [...targets].map((roi) => ({ roi, point: roiToObservationPoint(roi) }));
+  }, [editorMode, simulation.active, compatibleRois, equipmentId, currentDraft, geometryChanged]);
   useEffect(() => {
-    if (!currentDraft || geometryChanged || !hasThermalAnalysis(currentDraft)) return undefined;
-    const point = roiToObservationPoint(currentDraft);
-    const cameraId = point.virtualCameraRegion?.cameraId;
-    if (cameraId && cameraSample?.cameraId !== cameraId) return undefined;
-    let attempts = 0, timer, active = true;
+    if (!regionTargets.length) return;
+    let timer, attempts = 0;
     const sample = () => {
-      if (!active) return;
-      let result;
-      if (cameraId) {
-        result = cameraRegionTemperature(cameraSample.temperature?.pixels, point.virtualCameraRegion.rect, point.thermalBinding?.sensorId);
-      } else {
-        result = viewerCamera.current?.temperatureForObservation(point);
-        if (result === undefined && attempts++ < 15) { timer = setTimeout(sample, 300); return; }
+      const samples = new Map();
+      let pending = false;
+      const hasGrid = textures.some((frame) => frame.temperatureGrid) || activeCamera?.temperature?.pixels;
+      for (const { roi, point } of regionTargets) {
+        const result = hasGrid ? sampleRegionTemperature(point, activeCamera, viewerCamera.current) : null;
+        if (result === undefined && attempts < 15) pending = true;
+        else samples.set(roi, result ?? null);
       }
-      setThermalRoiSample(result ? { roiId: point.id, revision: point.revision, ...result } : null);
+      if (pending) {
+        attempts++;
+        timer = setTimeout(sample, 300);
+        if (!samples.size) return;
+      }
+      setThermalSamples(samples);
     };
-    timer = setTimeout(sample, cameraId ? 16 : 0);
-    return () => { active = false; clearTimeout(timer); };
-  }, [currentDraft, geometryChanged, directSampleTextures, viewerCamera, cameraSample]);
-  const dashboardReadings = useMemo(() => {
-    if (!currentDraft || geometryChanged || !hasThermalAnalysis(currentDraft)) return readings;
-    const point = roiToObservationPoint(currentDraft);
-    const measurement = point.measurements.find((item) => item.metric === "GENERAL")
-      ?? point.measurements.find((item) => item.metric === "TEMPERATURE");
-    const thermalSensor = sceneProps.sensors?.find((sensor) => sensor.id === point.thermalBinding?.sensorId);
-    if (measurement.metric === "TEMPERATURE" && (!thermalSensor || thermalObservationIssue(point, equipment, sceneProps.sensors))) return readings;
-    const matches = (metric) => readings.some((item) => item.equipmentId === equipmentId
-      && (item.roiId === point.id || item.observationPointId === point.id)
-      && item.revision === (point.revision ?? 0) && item.measurementId === measurement.id
-      && item.metric === metric && isFreshMeasurement(item, telemetry.now));
-    const derived = [];
-    const sampledTemperature = thermalRoiSample?.roiId === point.id && thermalRoiSample.revision === point.revision && thermalRoiSample.summary;
-    if (sampledTemperature) {
-      const measuredAt = thermalRoiSample.sample ? new Date(telemetry.now).toISOString() : thermalRoiSample.measuredAt;
-      derived.push({ equipmentId, roiId: point.id, revision: point.revision, measurementId: measurement.id,
-        sensorId: connectionFor(thermalSensor, "THERMAL")?.serverSensorId, projectedTemperature: true,
-        metric: "TEMPERATURE", temperatureScope: "ROI", temperatureSummary: thermalRoiSample.summary,
-        temperatureScale: thermalRoiSample.temperatureScale,
-        value: thermalRoiSample.summary.average, sourceNames: thermalRoiSample.sources.map((source) => source.name),
-        measuredAt, staleAfterMs: 60000, quality: "GOOD", dataSource: thermalRoiSample.sample ? "SAMPLE" : "SERVER" });
-    }
-    if (measurement.metric === "GENERAL" && !matches("ultrasound.db")) {
-      // Located snapshot events may use a scan-slot frame and dBFS. They are
-      // display data, not equipment-local dB samples for an ROI calculation.
-      const nearby = telemetry.hotspots.filter((item) => item.equipmentId === equipmentId
-        && (!item.modelVersion || item.modelVersion === model.version)
-        && Number.isFinite(item.db) && isFreshMeasurement(item, telemetry.now)
-        && observationContainsPosition(point, item.position, item.radius));
-      const unique = [...new Map(nearby.map((item) => [item.id ?? JSON.stringify([item.position, item.db, item.measuredAt]), item])).values()];
-      const latest = unique.sort((a, b) => Date.parse(b.measuredAt) - Date.parse(a.measuredAt))[0];
-      if (latest) {
-        const averageDb = 10 * Math.log10(unique.reduce((sum, item) => sum + 10 ** (item.db / 10), 0) / unique.length);
-        derived.push({ equipmentId, roiId: point.id, revision: point.revision, measurementId: measurement.id,
-          metric: "ultrasound.db", value: averageDb, averageDb, aggregation: "SPATIAL_MEAN", sampleCount: unique.length,
-          spectrum: latest.spectrum ?? null, waveform: latest.waveform ?? null,
-          measuredAt: latest.measuredAt, staleAfterMs: latest.staleAfterMs,
-          quality: "GOOD", dataSource: latest.dataSource ?? "SERVER" });
-      }
-    }
-    const baseReadings = sampledTemperature ? readings.filter((item) => !(item.equipmentId === equipmentId
-      && (item.roiId === point.id || item.observationPointId === point.id)
-      && item.measurementId === measurement.id && item.metric === "TEMPERATURE")) : readings;
-    return derived.length ? [...baseReadings, ...derived] : baseReadings;
-  }, [currentDraft, geometryChanged, readings, thermalRoiSample, equipmentId, equipment, sceneProps.sensors, telemetry.now, telemetry.hotspots, model.version]);
+    timer = setTimeout(sample, 16);
+    return () => clearTimeout(timer);
+  }, [regionTargets, activeCamera, viewerCamera, textures]);
+  const derived = useMemo(() => regionTargets.flatMap(({ roi, point }) => {
+    const rows = regionReadings(point, thermalSamples.get(roi), sceneProps.sensors ?? EMPTY_SENSORS,
+      equipment, telemetry.hotspots, model.version, telemetry.now);
+    return rows.map((row) => ({ roi, row }));
+  }), [regionTargets, thermalSamples, sceneProps.sensors, equipment, telemetry.hotspots, telemetry.now, model.version]);
+  const savedReadings = useMemo(() => derived.filter(({ roi, row }) => compatibleRois.includes(roi)
+    && (!backendProject || row.dataSource !== "SAMPLE")).map(({ row }) => row), [derived, compatibleRois, backendProject]);
+  const readings = useMemo(() => mergeRegionReadings(receivedReadings, savedReadings, telemetry.now),
+    [receivedReadings, savedReadings, telemetry.now]);
+  const dashboardReadings = useMemo(() => mergeRegionReadings(receivedReadings,
+    derived.filter(({ roi }) => roi === currentDraft).map(({ row }) => row), telemetry.now),
+  [receivedReadings, derived, currentDraft, telemetry.now]);
+  useEffect(() => {
+    if (!onWorkspaceReadingsChange) return;
+    const rows = simulation.active ? telemetry.readings : [...telemetry.readings, ...savedReadings];
+    onWorkspaceReadingsChange(rows.length ? rows : EMPTY_READINGS);
+  }, [simulation.active, telemetry.readings, savedReadings, onWorkspaceReadingsChange]);
+  useEffect(() => () => onWorkspaceReadingsChange?.(EMPTY_READINGS), [onWorkspaceReadingsChange]);
+  const statuses = useMemo(() => Object.fromEntries(monitoring.rois.map((roi) => {
+    const status = isObservationRoi(roi) ? observationStatus(observationReadings(roiToObservationPoint(roi), sceneProps.sensors, compatibleRois.includes(roi) ? readings : [], telemetry.now)).level
+      : getRoiReading(roi, compatibleRois.includes(roi) ? readings.find((reading) => reading.roiId === roi.id) : null, telemetry.now).status;
+    return [roi.id, ROI_STATUSES[status] ? status : "NO_DATA"];
+  })), [monitoring.rois, compatibleRois, readings, telemetry.now, sceneProps.sensors]);
   const cameraThermalReadouts = useMemo(() => projectionSensors.filter((sensor) => getSensorCapabilities(sensor).includes("THERMAL")
     && (sensor.textureProjection?.equipmentId ?? sensor.equipmentIds?.[0]) === equipmentId)
     .map((sensor, index) => {
@@ -479,9 +460,7 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
   function selectCameraRoi(id) {
     if (!id) { replaceDraft(null); return; }
     const selected = rois.find((roi) => roi.id === id);
-    if (selected && currentDraft?.id !== id && replaceDraft(selected)) {
-      setThermalRoiSample({ roiId: id, revision: selected.observationPoint?.revision, pending: true });
-    }
+    if (selected && currentDraft?.id !== id) replaceDraft(selected);
   }
   function addCameraRoi(position, changes) {
     if (busy || !equipment) return null;
@@ -577,7 +556,7 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
     {!editorMode && equipment && <VirtualCameraViewport equipment={equipment} cameras={virtualCameras} roiSaving={busy}
       cameraController={viewerCamera} activeId={activeVirtualCameraId} onActiveChange={changeVirtualCamera} points={displayPoints} sensors={projectionSensors} onAdd={addCameraRoi}
       panelOpen={dataOpen || open || panel === "DETAIL"} selectedRoiId={currentDraft?.id} roiStatuses={statuses} onRoiSelect={selectCameraRoi} onEditSelectedRoi={editCurrentRoi} roiDetails={roiDetailContent}
-      roiLoading={Boolean(currentDraft && hasThermalAnalysis(currentDraft) && thermalRoiSample?.roiId === currentDraft.id && thermalRoiSample.pending)} roiEditing={editing}
+      roiLoading={Boolean(currentDraft && !geometryChanged && hasThermalAnalysis(currentDraft) && !thermalSamples.has(currentDraft))} roiEditing={editing}
       onViewReady={setCameraOverview}
       thermalAvailable={Boolean(availability.THERMAL)} thermalEnabled={virtualCameraThermal}
       onThermalChange={setVirtualCameraThermal} imageVersion={displayedImageVersion} />}

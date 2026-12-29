@@ -2,6 +2,7 @@ import { assertProjectId, isRecord, projectApiBase, projectRequest } from "./pro
 import { equipmentPath, monitoringApiBase, monitoringRequest } from "../../digitalTwin/editor/api/monitoringClient.js";
 import { connectionRows } from "../../digitalTwin/editor/model/sensorConnections.js";
 import { syncFrameClock } from "../../digitalTwin/editor/model/sensorFrameClock.js";
+import { alarmDescription } from "../../digitalTwin/editor/model/roiAlarms.js";
 
 export function equipmentMappingPath(projectId, equipmentId) {
   assertProjectId(projectId);
@@ -33,7 +34,7 @@ export async function loadEnclosureSnapshot(enclosureUid, viewType, projectId, e
   const result = isRecord(response?.data) ? response.data : response;
   if ((result?.enclosure && (!isRecord(result.enclosure) || result.enclosure.uid !== enclosureUid))
     || (result?.enclosureUid != null && result.enclosureUid !== enclosureUid) || !Array.isArray(result?.slots)
-    || (!Array.isArray(result?.observations) && !Array.isArray(result?.readings)) || !Array.isArray(result?.alarms)
+    || (!Array.isArray(result?.observations) && !Array.isArray(result?.readings)) || (result.alarms != null && !Array.isArray(result.alarms))
     || !Number.isFinite(Date.parse(result?.server_time))) {
     throw new Error("서버의 함체 스냅샷 형식을 확인해 주세요.");
   }
@@ -42,6 +43,15 @@ export async function loadEnclosureSnapshot(enclosureUid, viewType, projectId, e
     syncFrameClock(result.server_time, startedAt, Date.now());
   }
   return result;
+}
+
+export async function loadEquipmentAlarms(projectId, equipmentId, signal) {
+  const response = await monitoringRequest(`${equipmentPath(projectId, equipmentId)}/alarms`, { signal, cache: "no-store" });
+  const result = response?.data ?? response;
+  if (!Array.isArray(result?.alarms) || (result.equipmentId != null && result.equipmentId !== equipmentId)) {
+    throw new Error("서버의 설비 알림 목록을 확인해 주세요.");
+  }
+  return result.alarms;
 }
 
 export function viewerEventsUrl(base = projectApiBase) {
@@ -58,30 +68,56 @@ export function openViewerEvents() {
 const alarmLevels = { WARNING: "WARNING", MAJOR: "DANGER", CRITICAL: "DANGER", DANGER: "DANGER" };
 
 // A single enclosure alarm can occur in more than one camera snapshot.
-export function enclosureAlarms(equipmentId, snapshots) {
+export function enclosureAlarms(equipmentId, snapshots, alarmList = [], observationPoints = []) {
   const events = new Map();
-  for (const alarm of snapshots.flatMap((snapshot) => snapshot.alarms)) {
-    const severity = alarmLevels[alarm.severity];
-    if (!severity || !["OPEN", "ACKED"].includes(alarm.state)) continue;
+  const cleared = new Set();
+  const points = observationPoints.filter((point) => point.equipmentId === equipmentId);
+  for (const alarm of [...snapshots.flatMap((snapshot) => snapshot.alarms ?? []), ...alarmList]) {
+    if (!alarm || (alarm.equipmentId ?? alarm.equipment_id ?? equipmentId) !== equipmentId) continue;
     const serverId = alarm.id ?? alarm.alarm_id ?? alarm.alarmId;
     const occurredAt = alarm.occurred_at ?? alarm.occurredAt ?? alarm.opened_at ?? alarm.raised_at ?? alarm.time;
-    const roiId = alarm.roi_id ?? alarm.roiId;
+    const feId = alarm.feRoiId ?? alarm.fe_roi_id ?? alarm.roiId;
+    const serverRoiId = alarm.serverRoiId ?? alarm.server_roi_id ?? alarm.roi_id;
+    const point = points.find((item) => item.id === feId)
+      ?? points.find((item) => item.serverRoiId != null && String(item.serverRoiId) === String(serverRoiId ?? feId));
+    const roiId = point?.id ?? feId ?? serverRoiId;
+    const severity = alarmLevels[alarm.severity];
     const message = alarm.message ?? alarm.description ?? alarm.title;
     // A display key is never sent as a device alarm ID.
     const id = JSON.stringify([equipmentId, serverId == null ? [occurredAt, roiId, message, severity] : String(serverId)]);
-    if (events.get(id)?.acknowledgedAt) continue;
+    const state = alarm.state ?? alarm.status;
+    if (alarm.clearedAt || alarm.cleared_at || ["CLEARED", "CLOSED", "RESOLVED"].includes(state)) {
+      cleared.add(id);
+      events.delete(id);
+      continue;
+    }
+    // FE alarm rows can omit state and supply only occurredAt and acknowledgedAt.
+    if (!severity || cleared.has(id) || events.get(id)?.acknowledgedAt
+      || (state == null ? serverId == null || !Number.isFinite(Date.parse(occurredAt))
+        : !["OPEN", "ACTIVE", "ACKED", "ACKNOWLEDGED"].includes(state))) continue;
+    const measurementId = alarm.measurementId ?? alarm.measurement_id;
+    const item = point?.measurements?.find((m) => m.id === measurementId);
+    const rawMetric = alarm.rule?.metric ?? alarm.metric ?? item?.metric;
+    const temperatureStat = { "temperature.max": "max", "temperature.min": "min", "temperature.avg": "average" }[rawMetric];
+    const metric = temperatureStat ? "TEMPERATURE" : rawMetric;
+    const statistic = alarm.statistic ?? alarm.rule?.statistic ?? temperatureStat;
+    const detail = alarmDescription({ metric, statistic, name: item?.name,
+      value: alarm.value, displayValue: alarm.displayValue, unit: alarm.unit ?? (item?.unit || undefined),
+      threshold: alarm.threshold ?? alarm.rule?.threshold, operator: alarm.operator ?? alarm.rule?.operator });
     events.set(id, {
-      id, serverId, equipmentId, severity, occurredAt, roiId, message, dataSource: "ENCLOSURE",
-      name: alarm.name ?? alarm.roi_name ?? alarm.title,
-      acknowledgedAt: alarm.acknowledged_at ?? alarm.acked_at ?? alarm.acknowledgedAt ?? (alarm.state === "ACKED" ? true : null),
+      id, serverId, equipmentId, severity, occurredAt, roiId, message: message ?? detail, dataSource: "ENCLOSURE",
+      metric, statistic, measurementId, revision: alarm.roiRevision ?? alarm.roi_revision,
+      detail: detail && (alarm.threshold ?? alarm.rule?.threshold) != null ? detail : null,
+      name: point?.name ?? alarm.roi_name ?? alarm.name ?? alarm.title,
+      acknowledgedAt: alarm.acknowledged_at ?? alarm.acked_at ?? alarm.acknowledgedAt ?? (["ACKED", "ACKNOWLEDGED"].includes(state) ? true : null),
     });
   }
   return [...events.values()];
 }
 
-export function summarizeEnclosure(equipmentId, snapshots, sensorBindings) {
+export function summarizeEnclosure(equipmentId, snapshots, sensorBindings, alarmList, observationPoints) {
   const slots = snapshots.flatMap((item) => item.slots);
-  const alarms = enclosureAlarms(equipmentId, snapshots);
+  const alarms = enclosureAlarms(equipmentId, snapshots, alarmList, observationPoints);
   const observations = snapshots.flatMap((item) => [
     ...(Array.isArray(item.observations) ? item.observations : []),
     ...(Array.isArray(item.readings) ? item.readings : []),
@@ -155,7 +191,7 @@ export function normalizeEnclosureRoiMeasurements(equipmentId, snapshots, observ
         || !Number.isFinite(Date.parse(measuredAt))
         || typeof row.metric !== "string") continue;
       const measurement = (point.measurements ?? []).find((item) => String(item.id) === String(measurementId)
-        && item.metric === row.metric);
+        && (item.metric === row.metric || (item.metric === "GENERAL" && ["TEMPERATURE", "ultrasound.db"].includes(row.metric))));
       if (!measurement) continue;
       const key = JSON.stringify([point.id, measurement.id, row.metric, measuredAt, row.sensorId ?? row.sensor_id ?? null]);
       rows.set(key, { ...row, measuredAt, roiId: point.id, observationPointId: point.id, equipmentId,
