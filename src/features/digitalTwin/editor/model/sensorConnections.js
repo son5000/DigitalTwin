@@ -15,6 +15,11 @@ export function connectionFor(sensor, kind) {
   return sensor.capabilityConnections[kind] ?? identity();
 }
 
+export function isSyntheticUltrasonic(connection) {
+  return connection?.synthetic === true || connection?.dataSource === "SYNTHETIC"
+    || /^SYNTHETIC-ULTRASONIC-/i.test(String(connection?.serialNumber ?? "").trim());
+}
+
 export function connectionRows(sensor) {
   if (!sensor.capabilityConnections) return [sensor];
   return deviceCapabilities(sensor).map((kind) => ({

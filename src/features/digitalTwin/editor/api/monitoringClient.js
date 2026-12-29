@@ -131,16 +131,32 @@ export async function getSensorFrame(sensorId, signal, kind, onResponse) {
 }
 export const equipmentPath = (projectId, equipmentId) => `/projects/${encodeURIComponent(projectId)}/equipment/${encodeURIComponent(equipmentId)}`;
 export async function loadEquipmentTelemetry(projectId, equipmentId, signal) {
-  return validateTelemetry(await monitoringRequest(`${equipmentPath(projectId, equipmentId)}/monitoring`, { signal }), equipmentId);
+  const response = await monitoringRequest(`${equipmentPath(projectId, equipmentId)}/monitoring`, { signal });
+  return validateTelemetry(response?.data ?? response, equipmentId);
 }
+const audioErrors = {
+  AUDIO_MODEL_CONTEXT_UNVERIFIED: "서버에서 현재 3D 모델과 청취 좌표의 연결을 확인할 수 없습니다.",
+  AUDIO_ROI_DIRECTION_UNVERIFIED: "관심 영역에 초음파 수음 방향이 연결되지 않았습니다.",
+};
 export async function requestPointAudio(projectId, equipmentId, selection, sensorIds, signal) {
   const selectedSensorIds = [...new Set((sensorIds ?? []).map(String).filter((id) => id.trim()))];
   if (!selectedSensorIds.length) throw new Error("선택 공간에 연결된 초음파 센서가 없습니다.");
-  const result = await monitoringRequest(`${equipmentPath(projectId, equipmentId)}/audio`, {
-    method: "POST", body: JSON.stringify({ selection, sensorIds: selectedSensorIds }), signal,
-  });
-  if (result?.equipmentId !== equipmentId || !mediaUrl(result.url)) throw new Error("위치별 음원 응답 형식을 확인하세요.");
-  return result;
+  let response;
+  try {
+    response = await monitoringRequest(`${equipmentPath(projectId, equipmentId)}/audio`, {
+      method: "POST", body: JSON.stringify({ selection, sensorIds: selectedSensorIds }), signal,
+    });
+  } catch (error) {
+    if (Object.hasOwn(audioErrors, error.code)) {
+      error.message = audioErrors[error.code];
+      error.retryable = false;
+    }
+    throw error;
+  }
+  const result = response?.data ?? response;
+  const url = mediaUrl(result?.url);
+  if (result?.equipmentId !== equipmentId || !url) throw new Error("위치별 음원 응답 형식을 확인하세요.");
+  return { ...result, url };
 }
 export async function uploadRoiReferenceImage(projectId, equipmentId, roiId, measurementId, frame) {
   const asset = await textureAssetRepository.get(frame.textureAssetId);

@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { createSimulationSnapshot, createSimulationZones } from "../src/features/digitalTwin/editor/model/viewerSimulation.js";
 import { bindMonitoringLayers } from "../src/features/digitalTwin/editor/three/monitoringLayers.js";
 import { createSensorHeatmap } from "../src/features/digitalTwin/editor/three/sensorHeatmap.js";
+import { ultrasonicHotspots } from "../src/features/portal/projects/ultrasonicSources.js";
 
 const equipment = { id: "cabinet", dimensions: { width: 1, height: 2, depth: 1 } };
 const now = Date.now();
@@ -16,6 +17,31 @@ function simulate(host, sensors) {
     activeZoneIds: zones.map((zone) => zone.id), modelVersion: 1, measuredAt: new Date(now).toISOString(),
     sequence: 1, averageTemperature: 45, peakHz: 32000, levelDb: 68 }).hotspots;
 }
+
+test("server hotspot uses the equipment frame and sensor heatmap, then expires", () => {
+  const frame = { id: "cabinet-frame", version: 1, origin: [.1, 0, 0], rotation: [0, 0, 0] };
+  const host = { ...equipment, metadata: { coordinateFrame: frame } };
+  const object = new THREE.Group();
+  const point = { equipmentId: host.id, sensorId: "7", modelVersion: "geometry-a", representation: "ACTUAL",
+    measuredAt: new Date(now).toISOString(), quality: "GOOD", staleAfterMs: 3000, coordinateFrame: frame,
+    position: [.2, 1, .4], normal: [0, 0, 1] };
+  const hotspots = ultrasonicHotspots(host.id, { hotspots: [point, { ...point, modelVersion: "geometry-b" }] });
+  let time = now;
+  const layer = bindMonitoringLayers({
+    renderedEquipment: new Map([[host.id, { object, actual: new THREE.Group() }]]),
+    getSensors: () => [{ ...sensor, serverSensorId: "7" }],
+    getOptions: () => ({ equipmentId: host.id, equipment: host, model: { version: "geometry-a" }, now: time, hotspots }),
+  });
+  try {
+    layer.update();
+    assert.equal(object.children.length, 1);
+    assert.ok(Math.abs(object.children[0].position.x - .3) < 1e-6);
+    assert.equal(object.children[0].geometry.parameters.width, .2);
+    time += 4000;
+    layer.update();
+    assert.equal(object.children.length, 0);
+  } finally { layer.dispose(); }
+});
 
 test("simulation uses editor heatmap diameter and shader settings on both proxy and scan", () => {
   const sensors = [{ ...sensor, id: "other", equipmentIds: ["other"] }, { ...sensor, id: "vision", capabilities: ["VISION"] }, sensor];

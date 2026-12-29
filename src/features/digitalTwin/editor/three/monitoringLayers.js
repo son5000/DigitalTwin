@@ -30,7 +30,9 @@ export function bindMonitoringLayers({ renderedEquipment, getOptions, getSensors
         && record.modelVersion === options.model?.version && record.representation === representation);
       const mismatched = !valid.length && (records ?? []).some((record) => record.equipmentId === options.equipmentId && isFreshFrame(record, options.now) && (record.modelVersion !== options.model?.version || record.representation !== representation));
       const hotspots = (options.hotspots ?? []).filter((record) => record.equipmentId === options.equipmentId && isFreshMeasurement(record, options.now) && record.modelVersion === options.model?.version && record.representation === representation);
-      const next = JSON.stringify([model?.uuid, options.mode, options.continuousVision, options.opacity, valid, hotspots, sensors.map((sensor) => [sensor.id, connectionFor(sensor, "ULTRASONIC").serverSensorId, sensor.heatmap]), options.equipment?.metadata?.coordinateFrame, options.point, mismatched]);
+      // Expiry is checked above. A newer time for the same bearing need not reload UV textures.
+      const visibleHotspots = hotspots.map((item) => item.directionEstimate ? { ...item, measuredAt: undefined } : item);
+      const next = JSON.stringify([model?.uuid, options.mode, options.continuousVision, options.opacity, valid, visibleHotspots, sensors.map((sensor) => [sensor.id, connectionFor(sensor, "ULTRASONIC").serverSensorId, sensor.heatmap]), options.equipment?.metadata?.coordinateFrame, options.point, mismatched]);
       if (next === identity) return;
       identity = next; clear();
       if (!entry || !model) return;
@@ -59,6 +61,14 @@ export function bindMonitoringLayers({ renderedEquipment, getOptions, getSensors
           }
           const settings = sensor?.heatmap ?? (hotspot.dataSource === "SIMULATION" ? {} : { radius: hotspot.radius });
           const object = createSensorHeatmap(settings, position, normal);
+          if (hotspot.directionEstimate && Number.isFinite(hotspot.radiusLimit)) {
+            object.scale.setScalar(Math.min(1, 2 * hotspot.radiusLimit / object.geometry.parameters.width));
+            // The midpoint may be inside a dense scan. Keep the estimate visible
+            // from its own side without showing the rear cavity through the front.
+            object.material.depthTest = false;
+            if (hotspot.oneSided) object.material.side = THREE.FrontSide;
+            object.userData.directionEstimate = true;
+          }
           entry.object.add(object); overlays.push(object);
         } catch (error) { options.onLayerError?.(error.message); }
       }

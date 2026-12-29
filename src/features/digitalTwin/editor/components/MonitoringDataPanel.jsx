@@ -8,8 +8,8 @@ import { getEquipmentCoordinateFrame, modelToReference, modelToScanSlot, scanSlo
 import { roiAudioSelection } from "../model/roiMonitoring.js";
 import { isObservationRoi, roiToObservationPoint } from "../model/roiMonitoring.js";
 import { observationReadings } from "../model/observationReadings.js";
-import { referenceSpaceForModelPosition, referenceSpaces } from "../model/sensorReference.js";
-import { ultrasonicSensorsAtPosition } from "../model/ultrasonicListeningTarget.js";
+import { referenceSpaces } from "../model/sensorReference.js";
+import { listeningSensorIds, ultrasonicSensorsAtPosition } from "../model/ultrasonicListeningTarget.js";
 import { demoAudioBlob } from "../model/monitoringDemo.js";
 import ViewerThermalPreview from "./ViewerThermalPreview.jsx";
 import ViewerPanelCloseButton from "./ViewerPanelCloseButton.jsx";
@@ -31,11 +31,13 @@ function SensorSpectra({ equipmentId, sensorIds }) {
     if (!sample) return null;
     const name = source.name || `초음파 센서 ${source.sensorId}`;
     const fresh = live.status === "CONNECTED" && isFreshMeasurement(sample, live.now);
+    const directions = (source.directions ?? []).filter((item) => isFreshMeasurement(item, live.now));
     return <section className={styles.sensorSpectrum} key={source.sensorId} aria-label={`${name} 측정 결과`}>
       <div><strong>{name}</strong>
         {Number.isFinite(sample.value) && <b>{sample.value.toFixed(1)} <small>{sample.unit}</small></b>}
       </div>
       <time dateTime={sample.measuredAt}>{fresh ? "측정" : "이전 측정"} · {measuredTime(sample.measuredAt)}</time>
+      {fresh && directions.length > 0 && <small>{directions.every((d) => d.angleMeaning === "SOURCE_DOA") ? "음원 방향" : "스캔 방향"} {directions.map((d) => `${d.bearingDeg}°`).join(", ")} · 위치 추정</small>}
       <UltrasonicSpectrum reading={sample} />
     </section>;
   });
@@ -77,6 +79,7 @@ export default function MonitoringDataPanel({ section = "AUDIO", equipment, proj
   const [roiId, setRoiId] = useState("");
   const [audio, setAudio] = useState(null);
   const [listening, setListening] = useState(true);
+  const [retry, setRetry] = useState(0);
   const [volume, setVolume] = useState(.8);
   const [muted, setMuted] = useState(false);
   const [error, setError] = useState("");
@@ -107,22 +110,18 @@ export default function MonitoringDataPanel({ section = "AUDIO", equipment, proj
   const selection = useMemo(() => source === "ROI" ? selectedRoi ? roiAudioSelection(selectedRoi, equipment) : null : referencePoint, [source, selectedRoi, equipment, referencePoint]);
   const audioTargetPosition = source === "ROI" ? selectedRoi?.surface?.center : point?.position;
   const enclosureSpaces = useMemo(() => referenceSpaces(equipment), [equipment]);
-  const selectedSpace = audioTargetPosition ? referenceSpaceForModelPosition(equipment, {
-    x: Array.isArray(audioTargetPosition) ? audioTargetPosition[0] : audioTargetPosition.x,
-    y: Array.isArray(audioTargetPosition) ? audioTargetPosition[1] : audioTargetPosition.y,
-    z: Array.isArray(audioTargetPosition) ? audioTargetPosition[2] : audioTargetPosition.z,
-  }) : null;
   const audioSensors = useMemo(() => ultrasonicSensorsAtPosition(sensors, equipment, equipmentId, audioTargetPosition),
     [sensors, equipment, equipmentId, audioTargetPosition]);
-  const audioSensorIds = useMemo(() => [...new Set(audioSensors.map((sensor) => sensor.serverSensorId).filter(Boolean))], [audioSensors]);
+  const audioSensorIds = useMemo(() => listeningSensorIds(audioSensors), [audioSensors]);
   const pointKey = JSON.stringify([selection, equipmentId, audioSensorIds]);
   useEffect(() => {
     if (section !== "AUDIO" || !selection || !listening || telemetry.simulated) return;
     if (!audioSensorIds.length) {
       setAudio(null);
-      setError("선택 공간에 연결된 초음파 센서가 없습니다.");
+      setError("선택 공간에 청취 가능한 실물 초음파 센서가 없습니다.");
       return;
     }
+    setError("");
     const controller = new AbortController();
     let active = true, timer, lastRevision = "", retryDelay = 3000;
     const poll = async () => {
@@ -146,13 +145,14 @@ export default function MonitoringDataPanel({ section = "AUDIO", equipment, proj
       } catch (issue) {
         if (active && !controller.signal.aborted) {
           setError(issue.message);
-          retryDelay = Math.min(30000, retryDelay * 2);
+          retryDelay = issue.retryable === false ? 0 : Math.min(30000, retryDelay * 2);
+          if (!retryDelay) setAudio(null);
         }
-      } finally { if (active) timer = setTimeout(poll, retryDelay); }
+      } finally { if (active && retryDelay) timer = setTimeout(poll, retryDelay); }
     };
     queueMicrotask(() => { if (active) void poll(); });
     return () => { active = false; clearTimeout(timer); controller.abort(); queuedAudio.current = null; };
-  }, [section, selection, listening, projectId, equipmentId, model, pointKey, audioSensorIds, telemetry.simulated]);
+  }, [section, selection, listening, projectId, equipmentId, model, pointKey, audioSensorIds, telemetry.simulated, retry]);
   useEffect(() => {
     if (section !== "AUDIO" || !selection || !listening || !telemetry.simulated) return undefined;
     const url = URL.createObjectURL(demoAudioBlob());
@@ -216,14 +216,16 @@ export default function MonitoringDataPanel({ section = "AUDIO", equipment, proj
     {audioTargetPosition && !telemetry.simulated && <section className={styles.audioSensorList} aria-label="청취 공간 초음파 센서">
       <div className={styles.audioSensorListHeading}><strong>청취 공간 센서</strong><span>{audioSensors.length}개</span></div>
       {audioSensors.length ? <ul>{audioSensors.map((sensor) => <li key={sensor.id}>
-        <strong>{sensor.name}</strong>
+        <strong>{sensor.name}{sensor.synthetic && " · 시험용 (청취 제외)"}</strong>
         <small>{sensor.position.map((value, index) => `${["X", "Y", "Z"][index]} ${value.toFixed(2)}`).join(" · ")} m</small>
       </li>)}</ul> : <p className={styles.hint}>선택 공간에 배치된 초음파 센서가 없습니다.</p>}
     </section>}
     {source === "ROI" && Number.isFinite(audioReading?.value) && <div className={styles.audioSignal} role="status"><span>선택 영역의 초음파</span><strong>{audioReading.value.toFixed(1)} <small>{audioReading.unit}</small></strong><small>{audioReading.state?.label ?? "수신 중"}</small></div>}
     {source === "ROI" && audioReading?.spectrum && <UltrasonicSpectrum reading={audioReading} />}
     <div className={styles.audioPlayback}>
-      <button type="button" disabled={!selection} aria-pressed={listening} onClick={() => { if (listening) { setAudio(null); queuedAudio.current = null; setError(""); } setListening(!listening); }}>{listening ? "듣기 일시정지" : "듣기 재개"}</button>
+      {listening && error && !currentAudio && !telemetry.simulated
+        ? <button type="button" disabled={!selection || !audioSensorIds.length} onClick={() => setRetry((value) => value + 1)}>다시 요청</button>
+        : <button type="button" disabled={!selection} aria-pressed={listening} onClick={() => { if (listening) { setAudio(null); queuedAudio.current = null; setError(""); } setListening(!listening); }}>{listening ? "듣기 일시정지" : "듣기 재개"}</button>}
     </div>
     {selection && listening && !currentAudio && !error && <p className={styles.hint} role="status">새 음원을 기다리는 중입니다.</p>}
     {currentAudio && <AudioPlayer key={`${pointKey}:${currentAudio.sequence}`} audioRef={audioRef} autoPlay loop={telemetry.simulated} src={currentAudio.url} ariaLabel="선택 위치 음원" volume={volume} muted={muted} onVolumeChange={setVolume} onMutedChange={setMuted} onEnded={() => { setAudio(queuedAudio.current); queuedAudio.current = null; }} onCanPlay={(event) => { void event.currentTarget.play().catch((issue) => { if (issue.name === "NotAllowedError") setError("브라우저가 자동 재생을 차단했습니다. 재생 버튼을 눌러주세요."); }); }} onError={() => setError("음원을 재생할 수 없습니다. 서버의 오디오 형식을 확인하세요.")} />}

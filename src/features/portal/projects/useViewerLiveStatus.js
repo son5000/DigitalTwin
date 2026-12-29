@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { equipmentPath, monitoringRequest } from "../../digitalTwin/editor/api/monitoringClient.js";
 import { projectApiBase } from "./projectConfigurationApi.js";
-import { ultrasonicSources } from "./ultrasonicSources.js";
+import { ultrasonicHotspots, ultrasonicSources } from "./ultrasonicSources.js";
 import { reportCommunicationError } from "../viewer/viewerCommunication.js";
 import { getViewerEquipmentContext } from "../viewer/worldTreeModel.js";
 import { loadEnclosureSnapshot, loadEquipmentMapping, normalizeEnclosureRoiMeasurements, openViewerEvents, summarizeEnclosure } from "./projectViewerLiveApi.js";
@@ -20,7 +20,7 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
 
   useEffect(() => {
     if (!enabled || !projectId || !projectApiBase || !Number.isInteger(revision) || revision < 1) return;
-    let active = true, stream, reconnectTimer, pollTimer, requestVersion = 0;
+    let active = true, stream, reconnectTimer, pollTimer, requestVersion = 0, lastSnapshotAt = 0;
     const controller = new AbortController();
     const mappings = new Map(), snapshots = new Map(), eventSequences = new Map();
     const equipmentIds = [...equipmentNames.keys()];
@@ -34,12 +34,15 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
     };
     function report() {
       if (!active) return;
-      const equipment = [], sensors = [], alarms = [], audioSources = [];
+      const equipment = [], sensors = [], alarms = [], audioSources = [], hotspots = [];
       for (const equipmentId of equipmentIds) {
         const uid = mappings.get(equipmentId);
         const equipmentSnapshots = uid ? snapshots.get(equipmentId) ?? [] : [];
         const summary = summarizeEnclosure(equipmentId, equipmentSnapshots, sensorBindings);
         audioSources.push(...ultrasonicSources(equipmentId, uid, equipmentSnapshots, sensorBindings));
+        for (const snapshot of equipmentSnapshots) {
+          if (snapshot.view?.view_type === "ULTRASONIC") hotspots.push(...ultrasonicHotspots(equipmentId, snapshot));
+        }
         equipment.push(summary.equipment);
         sensors.push(...summary.sensors);
         for (const alarm of summary.alarms) {
@@ -53,7 +56,7 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
       });
       measurements.push(...audioSources.flatMap((source) => source.readings)
         .filter((reading) => reading.pointId && reading.measurementId && Number.isInteger(reading.revision)));
-      setState({ key, snapshot: { projectId, revision, generatedAt: new Date().toISOString(), equipment, sensors, alarms, audioSources, measurements },
+      setState({ key, snapshot: { projectId, revision, generatedAt: new Date().toISOString(), equipment, sensors, alarms, audioSources, measurements, hotspots },
         status: [...mappings.values()].some(Boolean) ? "CONNECTED" : "UNMAPPED", error: "", now: Date.now() });
     }
     async function refresh() {
@@ -62,11 +65,14 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
         const requests = equipmentIds.flatMap((equipmentId) => {
           const uid = mappings.get(equipmentId);
           if (!uid) return [];
-          return [...new Set(viewTypes(equipmentId))].map(async (type) => [equipmentId,
-            await loadEnclosureSnapshot(uid, type, projectId, equipmentId, controller.signal)]);
+          return [...new Set(viewTypes(equipmentId))].map(async (type) => {
+            const snapshot = await loadEnclosureSnapshot(uid, type, projectId, equipmentId, controller.signal);
+            return [equipmentId, { ...snapshot, view: { view_type: type, ...snapshot.view } }];
+          });
         });
         const entries = await Promise.all(requests);
         if (!active || version !== requestVersion) return;
+        lastSnapshotAt = Date.now();
         snapshots.clear();
         for (const [equipmentId, snapshot] of entries) snapshots.set(equipmentId, [...(snapshots.get(equipmentId) ?? []), snapshot]);
         report();
@@ -120,7 +126,12 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
       setState({ ...DISCONNECTED, key, status: "CONNECTING", now: Date.now() });
       void start();
     });
-    pollTimer = setInterval(() => { if ([...mappings.values()].some(Boolean)) void refresh(); else void start(); }, 15000);
+    // The device expires after 10 s. Avoid polling on top of fresh event updates.
+    const hasUltrasound = equipmentIds.some((id) => viewTypes(id).includes("ULTRASONIC"));
+    pollTimer = setInterval(() => {
+      if (hasUltrasound && Date.now() - lastSnapshotAt < 3000) return;
+      if ([...mappings.values()].some(Boolean)) void refresh(); else void start();
+    }, hasUltrasound ? 5000 : 15000);
     const clock = setInterval(() => { if (active) setState((current) => ({ ...current, now: Date.now() })); }, 3000);
     return () => { refreshRef.current = null; active = false; controller.abort(); stream?.close(); clearTimeout(reconnectTimer); clearInterval(pollTimer); clearInterval(clock); };
   }, [key, projectId, revision, enabled, equipmentNames, sensorBindings, observationPoints]);

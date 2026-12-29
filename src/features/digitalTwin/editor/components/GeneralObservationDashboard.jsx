@@ -243,7 +243,7 @@ export default function GeneralObservationDashboard({ roi, point, rows, sensors 
     if (overview || !monitoringApiBase || demo || !roi) return undefined;
     if (!audioSensorIds.length) {
       setAudio(null);
-      setError("선택 공간에 연결된 초음파 센서가 없습니다.");
+      setError("선택 공간에 청취 가능한 실물 초음파 센서가 없습니다.");
       return undefined;
     }
     const controller = new AbortController();
@@ -266,9 +266,10 @@ export default function GeneralObservationDashboard({ roi, point, rows, sensors 
       } catch (issue) {
         if (active && !controller.signal.aborted) {
           setError(issue.message);
-          retryDelay = Math.min(30000, retryDelay * 2);
+          retryDelay = issue.retryable === false ? 0 : Math.min(30000, retryDelay * 2);
+          if (!retryDelay) setAudio(null);
         }
-      } finally { if (active) timer = setTimeout(request, retryDelay); }
+      } finally { if (active && retryDelay) timer = setTimeout(request, retryDelay); }
     };
     void request();
     return () => { active = false; clearTimeout(timer); controller.abort(); queuedAudio.current = null; };

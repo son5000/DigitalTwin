@@ -2,11 +2,39 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import { listenStreamUrl, pcmBuffer, startListening } from "../src/features/digitalTwin/editor/api/ultrasonicListening.js";
-import { ultrasonicSources } from "../src/features/portal/projects/ultrasonicSources.js";
+import { ultrasonicHotspots, ultrasonicSources } from "../src/features/portal/projects/ultrasonicSources.js";
+import { listeningSensorIds, ultrasonicSensorIdsAtPosition, ultrasonicSensorsAtPosition } from "../src/features/digitalTwin/editor/model/ultrasonicListeningTarget.js";
 import { validateTelemetry } from "../src/features/digitalTwin/editor/model/monitoringContract.js";
 
 const source = { uid: "trial", sensorId: "6", slotId: "9" };
 const pcm = { encoding: "PCM_S16LE", sample_rate_hz: 16000, channels: 1 };
+
+test("3D 지점과 ROI 청취는 같은 공간의 실센서만 합성하고 시험 센서는 목록에 유지한다", () => {
+  const equipment = { id: "cab", enclosure: { enabled: true, width: 1, height: 2, depth: 1, thickness: .02 } };
+  const make = (id) => ({ id, equipmentIds: ["cab"], capabilities: ["ULTRASONIC"], mountMode: "EQUIPMENT",
+    serverSensorId: id, position: { x: 0, y: 1, z: .38 }, rotation: { x: 0, y: 0, z: 0 } });
+  const sample = { ...make("test"), capabilityConnections: { ULTRASONIC: {
+    serverSensorId: "6", serialNumber: "SYNTHETIC-ULTRASONIC-CM5-TRIAL-60S" } } };
+  const demo = { ...make("demo"), dataSource: "DEMO" };
+  const mixed = [sample, make("7"), make("8"), make("7"), demo, { ...make("9"), equipmentIds: ["other"] }];
+  const position = [0, 1, .38];
+  const placements = ultrasonicSensorsAtPosition(mixed, equipment, "cab", position);
+  assert.equal(placements.find(s => s.serverSensorId === "6").synthetic, true);
+  assert.deepEqual(listeningSensorIds(placements), ["7", "8"]);
+  assert.deepEqual(ultrasonicSensorIdsAtPosition(mixed, equipment, "cab", position), ["7", "8"]);
+  assert.deepEqual(ultrasonicSensorIdsAtPosition([sample, demo], equipment, "cab", position), []);
+});
+
+test("실측 FFT와 스캔 각도는 위치가 아니며 해당 설비의 명시적인 음원 좌표만 전달한다", () => {
+  const fft = { sensor_id: "7", level_db: -79.1, angle: 0, angleMeaning: "SCAN_OR_CONFIGURED_DIRECTION_NOT_SOURCE_DOA",
+    waveformUnavailableReason: "DEVICE_REPORTS_FFT_NOT_TIME_DOMAIN_PCM" };
+  const snapshot = { equipmentId: "A", observations: [fft] };
+  assert.deepEqual(ultrasonicHotspots("A", snapshot), []);
+  const point = { equipmentId: "A", sensorId: "7", position: [.71, 1.7, -.63], representation: "ACTUAL", modelVersion: "v1" };
+  snapshot.hotspots = [point, { ...point, synthetic: true }, { ...point, equipmentId: "B" }, { ...point, position: [0, null, 0] }];
+  assert.deepEqual(ultrasonicHotspots("A", snapshot), [point]);
+  assert.deepEqual(ultrasonicHotspots("B", snapshot), []);
+});
 function fixture() {
   const events = [], removed = [], started = [], sockets = [];
   const context = {
