@@ -14,8 +14,8 @@ function spectrumBins(spectrum) {
   const bins = Array.isArray(spectrum) ? spectrum : spectrum?.bins;
   if (!Array.isArray(bins)) return [];
   return bins.slice(0, 4096).map((bin) => ({
-    frequencyHz: Number(Array.isArray(bin) ? bin[0] : bin.frequencyHz),
-    levelDb: Number(Array.isArray(bin) ? bin[1] : bin.levelDb),
+    frequencyHz: Number((Array.isArray(bin) ? bin[0] : bin?.frequencyHz ?? bin?.frequency_hz) ?? NaN),
+    levelDb: Number((Array.isArray(bin) ? bin[1] : bin?.levelDb ?? bin?.level_db) ?? NaN),
   })).filter((bin) => Number.isFinite(bin.frequencyHz) && bin.frequencyHz >= 0
     && bin.frequencyHz <= MAX_FREQUENCY_HZ && Number.isFinite(bin.levelDb))
     .sort((a, b) => a.frequencyHz - b.frequencyHz);
@@ -72,7 +72,15 @@ function nearestSample(points, x) {
   return low && x - points[low - 1].x < points[low].x - x ? low - 1 : low;
 }
 
-function SignalChart({ series, spectrum = false, thresholds = [] }) {
+export function UltrasonicSpectrum({ reading }) {
+  const series = useMemo(() => spectrumSeries(reading?.spectrum), [reading?.spectrum]);
+  if (!series) return null;
+  return <div className={styles.ultrasound}>
+    <SignalChart spectrum series={series} levelUnit={reading.unit} />
+  </div>;
+}
+
+function SignalChart({ series, spectrum = false, thresholds = [], levelUnit = "dB" }) {
   const gradientId = useId().replaceAll(":", "");
   const [cursor, setCursor] = useState(null);
   const title = spectrum ? "FFT 그래프" : "신호 파형";
@@ -88,8 +96,8 @@ function SignalChart({ series, spectrum = false, thresholds = [] }) {
   const point = points[index];
   const marker = cursor !== null ? point : peak ?? (last === 0 ? point : null);
   const time = unit === "ms";
-  const range = spectrum ? `강도 (dB) · 0–${end} kHz` : `정규화 진폭 · ${time ? end.toFixed(2) + " ms" : "구간 (%)"}`;
-  const readout = spectrum ? `${point.x.toFixed(2)} kHz · ${point.y.toFixed(1)} dB`
+  const range = spectrum ? `강도 (${levelUnit}) · 0–${end} kHz` : `정규화 진폭 · ${time ? end.toFixed(2) + " ms" : "구간 (%)"}`;
+  const readout = spectrum ? `${point.x.toFixed(2)} kHz · ${point.y.toFixed(1)} ${levelUnit}`
     : `${point.x.toFixed(time ? 3 : 1)} ${unit} · ${point.y.toFixed(3)}`;
   const startX = 100 * points[0].x / end, endX = 100 * points[last].x / end;
 
@@ -108,7 +116,7 @@ function SignalChart({ series, spectrum = false, thresholds = [] }) {
   return <div className={styles.signalChart} data-spectrum={spectrum}>
     <div className={styles.chartHeading}>{heading}<span data-inspecting={cursor !== null}>{cursor === null ? range : readout}</span></div>
     <div className={styles.chart} role="group" aria-label={peak
-      ? `초음파 FFT 그래프, 0부터 ${end} kHz, 최대 신호 ${peak.x.toFixed(1)} kHz, ${peak.y.toFixed(1)} dB`
+      ? `초음파 FFT 그래프, 0부터 ${end} kHz, 최대 신호 ${peak.x.toFixed(1)} kHz, ${peak.y.toFixed(1)} ${levelUnit}`
       : `초음파 신호 파형, ${range}`}>
       <div className={styles.yAxis} aria-hidden="true">
         {(spectrum ? [max, (max + min) / 2, min] : ["+1", "0", "−1"]).map((tick) => <span key={tick}>{tick}</span>)}
@@ -225,6 +233,7 @@ export default function GeneralObservationDashboard({ roi, point, rows, sensors 
   const peak = spectrum?.peak;
   const waveform = waveformSeries(ultrasound?.waveform, peak ? peak.x * 1000 : undefined);
   const signalValue = ultrasound?.value;
+  const levelUnit = ultrasound?.unit ?? "dB";
   const audioSensorIds = useMemo(() => ultrasonicSensorIdsAtPosition(sensors, equipment, roi?.equipmentId, roi?.surface?.center),
     [sensors, equipment, roi]);
   const temperatureValueFor = (rule) => ({ max: maximum, average, min: minimum })[rule.statistic];
@@ -327,12 +336,12 @@ export default function GeneralObservationDashboard({ roi, point, rows, sensors 
       <dl className={styles.readouts}>
         <div className={styles.signalValue}>
           <dt>검출 데시벨</dt>
-          <dd data-empty={signalValue == null}>{signalValue == null ? "수신 대기" : <>{Number(signalValue).toFixed(1)} <small>dB</small></>}</dd>
+          <dd data-empty={signalValue == null}>{signalValue == null ? "수신 대기" : <>{Number(signalValue).toFixed(1)} <small>{levelUnit}</small></>}</dd>
         </div>
-        {peak && <div className={styles.peakValue}><dt>피크</dt><dd>{peak.x.toFixed(1)}<small>kHz</small>{" "}{Math.round(peak.y)}<small>dB</small></dd></div>}
+        {peak && <div className={styles.peakValue}><dt>피크</dt><dd>{peak.x.toFixed(1)}<small>kHz</small>{" "}{Math.round(peak.y)}<small>{levelUnit}</small></dd></div>}
       </dl>
       {ultrasound?.sourceNames?.length > 0 && <small className={styles.sourceNames}>{ultrasound.sourceNames.join(", ")}</small>}
-      <SignalChart spectrum series={spectrum} thresholds={ultrasoundRules} />
+      <SignalChart spectrum series={spectrum} thresholds={ultrasoundRules} levelUnit={levelUnit} />
       <ThresholdList rules={ultrasoundRules} valueFor={() => signalValue} nameFor={(rule) => rule.severity === "DANGER" ? "이상" : "요주의"} />
       <SignalChart series={waveform} />
       {!overview && <div ref={audioRowRef} className={styles.audioRow}>

@@ -201,7 +201,7 @@ test("server edits reuse verified original files and replace same-size file edit
     draft = JSON.parse(body);
     return Response.json({ data: { projectId: "server", revision: draft.baseRevision + 1 } });
   };
-  for (const change of ["name", "sensor", "model", "texture", "cover"]) {
+  for (const change of ["name", "sensor", "same-bytes", "model", "texture", "cover"]) {
     const saved = await loadEditableProject("server");
     projects.openRemoteProject("local", saved.layout, saved.revision, storage, "server", saved.sessionAssets);
     const next = structuredClone(saved.layout);
@@ -210,11 +210,15 @@ test("server edits reuse verified original files and replace same-size file edit
     assert.equal(hasProjectEdits(saved.layout, next), false);
     if (change === "name") next.name = "B";
     if (change === "sensor") next.sensorBindings[0].angle = 90;
+    if (change === "same-bytes") {
+      await textures.put({ ...assets.textures.at(-1), blob: new Blob(["abc"]) });
+      await equipment.put({ ...assets.equipment[0], files: [{ name: "a.obj", blob: new Blob(["original"]) }] });
+    }
     if (change === "model") await equipment.put({ ...assets.equipment[0], files: [{ name: "a.obj", blob: new Blob(["modified"]) }] });
     if (change === "texture") await textures.put({ ...assets.textures.at(-1), blob: new Blob(["xyz"]) });
     if (change === "cover") next.representativeImage = "data:image/png;base64,eHl6";
-    const reuse = change === "name" || change === "sensor";
-    if (reuse) {
+    const reuse = change === "name" || change === "sensor" || change === "same-bytes";
+    if (change === "name" || change === "sensor") {
       assert.equal(hasProjectEdits(saved.layout, next), true);
       assert.equal(hasProjectEdits(saved.layout, { ...next, name: "A", sensorBindings: saved.layout.sensorBindings }), false);
     }
@@ -229,6 +233,7 @@ test("server edits reuse verified original files and replace same-size file edit
     else assert.equal(draft.assetManifest[0].asset_id, "replacement");
     const confirmed = draft.assetManifest;
     const renamed = { ...next, name: "Second edit" };
+    if (change === "same-bytes") await textures.put({ ...assets.textures.at(-1), blob: new Blob(["abc"]) });
     session.updateSessionProject("local", { layout: renamed }, storage);
     writes.length = 0;
     await persistence.persistImportedProject("local", undefined, { storage, layout: renamed });

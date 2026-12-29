@@ -109,7 +109,7 @@ export default function SensorConnectionFields({ sensor, equipment, sensors, ass
       {ultrasound && <>
         <div><dt>초음파{ultrasound.synthetic && " · 합성 시험"}</dt><dd>
           {Number.isFinite(ultrasound.value) && (!ultrasound.quality || ultrasound.quality === "GOOD")
-            ? `${ultrasound.value.toFixed(1)} dB` : ultrasound.loading ? "불러오는 중…" : ultrasound.status === "UNMAPPED" ? "연결 정보 없음" : "측정값 없음"}
+            ? `${ultrasound.value.toFixed(1)} ${ultrasound.unit ?? "dB"}` : ultrasound.loading ? "불러오는 중…" : ultrasound.status === "UNMAPPED" ? "연결 정보 없음" : "측정값 없음"}
         </dd></div>
         {ultrasound.measuredAt && <div><dt>측정 시각</dt><dd>{new Date(ultrasound.measuredAt).toLocaleString("ko-KR", { hour12: false })}</dd></div>}
       </>}

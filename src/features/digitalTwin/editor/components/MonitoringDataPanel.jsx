@@ -1,6 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { requestPointAudio } from "../api/monitoringClient";
 import AudioPlayer from "./AudioPlayer.jsx";
+import { UltrasonicSpectrum } from "./GeneralObservationDashboard.jsx";
+import { UltrasonicContext } from "../store/ultrasonicContext.js";
+import { isFreshMeasurement } from "../model/monitoringContract.js";
 import { getEquipmentCoordinateFrame, modelToReference, modelToScanSlot, scanSlotForModelPosition, scanSlotFrame } from "../model/equipmentCoordinateFrame.js";
 import { roiAudioSelection } from "../model/roiMonitoring.js";
 import { isObservationRoi, roiToObservationPoint } from "../model/roiMonitoring.js";
@@ -14,6 +17,29 @@ import styles from "./MonitoringRoiWorkspace.module.css";
 
 const STATUS = { UNMAPPED: "설비·함체 매핑 필요", DISCONNECTED: "서버 미연결", CONNECTING: "연결 중", CONNECTED: "수신 중", RECONNECTING: "재연결 중", ERROR: "연결 오류", DEMO: "수신 중" };
 const measuredTime = (value) => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString("ko-KR") : "수신 전";
+
+function SensorSpectra({ equipmentId, sensorIds }) {
+  const live = useContext(UltrasonicContext);
+  const sources = live?.snapshot?.audioSources ?? [];
+  return sources.map((source) => {
+    if (source.equipmentId !== equipmentId || (sensorIds && !sensorIds.includes(String(source.sensorId)))) return null;
+    // Keep the FFT, level and timestamp from one sample, even when a newer row only has a level.
+    const sample = source.readings?.find(({ spectrum }) => {
+      const bins = Array.isArray(spectrum) ? spectrum : spectrum?.bins;
+      return Array.isArray(bins) && bins.length;
+    }) ?? source.readings?.[0];
+    if (!sample) return null;
+    const name = source.name || `초음파 센서 ${source.sensorId}`;
+    const fresh = live.status === "CONNECTED" && isFreshMeasurement(sample, live.now);
+    return <section className={styles.sensorSpectrum} key={source.sensorId} aria-label={`${name} 측정 결과`}>
+      <div><strong>{name}</strong>
+        {Number.isFinite(sample.value) && <b>{sample.value.toFixed(1)} <small>{sample.unit}</small></b>}
+      </div>
+      <time dateTime={sample.measuredAt}>{fresh ? "측정" : "이전 측정"} · {measuredTime(sample.measuredAt)}</time>
+      <UltrasonicSpectrum reading={sample} />
+    </section>;
+  });
+}
 
 function ThermalMetrics({ summary }) {
   if (!summary) return <p className={styles.hint}>온도 데이터 수신 대기</p>;
@@ -69,12 +95,6 @@ export default function MonitoringDataPanel({ section = "AUDIO", equipment, proj
   }, [detailCameraId, detailCamera]);
   const audioReading = selectedRoi && isObservationRoi(selectedRoi)
     ? observationReadings(roiToObservationPoint(selectedRoi), sensors, readings, telemetry.now).find((row) => row.metric === "ultrasound.db") : null;
-  const spectrum = Array.isArray(audioReading?.spectrum) ? audioReading.spectrum : audioReading?.spectrum?.bins ?? [];
-  const sampledSpectrum = spectrum.filter((_, index) => index % Math.max(1, Math.ceil(spectrum.length / 48)) === 0);
-  const spectrumTrace = sampledSpectrum.map((entry, index) => {
-    const level = Number(Array.isArray(entry) ? entry[1] : entry.levelDb);
-    return `${index ? "L" : "M"}${8 + index / Math.max(1, sampledSpectrum.length - 1) * 272},${94 - Math.min(100, Math.max(0, level)) * .8}`;
-  }).join(" ");
   const coordinateFrame = useMemo(() => getEquipmentCoordinateFrame(equipment), [equipment]);
   const referencePoint = useMemo(() => {
     if (!point) return point;
@@ -200,13 +220,14 @@ export default function MonitoringDataPanel({ section = "AUDIO", equipment, proj
         <small>{sensor.position.map((value, index) => `${["X", "Y", "Z"][index]} ${value.toFixed(2)}`).join(" · ")} m</small>
       </li>)}</ul> : <p className={styles.hint}>선택 공간에 배치된 초음파 센서가 없습니다.</p>}
     </section>}
-    {source === "ROI" && audioReading?.value !== null && audioReading?.value !== undefined && <div className={styles.audioSignal} role="status"><span>선택 영역의 초음파</span><strong>{audioReading.value.toFixed(1)} <small>dB</small></strong><small>{audioReading.state?.label ?? "수신 중"}</small></div>}
-    {source === "ROI" && sampledSpectrum.length > 1 && <div className={styles.audioSpectrum}><div><strong>주파수 분포</strong><small>0–100 kHz · dB</small></div><svg viewBox="0 0 288 112" role="img" aria-label={`초음파 FFT 주파수 분포, ${sampledSpectrum.length}개 구간`}><path d="M8 14 V94 H280" className={styles.audioSpectrumAxis} /><path d={spectrumTrace} className={styles.audioSpectrumTrace} /><text x="8" y="108">0</text><text x="280" y="108" textAnchor="end">100 kHz</text></svg></div>}
+    {source === "ROI" && Number.isFinite(audioReading?.value) && <div className={styles.audioSignal} role="status"><span>선택 영역의 초음파</span><strong>{audioReading.value.toFixed(1)} <small>{audioReading.unit}</small></strong><small>{audioReading.state?.label ?? "수신 중"}</small></div>}
+    {source === "ROI" && audioReading?.spectrum && <UltrasonicSpectrum reading={audioReading} />}
     <div className={styles.audioPlayback}>
       <button type="button" disabled={!selection} aria-pressed={listening} onClick={() => { if (listening) { setAudio(null); queuedAudio.current = null; setError(""); } setListening(!listening); }}>{listening ? "듣기 일시정지" : "듣기 재개"}</button>
     </div>
     {selection && listening && !currentAudio && !error && <p className={styles.hint} role="status">새 음원을 기다리는 중입니다.</p>}
     {currentAudio && <AudioPlayer key={`${pointKey}:${currentAudio.sequence}`} audioRef={audioRef} autoPlay loop={telemetry.simulated} src={currentAudio.url} ariaLabel="선택 위치 음원" volume={volume} muted={muted} onVolumeChange={setVolume} onMutedChange={setMuted} onEnded={() => { setAudio(queuedAudio.current); queuedAudio.current = null; }} onCanPlay={(event) => { void event.currentTarget.play().catch((issue) => { if (issue.name === "NotAllowedError") setError("브라우저가 자동 재생을 차단했습니다. 재생 버튼을 눌러주세요."); }); }} onError={() => setError("음원을 재생할 수 없습니다. 서버의 오디오 형식을 확인하세요.")} />}
+    {!telemetry.simulated && <SensorSpectra equipmentId={equipmentId} sensorIds={audioTargetPosition ? audioSensorIds : null} />}
     </>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {section === "ALARMS" && <>

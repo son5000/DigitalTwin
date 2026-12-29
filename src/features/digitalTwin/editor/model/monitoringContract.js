@@ -101,7 +101,9 @@ export function isFreshMeasurement(record, now = Date.now()) {
 
 export function validateTelemetry(input, equipmentId) {
   if (input?.equipmentId !== equipmentId) throw new Error("다른 설비의 관측 응답을 받았습니다.");
-  return { ...input, textures: Array.isArray(input.textures) ? input.textures : [], hotspots: Array.isArray(input.hotspots) ? input.hotspots : [],
+  const hotspots = Array.isArray(input.hotspots) ? input.hotspots.filter((item) =>
+    Array.isArray(item?.position) && item.position.length === 3 && item.position.every(Number.isFinite)) : [];
+  return { ...input, textures: Array.isArray(input.textures) ? input.textures : [], hotspots,
     readings: Array.isArray(input.readings) ? input.readings : [], alarms: Array.isArray(input.alarms) ? input.alarms : [] };
 }
 

@@ -2,6 +2,22 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { equipmentMappingPath, normalizeEnclosureRoiMeasurements, summarizeEnclosure, viewerEventsUrl } from "../src/features/portal/projects/projectViewerLiveApi.js";
 import { hasNewAlarm, pendingAlarms } from "../src/features/digitalTwin/editor/model/viewerAlarms.js";
+import { observationReadings } from "../src/features/digitalTwin/editor/model/observationReadings.js";
+
+test("LED HELD 품질은 현재 상태를 확정하지 않고 보류 사유와 마지막 유효값을 보존한다", () => {
+  const measurement = { id: "m", metric: "vision.ledState", sensorId: "led", analysisConfig: { detectionMode: "ON_OFF" } };
+  const point = { id: "p", equipmentId: "e", revision: 1, measurements: [measurement] };
+  const reading = { roiId: "p", measurementId: "m", metric: measurement.metric, sensorId: "4", revision: 1,
+    measuredAt: "2026-12-29T01:00:00Z", quality: "HELD", reason: "흐린 영상", lastValid: 0 };
+  const rows = normalizeEnclosureRoiMeasurements("e", [{ readings: [reading] }], [point]);
+  const [row] = observationReadings(point, [{ id: "led", serverSensorId: "4" }], rows, Date.parse(reading.measuredAt));
+  assert.equal(row.quality, "HELD");
+  assert.equal(row.resultStatus, "HELD");
+  assert.equal(row.value, null);
+  assert.equal(row.state.label, "판독 보류");
+  assert.equal(row.reason, reading.reason);
+  assert.equal(row.lastValid, 0);
+});
 
 test("경고 패널은 신규·상향 이벤트에 열리고 미확인 최고 등급만 강조한다", () => {
   const warning = { id: "a", severity: "WARNING" };

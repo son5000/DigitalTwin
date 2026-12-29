@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import { listenStreamUrl, pcmBuffer, startListening } from "../src/features/digitalTwin/editor/api/ultrasonicListening.js";
 import { ultrasonicSources } from "../src/features/portal/projects/ultrasonicSources.js";
+import { validateTelemetry } from "../src/features/digitalTwin/editor/model/monitoringContract.js";
 
 const source = { uid: "trial", sensorId: "6", slotId: "9" };
 const pcm = { encoding: "PCM_S16LE", sample_rate_hz: 16000, channels: 1 };
@@ -43,6 +44,29 @@ test("함체와 실제 센서 슬롯을 대조하고 합성 음원 및 0 dB를 �
   assert.equal(item.readings.length, 1);
   assert.equal(item.readings[0].value, 0);
   assert.equal(item.readings[0].roiId, undefined);
+});
+
+test("센서 FFT는 측정 시각과 단위, 파형 미제공 사유를 보존하고 위치를 추정하지 않는다", () => {
+  const bindings = ["6", "7"].map((id) => ({ name: id, equipmentIds: ["A"], capabilities: ["ULTRASONIC"], serverSensorId: id }));
+  const slots = [6, 7].map((sensor_id) => ({ sensor_id, slot_id: sensor_id + 10, sensor_type: "ULTRASONIC" }));
+  const reading = { sensorId: "6", slotId: "16", metric: "ultrasound.db", value: -23.4, unit: "dBFS",
+    waveformUnavailableReason: "FFT_ONLY", measuredAt: "2026-12-29T01:00:00Z", spectrum: { bins: [[20000, -24], [21000, -23]] } };
+  const [first, second] = ultrasonicSources("A", "test", [{ slots, readings: [
+    { ...reading, measuredAt: "2026-12-29T00:59:00Z" }, reading, { ...reading, sensorId: "7", slotId: "17", value: null },
+  ] }], bindings);
+  const latest = first.readings[0];
+  assert.equal(latest.unit, "dBFS");
+  assert.equal(latest.waveformUnavailableReason, "FFT_ONLY");
+  assert.equal(latest.measuredAt, reading.measuredAt);
+  assert.deepEqual(latest.spectrum, reading.spectrum);
+  assert.equal(latest.position, undefined);
+  assert.equal(latest.roiId, undefined);
+  assert.equal(first.hotspots, undefined);
+  assert.equal(second.readings.length, 1);
+  assert.equal(second.readings[0].value, null);
+  const located = { position: [0, 0, 0], db: 42 };
+  const telemetry = validateTelemetry({ equipmentId: "A", hotspots: [latest, { position: [0, null, 0] }, located] }, "A");
+  assert.deepEqual(telemetry.hotspots, [located]);
 });
 
 test("명시된 PCM 형식만 변환하며 외부 서버 연결과 잘못된 샘플을 차단한다", () => {

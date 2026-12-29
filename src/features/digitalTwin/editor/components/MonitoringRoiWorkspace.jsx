@@ -180,7 +180,7 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
     if (!telemetry.demo || !equipment) return { textures: telemetry.textures, hotspots: telemetry.hotspots };
     const bases = ["PROXY", "ACTUAL"].map((representation) => ({ equipmentId, modelVersion: model.version, representation, measuredAt: new Date(demoFrameTime).toISOString(), quality: "GOOD", staleAfterMs: 15000 }));
     return { textures: bases.flatMap((base) => ["VISION", "THERMAL"].map((kind) => ({ ...base, kind, mapping: "UV", url: demoFrame(kind) }))),
-      hotspots: bases.map((base) => ({ ...base, position: [0, (equipment.dimensions?.height ?? 1) * .55, (equipment.dimensions?.depth ?? 1) * .5], db: 65.4, radius: .08 })) };
+      hotspots: telemetry.hotspots };
   }, [telemetry.demo, telemetry.simulated, telemetry.textures, telemetry.hotspots, equipment, equipmentId, model.version, demoFrameTime]);
   const textures = useMemo(() => {
     const sampleIds = new Set(projectionFrames.filter((frame) => frame.sample && frame.kind === "THERMAL" && frame.temperatureGrid).map((frame) => frame.bindingId));

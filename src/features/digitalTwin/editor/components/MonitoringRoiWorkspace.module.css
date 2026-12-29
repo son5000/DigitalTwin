@@ -42,13 +42,11 @@
 .audioSignal strong { grid-row: span 2; font-size: 23px; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .audioSignal strong small { font-size: 11px; font-weight: 500; }
 .audioSignal > small { color: var(--roi-muted); }
-.audioSpectrum { display: grid; gap: 4px; }
-.audioSpectrum > div { display: flex; justify-content: space-between; gap: 8px; }
-.audioSpectrum small { color: var(--roi-muted); }
-.audioSpectrum svg { width: 100%; max-height: 116px; background: color-mix(in srgb, var(--roi-bg) 85%, var(--roi-border)); border-radius: 4px; }
-.audioSpectrum text { fill: var(--roi-muted); font-size: 10px; }
-.audioSpectrumAxis { fill: none; stroke: var(--roi-border); stroke-width: 1; }
-.audioSpectrumTrace { fill: none; stroke: var(--portal-blue, #3475e8); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sensorSpectrum { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; padding-block: 12px 4px; border-top: 1px solid var(--roi-border); font-variant-numeric: tabular-nums; }
+.sensorSpectrum > div:first-child { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; overflow-wrap: anywhere; }
+.sensorSpectrum strong { font-size: 14px; }
+.sensorSpectrum b { color: var(--viewer-accent, var(--portal-blue, #469beb)); font-size: 19px; }
+.sensorSpectrum small, .sensorSpectrum time { color: var(--roi-muted); font-size: 12px; font-weight: 500; }
 .thermalReadout { display: grid; gap: 10px; min-width: 0; padding: 12px; border: 1px solid var(--roi-border); border-radius: 7px; background: var(--portal-surface, var(--roi-bg)); }
 .thermalReadoutHeading { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
 .thermalReadoutHeading strong { min-width: 0; font-size: 13px; line-height: 1.35; }

@@ -73,7 +73,7 @@ function Player({ row, now, liveStatus }) {
   return <section className={styles.audioPlayback} aria-label={`${row.name} 초음파 센서 청취`}>
     <div className={styles.audioSensorHeading}><strong>{row.name}</strong><span role="status">{sensorStatus(row, liveStatus)}</span></div>
     <div className={styles.audioSignal}><span>센서 측정값</span>
-      {source && isFreshMeasurement(latest, now) ? <strong>{latest.value.toFixed(1)} <small>dB</small></strong> : <small>측정값 없음</small>}
+      {Number.isFinite(latest?.value) && isFreshMeasurement(latest, now) ? <strong>{latest.value.toFixed(1)} <small>{latest.unit}</small></strong> : <small>측정값 없음</small>}
     </div>
     {!canListen && <p className={styles.hint}>{row.serverSensorId ? "서버 청취 채널을 확인할 수 없습니다." : "센서 연결 설정이 없어 청취할 수 없습니다."}</p>}
     <button type="button" disabled={!canListen || status === "stopping"} aria-pressed={status !== "idle"} onClick={toggle}>

@@ -1,6 +1,7 @@
 import { assertProjectId } from "./projectConfigurationApi.js";
 import { collectProjectAssets, encodeProjectAssets } from "./projectBundle.js";
 import { decodeProjectArchive } from "./projectBundleFiles.js";
+import { sha256 } from "./assetTransfer.js";
 import { downloadNativeArchive, NATIVE_ASSET_KIND, prepareNativeUpload, uploadNativeAssetBundle, validateAssetManifest } from "./projectAssetTransport.js";
 import { loadDisplayAsset } from "./displayAssetApi.js";
 import { assertAssetsComplete, restoreAssetRecords, validateNativeAssets } from "./projectAssetRestore.js";
@@ -10,24 +11,28 @@ import { customAssetRepository } from "../../customAssets/storage/customAssetRep
 import { setRuntimeCustomAssets } from "../../customAssets/core/customAssetRegistry.js";
 import { restoreRepresentativeImages } from "./projectRepresentativeImages.js";
 
-// Blobs are immutable. Compare their identity as well as all record metadata,
-// so replacing a file with the same name, size or asset ID cannot reuse old bytes.
-const blobIds = new WeakMap();
-// Keep Blob identities in this session only, including during a draft retry.
+// Keep the verified file signature out of persisted draft checkpoints.
 const verifiedSignatures = new WeakMap();
 export const verifiedBundleSignature = (manifest) => verifiedSignatures.get(manifest);
-let nextBlobId = 0;
-function assetSignature(assets, representativeIds) {
-  return JSON.stringify(["equipment", "textures", "custom"].map((kind) =>
+async function assetSignature(assets, representativeIds, signal) {
+  const files = [];
+  const metadata = JSON.stringify(["equipment", "textures", "custom"].map((kind) =>
     [...assets[kind]].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0).map((asset) => {
       // Representative IDs are SHA-256(header + bytes), verified on restore and rebuilt on save.
       if (kind === "textures" && representativeIds.has(asset.id)) return asset.id;
       return asset;
-    })), (_, value) => {
-    if (!(value instanceof Blob)) return value;
-    if (!blobIds.has(value)) blobIds.set(value, ++nextBlobId);
-    return { blobIdentity: blobIds.get(value) };
+    })), (key, value) => {
+    if (key === "objectUrl") return undefined;
+    if (value instanceof Blob) return { file: files.push(value), type: value.type, size: value.size };
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      return Object.fromEntries(Object.keys(value).sort().map((name) => [name, value[name]]));
+    }
+    return value;
   });
+  // Hash in archive order, one file at a time. sha256 streams and caches immutable Blobs.
+  const hashes = [];
+  for (const file of files) hashes.push(await sha256(file, signal));
+  return metadata + ":" + hashes.join(":");
 }
 
 export async function uploadProjectAssets(projectId, layout, signal, { retry, onPrepared, images, serverBundle, onUpload } = {}) {
@@ -37,7 +42,7 @@ export async function uploadProjectAssets(projectId, layout, signal, { retry, on
   if (!upload) {
     const assets = await collectProjectAssets(layout, images);
     signal?.throwIfAborted();
-    const signature = images && assetSignature(assets, new Set(images.textures.map(({ id }) => id)));
+    const signature = images && await assetSignature(assets, new Set(images.textures.map(({ id }) => id)), signal);
     if (serverBundle?.projectId === projectId && signature && serverBundle.signature === signature) {
       verifiedSignatures.set(serverBundle.manifest, signature);
       return serverBundle.manifest;
@@ -108,7 +113,7 @@ export async function loadProjectAssets(projectId, revision, layout, signal, ass
     ? { equipment: assets.equipment, textures: assets.textures } : undefined;
   if (sessionAssets && nativeOnly) {
     const ids = new Set(assets.textures.filter(({ id }) => /^representative-image-[a-f0-9]{64}$/.test(id)).map(({ id }) => id));
-    sessionAssets.serverBundle = { projectId, revision, manifest: structuredClone(assetManifest), signature: assetSignature(assets, ids) };
+    sessionAssets.serverBundle = { projectId, revision, manifest: structuredClone(assetManifest), signature: await assetSignature(assets, ids, signal) };
   }
   if (!sessionAssets || assets.custom.length) {
     await restoreAssetRecords(sessionAssets ? { equipment: [], textures: [], custom: assets.custom } : assets,

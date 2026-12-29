@@ -5,7 +5,9 @@
 - 관측 기본 경로는 `/api/fe/v1/projects/{projectId}/equipment/{equipmentId}`다. 외부 프로젝트 ID를 우선하며 없으면 서버 프로젝트 ID를 사용한다.
 - 새 기준 사진은 `POST /roi-reference-assets`로 업로드한다. 응답 최상위의 `assetId`와 `url`을 기준 사진에 반영한 뒤 프로젝트 API의 `PUT /api/v1/projects/{serverProjectId}/draft`를 호출한다. 서버가 저장한 구성으로 판독 설정을 생성하므로 별도 ROI PUT은 보내지 않는다.
 - `GET /snapshot?view_type=VISION`의 `readings`와 `observations`를 확인한다. `serverRoiId`와 FE의 `roiId`를 구분하고 `measurementId`, `metric`, 정수 `revision`을 대조한다. 서버 ROI 매핑 전에는 명시적인 FE ID가 필요하다.
-- LED 보류 결과는 사유와 `lastValid`, `lastValidMeasuredAt`을 따로 표시한다. 마지막 유효값을 현재 판정에 사용하지 않는다.
+- LED의 `quality: "HELD"`는 서버 코드를 유지하고 판독 보류로 표시한다. 사유와 `lastValid`, `lastValidMeasuredAt`을 따로 표시하고 마지막 유효값을 현재 판정에 사용하지 않는다.
+- 초음파는 설비와 센서·슬롯이 일치하는 `audioSources[].readings`에서 FFT가 있는 최신 표본을 고른다. 그래프와 강도, 단위(`unit`), 측정 시각(`measuredAt`)은 한 표본에서 가져온다. 파형이 없을 때도 `waveformUnavailableReason`을 보존한다.
+- 센서 측정값만으로 음원 위치를 추정하지 않는다. `hotspots`의 `position`에 유효한 3차원 좌표가 있는 항목만 월드에 표시한다.
 - `POST /alarms/{alarmId}/acknowledge` 성공 시 확인을 기록한다. 409는 이미 해제된 알람으로 안내한다. [검증 범위와 설치 파일](../integration/development-journal-2026-12-29.md)
 
 ## 구현 범위

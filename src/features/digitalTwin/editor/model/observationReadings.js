@@ -11,7 +11,7 @@ const temperatureCache = new WeakMap();
 const freshReading = (reading, now) => reading.projectedTemperature ? isFreshFrame(reading, now) : isFreshMeasurement(reading, now);
 function heldReading(reading, now) {
   const status = String(reading?.resultStatus ?? reading?.result_status ?? reading?.status ?? reading?.quality ?? "").toUpperCase();
-  if (!["HOLD", "DEFERRED", "PENDING"].includes(status)) return false;
+  if (reading?.quality !== "HELD" && !["HELD", "HOLD", "DEFERRED", "PENDING"].includes(status)) return false;
   const measuredAt = Date.parse(reading?.measuredAt ?? reading?.measured_at);
   const maxAge = Math.min(60000, Math.max(1000, Number(reading?.staleAfterMs ?? reading?.stale_after_ms) || 15000));
   return Number.isFinite(measuredAt) && now - measuredAt >= -5000 && now - measuredAt <= maxAge;
@@ -43,8 +43,9 @@ function generalObservationReadings(point, item, readings, now, preview) {
   const thermal = latest("TEMPERATURE");
   const summary = roiTemperatures(thermal);
   const meanDb = Number.isFinite(ultrasound?.averageDb) ? ultrasound.averageDb : null;
-  return [row("ultrasound.db", meanDb !== null || ultrasound?.aggregation === "SPATIAL_MEAN" ? "평균 초음파" : "초음파", "dB", meanDb ?? ultrasound?.value, "ultrasound.db", null,
+  return [row("ultrasound.db", meanDb !== null || ultrasound?.aggregation === "SPATIAL_MEAN" ? "평균 초음파" : "초음파", ultrasound?.unit ?? "dB", meanDb ?? ultrasound?.value, "ultrasound.db", null,
     { spectrum: ultrasound?.spectrum ?? null, waveform: ultrasound?.waveform ?? null,
+      waveformUnavailableReason: ultrasound?.waveformUnavailableReason ?? null,
       measuredAt: ultrasound?.measuredAt ?? null, sourceNames: ultrasound?.sourceNames ?? [] }),
     ...[["max", "최고 온도"], ["min", "최저 온도"], ["average", "평균 온도"]]
       .map(([statistic, name]) => row(`TEMPERATURE:${statistic}`, name, "°C",
@@ -78,17 +79,18 @@ export function observationReadings(point, sensors = [], readings = [], now = Da
     }
     if (item.metric === "vision.ledState" && !preview) {
       const profile = item.analysisConfig ?? {};
-      if (ledDetectionMode(profile) === "ON_OFF") {
+      const onHold = heldReading(reading, now);
+      if (onHold || ledDetectionMode(profile) === "ON_OFF") {
         const receivedStateCode = reading?.stateCode ?? (typeof reading?.state === "string" ? reading.state : reading?.state?.code);
-        const stateCode = ["POWER_ON", "POWER_OFF"].includes(receivedStateCode) ? receivedStateCode
+        const stateCode = onHold ? null : ["POWER_ON", "POWER_OFF"].includes(receivedStateCode) ? receivedStateCode
           : reading?.value === 1 || reading?.value === "1" || reading?.value === true ? "POWER_ON"
             : reading?.value === 0 || reading?.value === "0" || reading?.value === false ? "POWER_OFF" : null;
         const stateConfig = stateCode ? profile.states?.[stateCode] : null;
         const level = stateCode ? stateConfig?.level ?? "IDLE" : "EMPTY";
-        const onHold = !stateCode && heldReading(reading, now);
         return { ...item, value: stateCode === "POWER_ON" ? 1 : stateCode === "POWER_OFF" ? 0 : null,
+          quality: reading?.quality ?? null,
           stateCode, displayValue: stateCode ? (stateCode === "POWER_ON" ? "켜짐" : "꺼짐") : null,
-          resultStatus: reading?.resultStatus ?? reading?.result_status ?? reading?.status ?? null,
+          resultStatus: reading?.resultStatus ?? reading?.result_status ?? reading?.status ?? (onHold ? reading.quality : null),
           measuredAt: reading?.measuredAt ?? reading?.measured_at ?? null,
           reason: (() => {
             const reason = reading?.reason ?? reading?.holdReason ?? reading?.hold_reason;

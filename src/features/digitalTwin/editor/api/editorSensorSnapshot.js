@@ -12,7 +12,7 @@ export async function loadEditorSensorSnapshot(key, signal, onResponse) {
     const source = ultrasonicSource(snapshot, equipmentId, uid, String(sensorId), synthetic);
     const latest = source?.readings[0];
     return { frame: { kind, sensorId, synthetic, status: source?.status ?? "UNMAPPED",
-      value: latest?.value, quality: latest?.quality, measuredAt: latest?.measuredAt } };
+      value: latest?.value, unit: latest?.unit, quality: latest?.quality, measuredAt: latest?.measuredAt } };
   }
   const frame = await getSensorFrame(sensorId, signal, kind, onResponse);
   if (frame.quality && frame.quality !== "GOOD") throw new Error("센서 데이터 상태를 확인하세요.");
