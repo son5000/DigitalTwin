@@ -1,4 +1,5 @@
 import { connectionFor } from "./sensorConnections.js";
+import { spatialUltrasound, ultrasoundUnit } from "./ultrasonicLevels.js";
 import { thermalObservationIssue } from "./observationSource.js";
 import { observationContainsPosition } from "./observationGeometry.js";
 import { isFreshMeasurement } from "./monitoringContract.js";
@@ -43,9 +44,9 @@ export function regionReadings(point, sample, sensors, equipment, hotspots, mode
   const unique = [...new Map(nearby.map((item) => [item.id ?? JSON.stringify([item.position, item.db, item.measuredAt]), item])).values()];
   const latest = unique.sort((a, b) => Date.parse(b.measuredAt) - Date.parse(a.measuredAt))[0];
   if (latest) {
-    const averageDb = 10 * Math.log10(unique.reduce((sum, item) => sum + 10 ** (item.db / 10), 0) / unique.length);
-    rows.push({ ...common, metric: "ultrasound.db", value: averageDb, averageDb, aggregation: "SPATIAL_MEAN",
-      sampleCount: unique.length, spectrum: latest.spectrum ?? null, waveform: latest.waveform ?? null,
+    const level = spatialUltrasound(unique, ultrasoundUnit(measurement), sensors);
+    rows.push({ ...common, metric: "ultrasound.db", ...level, aggregation: "SPATIAL_MEAN",
+      sampleCount: unique.length, waveform: latest.waveform ?? null,
       measuredAt: latest.measuredAt, staleAfterMs: latest.staleAfterMs, dataSource: latest.dataSource ?? "SERVER" });
   }
   return rows;

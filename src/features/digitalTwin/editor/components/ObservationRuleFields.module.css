@@ -2,6 +2,7 @@
 .heading { display: flex; min-width: 0; align-items: end; justify-content: space-between; gap: 6px; }
 .heading > span { align-self: center; min-width: 0; color: var(--color-text-subtle); font-size: 12px; line-height: 1.4; }
 .target { flex: 1; min-width: 0; }
+select.unitSelect[aria-label] { width: auto; min-width: 74px; margin-left: auto; font-size: 12px; }
 .fields { display: grid; min-width: 0; grid-template-columns: minmax(0, 1.2fr) repeat(2, minmax(0, 1fr)); gap: 6px; align-items: end; }
 .fields label, .target label { display: grid; min-width: 0; gap: 4px; color: var(--color-text-subtle); font-size: 12px; line-height: 1.4; }
 .fields input, .fields select, .target select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 34px; padding: 6px; border: 1px solid var(--color-border); border-radius: 4px; color: var(--color-heading); background: var(--color-surface); font: inherit; }

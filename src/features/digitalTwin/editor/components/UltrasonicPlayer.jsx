@@ -11,16 +11,26 @@ function listeningError(error) {
   return error.requestId ? `${message} (요청 ID ${error.requestId})` : message;
 }
 
-export default function UltrasonicPlayer({ equipmentId, sensor }) {
+export default function UltrasonicPlayer({ equipmentId, sensorIds, previewActive, onStart }) {
   const live = useContext(UltrasonicContext);
-  const source = live?.snapshot?.audioSources?.find((entry) => entry.equipmentId === equipmentId
-    && !entry.synthetic && !sensor?.synthetic && String(entry.sensorId) === sensor?.serverSensorId);
+  const [selected, setSelected] = useState("");
+  const sources = (live?.snapshot?.audioSources ?? []).filter((entry) => entry.equipmentId === equipmentId
+    && !entry.synthetic && entry.slotId && (!sensorIds || sensorIds.includes(String(entry.sensorId))));
+  if (!sources.length) return null;
+  const source = sources.find((entry) => String(entry.sensorId) === selected) ?? sources[0];
   const projectId = live?.snapshot?.projectId;
-  const key = JSON.stringify([projectId, equipmentId, sensor?.id, source?.sensorId, source?.slotId]);
-  return <Player key={key} source={source} projectId={projectId} />;
+  const key = JSON.stringify([projectId, equipmentId, source.sensorId, source.slotId]);
+  const name = (entry) => entry.name || `초음파 센서 ${entry.sensorId}`;
+  return <section className={styles.liveAudio} aria-label="초음파 실시간 청취">
+    {sources.length === 1 ? <strong>{name(source)}</strong>
+      : <label>실시간 청취 센서<select value={source.sensorId} onChange={(event) => setSelected(event.target.value)}>
+        {sources.map((entry) => <option key={entry.sensorId} value={entry.sensorId}>{name(entry)}</option>)}
+      </select></label>}
+    <Player key={key} source={source} projectId={projectId} previewActive={previewActive} onStart={onStart} />
+  </section>;
 }
 
-function Player({ source, projectId }) {
+function Player({ source, projectId, previewActive, onStart }) {
   const [status, setStatus] = useState("idle");
   const [error, setError] = useState("");
   const [volume, setVolume] = useState(.8);
@@ -41,10 +51,12 @@ function Player({ source, projectId }) {
     };
   }, []);
   useEffect(() => { player.current?.setVolume(muted ? 0 : volume); }, [volume, muted]);
+  useEffect(() => { if (previewActive) void player.current?.stop(); }, [previewActive]);
 
   function toggle() {
     if (player.current) { void player.current.stop(); return; }
     if (!canListen) return;
+    onStart();
     setGap(false);
     setError("");
     try {
@@ -63,7 +75,7 @@ function Player({ source, projectId }) {
       setError("이 브라우저에서 음원을 재생할 수 없습니다.");
     }
   }
-  return <section className={styles.audioPlayback} aria-label="초음파 실시간 청취">
+  return <div className={styles.audioPlayback}>
     <button type="button" disabled={(!canListen && status === "idle") || status === "stopping"} aria-pressed={status !== "idle"} onClick={toggle}>
       {{ idle: "실시간 청취", starting: "연결 취소", playing: "청취 중지", stopping: "종료 중" }[status]}
     </button>
@@ -71,10 +83,12 @@ function Player({ source, projectId }) {
       {disconnected ? "초음파 센서 연결 끊김" : "실물 센서의 청취 슬롯 확인 대기"}
     </p>}
     {gap && (status === "playing" || status === "starting") && <p className={styles.hint} role="status">일부 음원 누락</p>}
-    <label>볼륨 · {muted ? "음소거" : `${Math.round(volume * 100)}%`}
-      <input aria-label="초음파 볼륨" type="range" min="0" max="1" step="0.05" value={volume} onChange={(event) => setVolume(Number(event.target.value))} />
-    </label>
-    <button type="button" aria-pressed={muted} onClick={() => setMuted(!muted)}>{muted ? "음소거 해제" : "음소거"}</button>
+    {status === "playing" && <div className={styles.liveVolume}>
+      <label>볼륨 · {muted ? "음소거" : `${Math.round(volume * 100)}%`}
+        <input aria-label="초음파 볼륨" type="range" min="0" max="1" step="0.05" value={volume} onChange={(event) => setVolume(Number(event.target.value))} />
+      </label>
+      <button type="button" aria-pressed={muted} onClick={() => setMuted(!muted)}>{muted ? "음소거 해제" : "음소거"}</button>
+    </div>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
-  </section>;
+  </div>;
 }

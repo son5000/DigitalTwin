@@ -25,7 +25,7 @@ export async function viewerFetch(url, options = {}) {
     const response = await fetch(url, options);
     const missingMapping = response.status === 404 && /\/equipment-mappings(?:\?|$)/.test(String(url));
     // The audio panel handles spatial mapping conflicts and reports any playback failure.
-    const audioConflict = response.status === 409 && options.method === "POST" && /\/equipment\/[^/]+\/audio$/.test(String(url));
+    const audioConflict = response.status === 409 && options.method === "POST" && /\/equipment\/[^/]+\/audio(?:\/sessions)?$/.test(String(url));
     if (!response.ok && !missingMapping && !audioConflict) reportCommunicationError({ status: response.status }, options);
     return response;
   } catch (error) { reportCommunicationError(error, options); throw error; }

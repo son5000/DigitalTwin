@@ -4,11 +4,11 @@ import { loadEquipmentMapping, loadEnclosureSnapshot } from "../../../portal/pro
 import { ultrasonicHotspots, ultrasonicSource } from "../../../portal/projects/ultrasonicSources.js";
 
 export async function loadEditorSensorSnapshot(key, signal, onResponse) {
-  const [kind, sensorId, projectId, equipmentId, synthetic] = JSON.parse(key);
+  const [kind, sensorId, projectId, equipmentId, synthetic, serverProjectId] = JSON.parse(key);
   if (kind === "ULTRASONIC") {
     const uid = projectId && equipmentId && await loadEquipmentMapping(projectId, equipmentId, signal);
     if (!uid) return { frame: { kind, sensorId, synthetic, status: "UNMAPPED" } };
-    const snapshot = await loadEnclosureSnapshot(uid, kind, projectId, equipmentId, signal);
+    const snapshot = await loadEnclosureSnapshot(uid, kind, projectId, equipmentId, signal, serverProjectId);
     const source = ultrasonicSource(snapshot, equipmentId, uid, String(sensorId), synthetic);
     const latest = source?.readings[0];
     return { frame: { kind, sensorId, synthetic, status: source?.status ?? "UNMAPPED",
@@ -16,7 +16,7 @@ export async function loadEditorSensorSnapshot(key, signal, onResponse) {
       ultrasonicClockOffset: Date.parse(snapshot.server_time) - Date.now(),
       ultrasonicLocalization: snapshot.ultrasonicLocalization, hotspots: ultrasonicHotspots(equipmentId, snapshot),
       readings: source?.readings ?? [],
-      value: latest?.value, unit: latest?.unit, quality: latest?.quality, measuredAt: latest?.measuredAt } };
+      value: latest?.value, unit: latest?.unit, dbOffset: latest?.dbOffset, quality: latest?.quality, measuredAt: latest?.measuredAt } };
   }
   const frame = await getSensorFrame(sensorId, signal, kind, onResponse);
   if (frame.quality && frame.quality !== "GOOD") throw new Error("센서 데이터 상태를 확인하세요.");

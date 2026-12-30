@@ -102,7 +102,7 @@ test("server-managed GENERAL ROI writes the projected thermal binding and increm
     } };
   const prepare = (current) => prepareGeneralThermalMapping(current, controller, "cam");
   const save = (current) => repo.save(model.observationPointToRoi({ ...current, thermalBinding: prepare(current).binding }));
-  assert.match(prepare(point).message, /카메라 촬영 설정 확인 대기/);
+  assert.equal(prepare(point).message, "열화상 픽셀 영역 확인");
   const pixels = { coordinateSpace: "NATIVE_RAW_PIXEL_EDGES", width: 160, height: 120,
     calibrationRevision: 1714, polygon: [[12, 10], [12, 11], [11, 11], [11, 12], [10, 12], [10, 10]] };
   const first = await save(point);

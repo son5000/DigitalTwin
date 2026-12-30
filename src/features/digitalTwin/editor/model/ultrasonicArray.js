@@ -8,6 +8,8 @@ export function normalizeUltrasonicArray(value) {
     firstChannelSide: sides.includes(value?.firstChannelSide) ? value.firstChannelSide : sides[0],
     spaceKey: typeof value?.spaceKey === "string" && value.spaceKey ? value.spaceKey : "AUTO",
     groupName: typeof value?.groupName === "string" ? value.groupName : "",
+    ...(Number.isFinite(value?.dbOffset) && value.calibratedSensorId != null
+      ? { dbOffset: value.dbOffset, calibratedSensorId: String(value.calibratedSensorId) } : {}),
   };
 }
 

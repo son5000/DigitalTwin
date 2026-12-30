@@ -4,12 +4,13 @@ import { textureAssetRepository } from "../api/textureAssetRepository.js";
 import { viewerFetch } from "../../../portal/viewer/viewerCommunication.js";
 import { mediaUrl } from "../model/monitoringContract.js";
 import styles from "./ObservationProfileFields.module.css";
-import ObservationRuleFields, { ObservationRemoveButton } from "./ObservationRuleFields.jsx";
+import ObservationRuleFields, { ObservationRemoveButton, UltrasoundUnitSelect } from "./ObservationRuleFields.jsx";
+import { ULTRASOUND, ultrasoundUnit } from "../model/ultrasonicLevels.js";
 
 const chooseNumber = (value) => value === "" ? "" : Number(value);
 const LEVELS = [["NORMAL", "정상"], ["WARNING", "주의"], ["DANGER", "이상"]];
 const RULE_TARGETS = [
-  ["ultrasound.db", null, "초음파 (dB)"], ["TEMPERATURE", "max", "최고 온도 (℃)"],
+  [ULTRASOUND, null, "초음파"], ["TEMPERATURE", "max", "최고 온도 (℃)"],
   ["TEMPERATURE", "average", "평균 온도 (℃)"], ["TEMPERATURE", "min", "최저 온도 (℃)"],
 ];
 
@@ -58,12 +59,13 @@ function LedReferencePreview({ stateName, frame }) {
   </figure>;
 }
 
-export default function ObservationProfileFields({ point, item, onChange, onCaptureReference, captureBusy = false }) {
+export default function ObservationProfileFields({ point, item, sensors, equipment, onChange, onCaptureReference, captureBusy = false }) {
   const profile = item.analysisConfig ?? {};
   const updateProfile = (changes) => onChange({ analysisConfig: { schemaVersion: 1, ...profile, ...changes } });
   if (item.metric === "GENERAL") {
     const bands = profile.bands ?? DEFAULT_FREQUENCY_BANDS;
     const rules = item.rules ?? [];
+    const unit = ultrasoundUnit(item);
     const groups = [
       { metric: "ultrasound.db", title: "초음파 판정", statistic: null },
       { metric: "TEMPERATURE", title: "열화상 판정", statistic: "max" },
@@ -74,12 +76,17 @@ export default function ObservationProfileFields({ point, item, onChange, onCapt
       {groups.map((group) => {
         const entries = rules.map((rule, index) => ({ rule, index })).filter(({ rule }) => group.metric ? rule.metric === group.metric : !["ultrasound.db", "TEMPERATURE"].includes(rule.metric));
         return <section className={styles.ruleGroup} key={group.title} aria-label={group.title}>
-          <div className={styles.groupHeading}><strong>{group.title}</strong>{group.metric && <button type="button" aria-label={`${group.title} 기준 추가`} onClick={() => onChange({ rules: [...rules, { metric: group.metric, statistic: group.statistic, operator: "gte", threshold: "", severity: "WARNING" }] })}>기준 추가</button>}</div>
+          <div className={styles.groupHeading}><strong>{group.title}</strong>
+            {group.metric === ULTRASOUND && entries.length > 0 && <UltrasoundUnitSelect item={item} point={point} sensors={sensors} equipment={equipment} onChange={onChange} />}
+            {group.metric && <button type="button" aria-label={`${group.title} 기준 추가`} onClick={() => onChange({ rules: [...rules,
+              { metric: group.metric, statistic: group.statistic, operator: "gte", threshold: "", severity: "WARNING",
+                ...(group.metric === ULTRASOUND && { unit }) }] })}>기준 추가</button>}</div>
           {!entries.length && <p className={styles.note}>등록된 기준이 없습니다.</p>}
-          {entries.map(({ rule, index }) => <ObservationRuleFields key={index} rule={rule} index={index} unit={rule.metric === "TEMPERATURE" ? "℃" : rule.metric === "ultrasound.db" ? "dB" : ""} label="판정 기준" dangerLabel="이상"
+          {entries.map(({ rule, index }) => <ObservationRuleFields key={index} rule={rule} index={index} unit={rule.metric === "TEMPERATURE" ? "℃" : rule.metric === ULTRASOUND ? unit : ""} label="판정 기준" dangerLabel="이상"
             onChange={(changes) => updateRule(index, changes)} onRemove={() => onChange({ rules: rules.filter((_, i) => i !== index) })}
             target={<label><span>측정값</span><select aria-label={`판정 기준 ${index + 1} 항목`} value={`${rule.metric}:${rule.statistic ?? ""}`} onChange={(event) => {
-              const [metric, statistic] = event.target.value.split(":"); updateRule(index, { metric, statistic: statistic || null });
+              const [metric, statistic] = event.target.value.split(":");
+              updateRule(index, { metric, statistic: statistic || null, unit: metric === ULTRASOUND ? unit : undefined });
             }}>{RULE_TARGETS.map(([metric, statistic, label]) => <option key={`${metric}:${statistic}`} value={`${metric}:${statistic ?? ""}`}>{label}</option>)}</select></label>} />)}
         </section>;
       })}

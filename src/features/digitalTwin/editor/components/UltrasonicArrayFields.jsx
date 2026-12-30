@@ -8,6 +8,7 @@ const labels = { LEFT: "왼쪽", RIGHT: "오른쪽", TOP: "위쪽", BOTTOM: "아
 
 export default function UltrasonicArrayFields({ sensor, sensors, equipment, onChange }) {
   const array = normalizeUltrasonicArray(sensor.ultrasonicArray);
+  const sensorId = connectionFor(sensor, "ULTRASONIC")?.serverSensorId;
   const vertical = array.orientation === "VERTICAL";
   const sides = vertical ? ["TOP", "BOTTOM"] : ["LEFT", "RIGHT"];
   const reversed = array.firstChannelSide === sides[1];
@@ -47,6 +48,12 @@ export default function UltrasonicArrayFields({ sensor, sensors, equipment, onCh
         <div className={styles.help}>파란 띠가 1번입니다.</div>
       </div>
     </div>
+    {sensorId && <label className={styles.field}><span>0 dBFS 환산값 (dB)</span>
+      <input type="number" step="any" placeholder="보정값 미설정"
+        value={array.calibratedSensorId === String(sensorId) ? array.dbOffset ?? "" : ""}
+        onChange={(event) => update({ calibratedSensorId: String(sensorId),
+          dbOffset: event.target.value === "" ? undefined : event.target.valueAsNumber })} />
+    </label>}
     <label className={styles.field}><span>설치 공간</span>
       <select value={array.spaceKey} onChange={(event) => update({ spaceKey: event.target.value })}>
         {missing && <option value={array.spaceKey} disabled>공간 다시 선택</option>}

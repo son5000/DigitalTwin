@@ -6,6 +6,7 @@ import { isFreshFrame } from "./sensorFrameClock.js";
 import { parseTemperatureCsv, temperatureSummary } from "./thermalFrame.js";
 import { assessRules, generalRulesFor, LED_COLORS, ledDetectionMode, stateLabel, statePair } from "./observationProfiles.js";
 import { gaugeReadingState } from "./gaugeReadingState.js";
+import { ULTRASOUND, ultrasoundLevel, ultrasoundUnit } from "./ultrasonicLevels.js";
 
 const temperatureCache = new WeakMap();
 const freshReading = (reading, now) => reading.projectedTemperature ? isFreshFrame(reading, now) : isFreshMeasurement(reading, now);
@@ -30,7 +31,7 @@ function roiTemperatures(reading) {
   return temperatureCache.get(reading);
 }
 
-function generalObservationReadings(point, item, readings, now, preview) {
+function generalObservationReadings(point, item, readings, now, preview, sensors) {
   const matches = preview ? [] : readings.filter((reading) => (reading.roiId === point.id || reading.observationPointId === point.id)
     && reading.equipmentId === point.equipmentId && reading.revision === (point.revision ?? 0)
     && reading.measurementId === item.id && ["ultrasound.db", "TEMPERATURE"].includes(reading.metric)
@@ -52,7 +53,8 @@ function generalObservationReadings(point, item, readings, now, preview) {
     const mappingRequired = metric === "TEMPERATURE" && (hold?.geometryStatus === "MAPPING_REQUIRED"
       || (reason?.code ?? reasonLabel) === "THERMAL_ROI_MAPPING_REQUIRED");
     return { ...item, id: `${item.id}:${key}`, measurementId: item.id, metric, name, unit, statistic, value: number,
-      state: hold && number == null ? { level: "EMPTY", label: "판독 보류" } : assessRules(number, generalRulesFor(item, metric, statistic)),
+      state: hold && number == null ? { level: "EMPTY", label: "판독 보류" }
+        : extra.calibrationRequired && generalRulesFor(item, metric, statistic).length ? { level: "EMPTY", label: "환산 기준 필요" } : assessRules(number, generalRulesFor(item, metric, statistic)),
       preview: false, ...extra, ...(hold ? {
         resultStatus: "HELD", quality: hold.quality, geometryStatus: hold.geometryStatus,
         reason: reasonLabel,
@@ -64,8 +66,9 @@ function generalObservationReadings(point, item, readings, now, preview) {
   };
   const summary = roiTemperatures(thermal);
   const meanDb = Number.isFinite(ultrasound?.averageDb) ? ultrasound.averageDb : null;
-  return [row("ultrasound.db", meanDb !== null || ultrasound?.aggregation === "SPATIAL_MEAN" ? "평균 초음파" : "초음파", ultrasound?.unit ?? "dB", meanDb ?? ultrasound?.value, "ultrasound.db", null,
-    { spectrum: ultrasound?.spectrum ?? null, waveform: ultrasound?.waveform ?? null,
+  const level = ultrasoundLevel({ ...ultrasound, value: meanDb ?? ultrasound?.value }, ultrasoundUnit(item), sensors);
+  return [row(ULTRASOUND, meanDb !== null || ultrasound?.aggregation === "SPATIAL_MEAN" ? "평균 초음파" : "초음파", level.unit, level.value, ULTRASOUND, null,
+    { ...level, waveform: ultrasound?.waveform ?? null,
       waveformUnavailableReason: ultrasound?.waveformUnavailableReason ?? null,
       measuredAt: ultrasound?.measuredAt ?? null, sourceNames: ultrasound?.sourceNames ?? [] }),
     ...[["max", "최고 온도"], ["min", "최저 온도"], ["average", "평균 온도"]]
@@ -77,7 +80,7 @@ function generalObservationReadings(point, item, readings, now, preview) {
 
 export function observationReadings(point, sensors = [], readings = [], now = Date.now(), preview = false) {
   return normalizeObservationPoint(point).measurements.flatMap((item) => {
-    if (item.metric === "GENERAL") return generalObservationReadings(point, item, readings, now, preview);
+    if (item.metric === "GENERAL") return generalObservationReadings(point, item, readings, now, preview, sensors);
     const sensor = sensors.find((sensor) => sensor.id === item.sensorId);
     const connection = connectionFor(sensor, item.metric === "TEMPERATURE" ? "THERMAL" : item.metric === "ultrasound.db" ? "ULTRASONIC" : "VISION");
     const reading = readings.filter((reading) => (reading.roiId === point.id || reading.observationPointId === point.id)
@@ -138,6 +141,12 @@ export function observationReadings(point, sensors = [], readings = [], now = Da
       });
     }
     const value = preview ? item.previewValue : reading?.value;
+    if (item.metric === ULTRASOUND) {
+      const unit = ultrasoundUnit(item);
+      const level = ultrasoundLevel(preview ? { value, unit } : reading, unit, sensors);
+      const state = level.calibrationRequired && item.rules.length ? { level: "EMPTY", label: "환산 기준 필요" } : assessRules(level.value, item.rules);
+      return { ...item, ...level, state, measuredAt: reading?.measuredAt, preview };
+    }
     const state = getSensorReadingState(item, value);
     return { ...item, measuredAt: reading?.measuredAt, value: state.level === "EMPTY" ? null : Number(value), state, preview: preview && state.level !== "EMPTY" };
   });
@@ -160,6 +169,7 @@ export function observationStatus(rows) {
     const thermal = categoryState("TEMPERATURE");
     if (ultrasound.level === "DANGER" || thermal.level === "DANGER") return { level: "DANGER", label: "이상" };
     if (ultrasound.level === "WARNING" || thermal.level === "WARNING") return { level: "WARNING", label: "요주의" };
+    if (rows.some((row) => row.calibrationRequired && generalRulesFor(row, ULTRASOUND).length)) return ultrasound;
     if (ultrasound.level === "NORMAL" && thermal.level === "NORMAL") return { level: "NORMAL", label: "정상" };
     if (ultrasound.level === "IDLE" || thermal.level === "IDLE") return { level: "IDLE", label: "기준 미설정" };
     return { level: "EMPTY", label: "수신 대기" };

@@ -10,7 +10,8 @@ export default function EditorVisionProvider({ sensors, equipmentId, children })
   const snapshots = useSyncExternalStore(cache.subscribe, cache.getSnapshot);
   const project = activeSessionProject();
   const projectId = project?.externalProjectId || project?.serverProjectId;
-  const sources = useMemo(() => editorSensorSources(sensors, projectId), [sensors, projectId]);
+  const serverProjectId = project?.serverProjectId;
+  const sources = useMemo(() => editorSensorSources(sensors, projectId, serverProjectId), [sensors, projectId, serverProjectId]);
   const selected = useMemo(() => sources.filter((s) => equipmentId && s.equipmentId === equipmentId), [sources, equipmentId]);
   const localFrames = useSensorProjectionFrames(equipmentId ? sensors.filter((sensor) =>
     (sensor.textureProjection?.equipmentId ?? sensor.equipmentIds?.[0]) === equipmentId) : [], false, { live: false });

@@ -1,4 +1,5 @@
 import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ultrasoundLevel, ultrasoundUnit } from "../model/ultrasonicLevels.js";
 import AudioPlayer from "./AudioPlayer.jsx";
 import { monitoringApiBase } from "../api/monitoringClient.js";
 import { roiAudioSelection } from "../model/roiMonitoring.js";
@@ -45,10 +46,10 @@ function makeSeries(points, end, min, max, unit, peak = null) {
   return { points, end, min, max, unit, peak, path };
 }
 
-function spectrumSeries(input, thresholds = []) {
+function spectrumSeries(input, thresholds = [], shift = 0) {
   const bins = spectrumBins(input);
   if (!bins.length) return null;
-  const points = bins.map(({ frequencyHz, levelDb }) => ({ x: frequencyHz / 1000, y: levelDb }));
+  const points = bins.map(({ frequencyHz, levelDb }) => ({ x: frequencyHz / 1000, y: levelDb + shift }));
   const peak = points.reduce((a, b) => b.y > a.y ? b : a);
   const values = [...points.map(({ y }) => y), ...thresholds.filter(Number.isFinite)];
   const min = Math.floor(Math.min(...values) / 10) * 10;
@@ -75,10 +76,10 @@ function nearestSample(points, x) {
 }
 
 export function UltrasonicSpectrum({ reading }) {
-  const series = useMemo(() => spectrumSeries(reading?.spectrum), [reading?.spectrum]);
+  const series = useMemo(() => spectrumSeries(reading?.spectrum, [], reading?.spectrumShift), [reading?.spectrum, reading?.spectrumShift]);
   if (!series) return null;
   return <div className={styles.ultrasound}>
-    <SignalChart spectrum series={series} levelUnit={reading.unit} />
+    <SignalChart spectrum series={series} levelUnit={reading.spectrumUnit ?? reading.unit} />
   </div>;
 }
 
@@ -223,17 +224,19 @@ export default function GeneralObservationDashboard({ roi, point, rows, sensors 
     [overview, demo, roi, equipment]);
   const { audio, error, playerProps } = useListeningAudio({
     enabled: !overview && (demo ? roiReading?.value != null : Boolean(monitoringApiBase && selection)),
-    demo, projectId, equipmentId: roi?.equipmentId, selection, model, sensorIds: audioSensorIds,
+    demo, projectId: live?.snapshot?.projectId || projectId, equipmentId: roi?.equipmentId, selection, model, sensorIds: audioSensorIds,
   });
   // A sensor spectrum is a reference, never an input to the ROI's alarm rules.
   const source = !demo && !overview && audioSensorIds.length === 1
     && live?.snapshot?.audioSources?.find((entry) => !entry.synthetic && entry.equipmentId === roi?.equipmentId
       && String(entry.sensorId) === audioSensorIds[0]);
-  const reference = !roiReading?.spectrum && !Number.isFinite(roiReading?.value)
+  const reference = !roiReading?.calibrationRequired && !roiReading?.spectrum && !Number.isFinite(roiReading?.value)
     && source?.readings?.find((entry) => !entry.roiId && !entry.pointId && entry.quality === "GOOD"
       && (entry.spectrum?.bins ?? entry.spectrum)?.length);
-  const ultrasound = reference || roiReading;
-  const ultrasoundRules = reference ? [] : configuredRules.filter((rule) => rule.metric === "ultrasound.db");
+  const ultrasound = reference ? { ...reference, ...ultrasoundLevel(reference, ultrasoundUnit(item), sensors) } : roiReading;
+  const limits = configuredRules.filter((rule) => rule.metric === "ultrasound.db");
+  const ultrasoundRules = reference || ultrasound?.calibrationRequired ? [] : limits;
+  const graphRules = ultrasound?.spectrumUnit && ultrasound.spectrumUnit !== ultrasoundUnit(item) ? [] : ultrasoundRules;
   const temperatures = Object.fromEntries(rows.filter((entry) => entry.metric === "TEMPERATURE")
     .map((entry) => [entry.id.split(":").at(-1), entry]));
   const minimum = temperatures.min?.value, average = temperatures.average?.value, maximum = temperatures.max?.value;
@@ -252,12 +255,13 @@ export default function GeneralObservationDashboard({ roi, point, rows, sensors 
   const temperatureScale = { min: scaleRange?.min ?? minimum, max: scaleRange?.max ?? maximum,
     palette: reportedScale?.palette ?? projection?.palette ?? "JET" };
   const thermalGradient = temperatureGradient(minimum, maximum, temperatureScale);
-  const spectrum = spectrumSeries(ultrasound?.spectrum, ultrasoundRules.map((rule) => rule.threshold));
+  const spectrum = spectrumSeries(ultrasound?.spectrum, graphRules.map((rule) => rule.threshold), ultrasound?.spectrumShift);
   const peak = spectrum?.peak;
   const waveform = waveformSeries(ultrasound?.waveform, peak ? peak.x * 1000 : undefined);
   const playbackWave = !waveform && audio?.waveform ? waveformSeries(audio.waveform) : null;
   const signalValue = ultrasound?.value;
   const levelUnit = ultrasound?.unit ?? "dB";
+  const spectrumUnit = ultrasound?.spectrumUnit ?? levelUnit;
   const temperatureValueFor = (rule) => ({ max: maximum, average, min: minimum })[rule.statistic];
   const latestMeasurement = [ultrasound?.measuredAt, temperatures.min?.measuredAt, temperatures.average?.measuredAt, temperatures.max?.measuredAt]
     .reduce((latest, value) => Number.isFinite(Date.parse(value)) && (!latest || Date.parse(value) > Date.parse(latest)) ? value : latest, null);
@@ -315,15 +319,16 @@ export default function GeneralObservationDashboard({ roi, point, rows, sensors 
       <dl className={styles.readouts}>
         <div className={styles.signalValue}>
           <dt>검출 데시벨</dt>
-          <dd data-empty={signalValue == null}>{signalValue == null ? ultrasound?.state?.label ?? "수신 대기" : <>{Number(signalValue).toFixed(1)} <small>{levelUnit}</small></>}</dd>
+          <dd data-empty={signalValue == null}>{signalValue == null ? ultrasound?.calibrationRequired ? "환산 기준 필요" : ultrasound?.state?.label ?? "수신 대기" : <>{Number(signalValue).toFixed(1)} <small>{levelUnit}</small></>}</dd>
         </div>
-        {peak && <div className={styles.peakValue}><dt>피크</dt><dd>{peak.x.toFixed(1)}<small>kHz</small>{" "}{Math.round(peak.y)}<small>{levelUnit}</small></dd></div>}
+        {peak && <div className={styles.peakValue}><dt>피크</dt><dd>{peak.x.toFixed(1)}<small>kHz</small>{" "}{Math.round(peak.y)}<small>{spectrumUnit}</small></dd></div>}
       </dl>
+      {roiReading?.calibrationRequired && limits.length > 0 && <small className={styles.hold} role="status">초음파 판정 보류 · {ultrasoundUnit(item)} 환산 기준 필요</small>}
       {reference && <small className={styles.sourceNames}>
         {source.name || `센서 ${source.sensorId}`} · {live.status === "CONNECTED" && isFreshMeasurement(reference, live.now) ? "센서 측정" : "이전 센서 측정"} · {new Date(reference.measuredAt).toLocaleTimeString("ko-KR")}
       </small>}
       {ultrasound?.sourceNames?.length > 0 && <small className={styles.sourceNames}>{ultrasound.sourceNames.join(", ")}</small>}
-      <SignalChart spectrum series={spectrum} thresholds={ultrasoundRules} levelUnit={levelUnit} />
+      <SignalChart spectrum series={spectrum} thresholds={graphRules} levelUnit={spectrumUnit} />
       <ThresholdList rules={ultrasoundRules} valueFor={() => signalValue} nameFor={(rule) => rule.severity === "DANGER" ? "이상" : "요주의"} />
       <SignalChart series={waveform || playbackWave} playback={Boolean(playbackWave)} />
       {!overview && <div ref={audioRowRef} className={styles.audioRow}>

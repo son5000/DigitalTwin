@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import styles from "./ViewerLoadingScreen.module.css";
 
-export default function ViewerLoadingScreen({ loading, projectName, projectLoading = false }) {
+export default function ViewerLoadingScreen({ loading, projectName, projectLoading = false, onDismiss }) {
   const progress = useSyncExternalStore(loading.subscribe, loading.read, loading.read);
   const detail = projectLoading ? "프로젝트 화면을 준비하고 있습니다." : "잠시만 기다려 주세요.";
   const [dismissed, setDismissed] = useState(null);
@@ -13,6 +13,9 @@ export default function ViewerLoadingScreen({ loading, projectName, projectLoadi
     });
     return () => cancelAnimationFrame(frame);
   }, [loading, progress]);
+  useEffect(() => {
+    if (dismissed === loading) onDismiss?.();
+  }, [dismissed, loading, onDismiss]);
   if (dismissed === loading) return null;
 
   return <div className={styles.backdrop} role="status" aria-live="polite" aria-busy="true">

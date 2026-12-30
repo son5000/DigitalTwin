@@ -79,7 +79,8 @@ export function ultrasonicSource(snapshot, equipmentId, uid, sensorId, synthetic
     const pointId = observation.roi_id ?? observation.serverRoiId ?? observation.feRoiId ?? observation.roiId ?? observation.observationPointId;
     return [{ equipmentId, sensorId, pointId, roiId: pointId, revision: observation.revision,
       measurementId: observation.measurement_id ?? observation.measurementId, metric: "ultrasound.db",
-      value: Number.isFinite(value) ? value : null, unit: observation.unit ?? "dB", quality: observation.quality, measuredAt,
+      value: Number.isFinite(value) ? value : null, unit: observation.unit ?? observation.spectrum?.levelUnit ?? "dB", quality: observation.quality, measuredAt,
+      dbOffset: observation.dbOffset ?? observation.db_offset,
       staleAfterMs,
       waveformUnavailableReason: observation.waveformUnavailableReason ?? observation.waveform_unavailable_reason ?? null,
       dataSource: "SERVER", synthetic, spectrum: observation.spectrum, waveform: observation.waveform }];

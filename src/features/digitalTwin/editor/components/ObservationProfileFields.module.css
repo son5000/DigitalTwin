@@ -7,7 +7,7 @@
 .sectionTitle small, .note { margin: 0; color: var(--color-text-subtle); font-size: 12px; line-height: 1.45; }
 .gaugeGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .ruleGroup, .frequencyBody { display: grid; min-width: 0; gap: 8px; }
-.groupHeading { display: flex; min-width: 0; justify-content: space-between; align-items: center; gap: 6px; }
+.groupHeading { display: flex; flex-wrap: wrap; min-width: 0; justify-content: space-between; align-items: center; gap: 6px; }
 .groupHeading strong { font-size: 13px; font-weight: 400; color: var(--color-heading); }
 .profile .groupHeading > button { flex: none; min-height: 28px; padding: 3px 7px; font-size: 12px; font-weight: 400; }
 .frequencySettings { min-width: 0; border-top: 1px solid var(--color-border); padding-top: 8px; }

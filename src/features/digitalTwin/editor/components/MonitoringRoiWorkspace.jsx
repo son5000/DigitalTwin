@@ -1,3 +1,5 @@
+import { ULTRASOUND, ultrasoundUnit } from "../model/ultrasonicLevels.js";
+import { UltrasoundUnitSelect } from "./ObservationRuleFields.jsx";
 import { connectionFor } from "../model/sensorConnections.js";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import EquipmentObservationScene from "../three/EquipmentObservationScene";
@@ -33,7 +35,7 @@ import { imageObservationIssue, resolveImageObservation } from "../model/imageOb
 import ObservationCreationFields from "./ObservationCreationFields.jsx";
 import { getSensorCapabilities, normalizeObservationPoint } from "../model/equipmentDetailModel.js";
 import VirtualCameraViewport from "./VirtualCameraViewport.jsx";
-import { bindObservationMeasurements, prepareGeneralThermalMapping, hasGeneralTemperatureRule, hasConfiguredThermalMask, hasThermalMask, thermalObservationIssue } from "../model/observationSource.js";
+import { bindObservationMeasurements, prepareGeneralThermalMapping, hasGeneralTemperatureRule, hasThermalMask, thermalObservationIssue } from "../model/observationSource.js";
 import { mergeRegionReadings, regionReadings, sampleRegionTemperature } from "../model/viewerRegionReadings.js";
 import { observationProfileIssue } from "../model/observationProfiles.js";
 import { captureObservationImage, cropObservationImageToRoi } from "../api/imageObservationAsset.js";
@@ -67,7 +69,7 @@ const hasRegionReadings = (roi) => isObservationRoi(roi)
 const hasThermalAnalysis = (roi) => isObservationRoi(roi) && (roiMeasurements(roi)
   .some((measurement) => measurement.metric === "TEMPERATURE") || hasGeneralTemperatureRule(roi.measurements ? roi : roi.observationPoint));
 
-function RoiFields({ draft, setDraft }) {
+function RoiFields({ draft, setDraft, sensors, equipment }) {
   function updateRule(index, changes) { setDraft((current) => ({ ...current, rules: current.rules.map((rule, i) => i === index ? { ...rule, ...changes } : rule) })); }
   return <>
     <label>관심 영역 이름<input value={draft.name} maxLength={80} onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))} /></label>
@@ -78,8 +80,10 @@ function RoiFields({ draft, setDraft }) {
     <label className={styles.check}><input type="checkbox" checked={draft.monitoringEnabled} onChange={(event) => setDraft((current) => ({ ...current, monitoringEnabled: event.target.checked }))} />저장 후 이상 감시 사용</label>
     <details open={draft.monitoringEnabled || undefined}><summary>임계치 설정 · {draft.rules.length}개</summary>
       <p className={styles.hint}>화면에 표시하지 않는 값도 감시할 수 있습니다.</p>
+      {draft.rules.some((rule) => rule.metric === ULTRASOUND) && <UltrasoundUnitSelect item={draft} point={draft} equipment={equipment} sensors={sensors}
+        onChange={(changes) => setDraft((current) => ({ ...current, ...changes }))} />}
       {draft.rules.map((rule, index) => <fieldset key={index} className={styles.rule}><legend>조건 {index + 1}</legend>
-        <label>측정 항목<select value={rule.metric} onChange={(event) => updateRule(index, { metric: event.target.value })}>{ROI_METRICS.map((metric) => <option key={metric.id} value={metric.id}>{metric.label} ({metric.unit})</option>)}</select></label>
+        <label>측정 항목<select value={rule.metric} onChange={(event) => updateRule(index, { metric: event.target.value, unit: event.target.value === ULTRASOUND ? ultrasoundUnit(draft) : undefined })}>{ROI_METRICS.map((metric) => <option key={metric.id} value={metric.id}>{metric.label} ({metric.id === ULTRASOUND ? ultrasoundUnit(draft) : metric.unit})</option>)}</select></label>
         <div className={styles.columns}><label>기준값<input type="number" step="any" value={rule.threshold} onChange={(event) => updateRule(index, { threshold: event.target.value === "" ? "" : Number(event.target.value) })} /></label>
           <label>조건<select value={rule.operator} onChange={(event) => updateRule(index, { operator: event.target.value })}><option value="gte">이상</option><option value="gt">초과</option><option value="lt">미만</option></select></label></div>
         <div className={styles.columns}><label>상태<select value={rule.severity} onChange={(event) => updateRule(index, { severity: event.target.value })}><option value="WARNING">주의</option><option value="DANGER">위험</option></select></label>
@@ -91,9 +95,9 @@ function RoiFields({ draft, setDraft }) {
   </>;
 }
 
-export default function MonitoringRoiWorkspace({ projectId: providedId, projectAlarms, activePanel, onPanelChange, alarmOpen, onAlarmChange, onWorkspaceReadingsChange, sharedPanelLayout = false, editorMode = false, initialRoi = null, ...sceneProps }) {
+export default function MonitoringRoiWorkspace({ projectId: providedId, sensorsEnabled = true, projectAlarms, activePanel, onPanelChange, alarmOpen, onAlarmChange, onWorkspaceReadingsChange, sharedPanelLayout = false, editorMode = false, initialRoi = null, ...sceneProps }) {
   const [projectId] = useState(() => providedId || readProjects().activeId);
-  const monitoring = useRoiMonitoring(projectId, { live: !editorMode });
+  const monitoring = useRoiMonitoring(projectId, { live: !editorMode, deferRemote: !sensorsEnabled });
   const { preview: queryPreview, shared } = monitoring;
   const equipmentId = sceneProps.focusEquipmentId ?? sceneProps.equipment?.id;
   const equipment = sceneProps.equipment ?? sceneProps.equipmentList?.find((item) => item.id === equipmentId);
@@ -104,9 +108,9 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
   const projectionSensors = simulation.projectionSensors;
   const storedProject = readProjects().projects.find((project) => project.id === projectId || project.serverProjectId === projectId);
   const backendProject = Boolean(projectApiBase) && (!storedProject || storedProject.storageMode === "SERVER");
-  const liveTelemetry = useEquipmentTelemetry(projectId, equipmentId, compatibleRois, editorMode || simulation.active || backendProject);
+  const liveTelemetry = useEquipmentTelemetry(projectId, equipmentId, compatibleRois, !sensorsEnabled || editorMode || simulation.active || backendProject);
   const telemetry = simulation.telemetry ?? liveTelemetry;
-  const projectionFrames = useSensorProjectionFrames(projectionSensors, editorMode, { live: !simulation.active });
+  const projectionFrames = useSensorProjectionFrames(projectionSensors, editorMode, { live: sensorsEnabled && !simulation.active });
   const { frames: editorFrames } = useContext(EditorVisionFrames);
   const localCamera = useRef(null);
   const viewerCamera = editorMode && sceneProps.cameraController ? sceneProps.cameraController : localCamera;
@@ -253,7 +257,7 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
   const dashboardReadings = useMemo(() => mergeRegionReadings(receivedReadings,
     derived.filter(({ roi }) => roi === currentDraft).map(({ row }) => row), telemetry.now),
   [receivedReadings, derived, currentDraft, telemetry.now]);
-  const reading = currentDraft ? getRoiReading(currentDraft, geometryChanged ? null : saved && !dirty ? readings.find((item) => item.roiId === currentDraft.id) : telemetry.demo && !telemetry.simulated ? { ...demoReading(currentDraft, telemetry.now), status: null } : previewReading, telemetry.now) : null;
+  const reading = currentDraft ? getRoiReading(currentDraft, geometryChanged ? null : saved && !dirty ? readings.find((item) => item.roiId === currentDraft.id) : telemetry.demo && !telemetry.simulated ? { ...demoReading(currentDraft, telemetry.now), status: null } : previewReading, telemetry.now, sceneProps.sensors) : null;
   useEffect(() => {
     if (!onWorkspaceReadingsChange) return;
     const rows = simulation.active ? telemetry.readings : [...telemetry.readings, ...savedReadings];
@@ -267,7 +271,7 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
   useEffect(() => () => onWorkspaceReadingsChange?.(EMPTY_READINGS), [onWorkspaceReadingsChange]);
   const statuses = useMemo(() => Object.fromEntries(monitoring.rois.map((roi) => {
     const status = isObservationRoi(roi) ? observationStatus(observationReadings(roiToObservationPoint(roi), sceneProps.sensors, compatibleRois.includes(roi) ? readings : [], telemetry.now)).level
-      : getRoiReading(roi, compatibleRois.includes(roi) ? readings.find((reading) => reading.roiId === roi.id) : null, telemetry.now).status;
+      : getRoiReading(roi, compatibleRois.includes(roi) ? readings.find((reading) => reading.roiId === roi.id) : null, telemetry.now, sceneProps.sensors).status;
     return [roi.id, ROI_STATUSES[status] ? status : "NO_DATA"];
   })), [monitoring.rois, compatibleRois, readings, telemetry.now, sceneProps.sensors]);
   const cameraThermalReadouts = useMemo(() => projectionSensors.filter((sensor) => getSensorCapabilities(sensor).includes("THERMAL")
@@ -377,7 +381,7 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
   const alarmFeed = projectAlarms && (backendProject || projectAlarms.alarms.length) ? {
     ...projectAlarms,
     alarms: [...projectAlarms.alarms, ...telemetry.alarms],
-    acknowledge: (alarm) => alarm.dataSource === "ENCLOSURE" ? projectAlarms.acknowledge(alarm)
+    acknowledge: (alarm) => alarm.dataSource === "SERVER" ? projectAlarms.acknowledge(alarm)
       : alarm.dataSource === "ROI_JUDGEMENT" ? Promise.resolve() : telemetry.acknowledge(alarm),
     status: telemetry.simulated && !projectAlarms.alarms.length ? telemetry.status : projectAlarms.status,
   } : telemetry;
@@ -391,7 +395,7 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
   }
 
   useEffect(() => {
-    if (editorMode || !currentDraft || !dirty || !shared || telemetry.demo || geometryChanged) return;
+    if (!sensorsEnabled || editorMode || !currentDraft || !dirty || !shared || telemetry.demo || geometryChanged) return;
     const controller = new AbortController();
     let timer;
     const query = async () => {
@@ -401,7 +405,7 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
     };
     void query();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [currentDraft, dirty, shared, queryPreview, telemetry.demo, geometryChanged, equipment, editorMode]);
+  }, [sensorsEnabled, currentDraft, dirty, shared, queryPreview, telemetry.demo, geometryChanged, equipment, editorMode]);
 
   // Apply external tree selection without remounting the Three.js scene.
   if (initialRoi !== previousInitialRoi) {
@@ -452,8 +456,7 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
       setNotice(mapping && backendProject
         ? <>{editorMode ? "규칙을 현재 구성에 반영했습니다." : "규칙을 서버 프로젝트에 저장했습니다."}
           <br />{hasThermalMask(result.thermalBinding)
-            ? <>{editorMode ? "열화상 픽셀 영역 반영" : "열화상 픽셀 영역 저장"}
-              {hasConfiguredThermalMask(result.thermalBinding) ? " · 서버 판독 확인 대기" : " · 카메라 촬영 설정 확인 대기"}</>
+            ? editorMode ? "열화상 픽셀 영역 반영" : "열화상 픽셀 영역 저장 · 서버 판독 확인 대기"
             : hasThermalMask(mapping.binding) ? "저장된 열화상 매핑 확인 필요" : mapping.message}</>
         : !editorMode && backendProject
         ? "관심 영역 구성을 서버 프로젝트에 저장했습니다. 판독 설정 저장과 자동 활성화는 별도 확인이 필요합니다."
@@ -559,14 +562,12 @@ export default function MonitoringRoiWorkspace({ projectId: providedId, projectA
           onPlace={(configuration) => { setCreation({ ...configuration, placementId: crypto.randomUUID() }); setDrawingFor(equipmentId); }}
           onChange={(_id, changes) => setDraft((current) => observationPointToRoi(resolveImageObservation({ ...roiToObservationPoint(current), ...changes }, equipment, sceneProps.sensors ?? [])))} /></fieldset>
       </> : <>
-        <dl className={styles.readings}>{ROI_METRICS.filter((metric) => currentDraft.displayMetrics.includes(metric.id)).map((metric) => <div key={metric.id}><dt>{metric.label}</dt><dd>{reading.values[metric.id] === null ? "—" : `${reading.values[metric.id].toFixed(1)} ${metric.unit}`}</dd></div>)}</dl>
+        <dl className={styles.readings}>{ROI_METRICS.filter((metric) => currentDraft.displayMetrics.includes(metric.id)).map((metric) => <div key={metric.id}><dt>{metric.label}</dt><dd>{reading.values[metric.id] === null ? "—" : `${reading.values[metric.id].toFixed(1)} ${metric.id === ULTRASOUND ? reading.ultrasoundUnit : metric.unit}`}</dd></div>)}</dl>
         <small className={styles.hint}>{reading.measuredAt ? `측정 ${new Date(reading.measuredAt).toLocaleTimeString("ko-KR")}` : "이 영역에 대응하는 센서 데이터를 기다리고 있습니다."}</small>
-        <fieldset disabled={busy} className={styles.fields}><RoiFields draft={currentDraft} setDraft={setDraft} /></fieldset>
+        <fieldset disabled={busy} className={styles.fields}><RoiFields draft={currentDraft} setDraft={setDraft} equipment={equipment} sensors={sceneProps.sensors} /></fieldset>
       </>}
       {backendProject && !simulation.active && spherePoint?.virtualCameraRegion && hasGeneralTemperatureRule(spherePoint)
-        && !hasConfiguredThermalMask(spherePoint.thermalBinding) && <small className={styles.hint}>{hasThermalMask(spherePoint.thermalBinding)
-          ? "열화상 픽셀 영역이 있습니다. 저장 시 카메라 촬영 설정을 다시 확인합니다."
-          : "서버 감시 · 저장 시 현재 영상으로 열화상 매핑을 다시 시도합니다."}</small>}
+        && !hasThermalMask(spherePoint.thermalBinding) && <small className={styles.hint}>서버 감시 · 저장 시 현재 영상으로 열화상 매핑을 다시 시도합니다.</small>}
       <div className={styles.actions}><button type="submit" disabled={busy || captureBusy}>{busy && !activeVirtualCameraId ? "저장 중…" : "관심 영역 저장"}</button>
         {saved && <button type="button" disabled={busy || captureBusy} onClick={remove}>관심 영역 삭제</button>}</div>
     </form>}

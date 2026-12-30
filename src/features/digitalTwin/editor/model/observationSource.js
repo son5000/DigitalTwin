@@ -75,8 +75,7 @@ export function prepareGeneralThermalMapping(point, controller, activeCameraId, 
   } catch (error) {
     return { binding, message: retry + " · " + error.message };
   }
-  if (hasThermalMask(binding)) return { binding, message: hasConfiguredThermalMask(binding)
-    ? "열화상 픽셀 영역 확인" : "열화상 픽셀 영역 확인 · 카메라 촬영 설정 확인 대기" };
+  if (hasThermalMask(binding)) return { binding, message: "열화상 픽셀 영역 확인" };
   const frame = binding?.sensorId && controller?.equipmentId === point.equipmentId
     && point.virtualCameraRegion?.cameraId === activeCameraId
     ? controller.displayedThermalFrame?.(binding.sensorId) : null;

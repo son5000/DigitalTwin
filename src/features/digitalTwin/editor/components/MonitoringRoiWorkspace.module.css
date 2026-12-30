@@ -22,6 +22,8 @@
 .audioPlayback { display: grid; gap: 8px; min-width: 0; padding-top: 6px; }
 .audioPlayback button { justify-self: start; }
 .audioPlayback input[type="range"] { width: 100%; accent-color: var(--viewer-control, #3475e8); }
+.liveAudio { min-width: 0; padding-top: 12px; border-top: 1px solid var(--roi-border); overflow-wrap: anywhere; }
+.liveVolume { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; }
 .audioSensorHeading { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; min-width: 0; }
 .audioSensorHeading strong { min-width: 0; overflow-wrap: anywhere; }
 .audioSensorHeading span { flex: 0 0 auto; color: var(--roi-muted); font-size: 11px; }

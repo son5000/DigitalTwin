@@ -4,7 +4,7 @@ import { equipmentMappingPath, normalizeEnclosureRoiMeasurements, summarizeEnclo
 import { hasNewAlarm, pendingAlarms } from "../src/features/digitalTwin/editor/model/viewerAlarms.js";
 import { serverAlarmId } from "../src/features/digitalTwin/editor/model/monitoringContract.js";
 import { observationReadings, observationStatus } from "../src/features/digitalTwin/editor/model/observationReadings.js";
-import { reconcileRoiAlarms, roiAlarmCandidates } from "../src/features/digitalTwin/editor/model/roiAlarms.js";
+import { alarmTitle, reconcileRoiAlarms, roiAlarmCandidates } from "../src/features/digitalTwin/editor/model/roiAlarms.js";
 import { mergeRegionReadings, regionReadings, sampleRegionTemperature } from "../src/features/digitalTwin/editor/model/viewerRegionReadings.js";
 
 test("일반 ROI의 서버 보류와 RAW 매핑 상태를 화면 온도와 구분한다", () => {
@@ -58,6 +58,7 @@ test("열화상 ROI 실측값으로 뷰어 알림을 띄우고 같은 서버 알
   const first = reconcileRoiAlarms(null, candidates(now), []);
   assert.equal(first.alarms.length, 1);
   assert.equal(first.alarms[0].name, point.name);
+  assert.equal(alarmTitle(first.alarms[0]), `${point.name} 임계치 초과`);
   assert.equal(first.alarms[0].message, "최고 온도 25.0°C · 기준 ≥ 20.0°C (+5.0°C)");
   assert.equal(candidates(now + 61000).length, 0);
   readings.push({ equipmentId: "eq", roiId: "p", measurementId: "m", revision: 2, quality: "GOOD",
@@ -86,6 +87,46 @@ test("일반 ROI는 온도·초음파 판독을 구분하고 임계치를 넘어
   assert.deepEqual(summarizeEnclosure("eq", [snapshot], []).alarms, []);
   snapshot.readings.push({ ...reading, metric: "ultrasound.db", value: 42 });
   assert.deepEqual(normalizeEnclosureRoiMeasurements("eq", [snapshot], [point]).map((item) => item.metric), ["TEMPERATURE", "ultrasound.db"]);
+});
+
+test("서버 판독의 alarmId로 온도 경고를 연결하고 뷰어·snapshot·목록 중복은 한 건으로 표시한다", () => {
+  const measuredAt = new Date().toISOString();
+  const rule = { metric: "TEMPERATURE", statistic: "max", operator: "gte", threshold: 15, severity: "WARNING" };
+  const point = { id: "p", name: "온도 판정 테스트", equipmentId: "eq", revision: 1,
+    measurements: [{ id: "m", metric: "GENERAL", rules: [rule] }] };
+  const row = { dataSource: "SERVER", alarmId: "4", serverRoiId: "7", roiId: "p", measurementId: "m", revision: 1,
+    metric: "TEMPERATURE", measuredAt, quality: "GOOD", status: "ACCEPTED", value: 20.71, unit: "°C",
+    temperatureScope: "ROI", temperatureSummary: { max: 20.91, average: 20.71, min: 20 },
+    configuredLevel: "WARNING", triggeredRules: [{ ...rule, value: 20.91 }] };
+  const listed = { alarm_id: 4, roi_id: 7, severity: "WARNING", state: "OPEN", occurredAt: measuredAt, message: "LOCAL_ROI / WARNING" };
+  const summarize = (reading, alarms = [], list = []) => summarizeEnclosure("eq",
+    [{ slots: [], observations: [reading], alarms }], [], list, [point]).alarms;
+  assert.equal(summarize(row).length, 1);
+  for (const changes of [{ alarmId: null }, { dataSource: "SIMULATION" }, { status: "HELD" }, { revision: 2 }]) {
+    assert.deepEqual(summarize({ ...row, ...changes }), []);
+  }
+  const local = roiAlarmCandidates(point, observationReadings(point, [], [{ ...row, alarmId: null, equipmentId: "eq" }], Date.now()));
+  const first = reconcileRoiAlarms(null, local, []);
+  assert.equal(first.alarms.length, 1);
+  const merged = reconcileRoiAlarms(first.events, local, summarize(row, [listed], [listed]));
+  assert.equal(merged.alarms.length, 1);
+  const [event] = merged.alarms;
+  assert.equal(event.id, first.alarms[0].id);
+  assert.equal(event.dataSource, "SERVER");
+  assert.equal(serverAlarmId(event), "4");
+  assert.equal(event.name, point.name);
+  assert.equal(alarmTitle({ ...event, name: "고압차단기반 · 온도 판정 테스트" }), "온도 판정 테스트 임계치 초과");
+  assert.equal(event.detail, "최고 온도 20.91°C · 기준 ≥ 15.0°C (+5.91°C)");
+  assert.equal(summarize(row, [listed], [{ ...listed, state: "ACKED" }])[0].acknowledgedAt, true);
+  assert.deepEqual(summarize(row, [listed], [{ ...listed, state: "CLEARED" }]), []);
+});
+
+test("관심영역 제목은 하한·경계값·상태 판정과 일반 설비 경고를 구분한다", () => {
+  const alarm = { roiId: "roi-1", name: "관심영역 1", operator: "lte", threshold: 10 };
+  assert.equal(alarmTitle({ ...alarm, value: 8 }), "관심영역 1 임계치 미만");
+  assert.equal(alarmTitle({ ...alarm, value: 10 }), "관심영역 1 임계치 도달");
+  assert.equal(alarmTitle({ ...alarm, metric: "vision.ledState" }), "관심영역 1 LED 상태 경고");
+  assert.equal(alarmTitle({ name: "설비 통신 경고" }), "설비 통신 경고");
 });
 
 test("설비 알림은 판독값과 독립적으로 표시하고 함체 중복·확인·해제를 반영한다", () => {

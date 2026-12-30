@@ -6,12 +6,12 @@ import { projectApiBase } from "./projectConfigurationApi.js";
 import { ultrasonicHotspots, ultrasonicSources } from "./ultrasonicSources.js";
 import { reportCommunicationError } from "../viewer/viewerCommunication.js";
 import { getViewerEquipmentContext } from "../viewer/worldTreeModel.js";
-import { loadEnclosureSnapshot, loadEquipmentAlarms, loadEquipmentMapping, normalizeEnclosureRoiMeasurements, openViewerEvents, summarizeEnclosure } from "./projectViewerLiveApi.js";
+import { loadEnclosureSnapshot, loadEquipmentAlarms, loadEquipmentMapping, openViewerEvents, summarizeEnclosure } from "./projectViewerLiveApi.js";
 
 const DISCONNECTED = { snapshot: null, status: "DISCONNECTED", error: "", now: 0 };
 
-export default function useViewerLiveStatus(projectId, revision, enabled, tree, layout, observationPoints) {
-  const key = `${projectId}:${revision}`;
+export default function useViewerLiveStatus(projectId, revision, enabled, tree, layout, observationPoints, serverProjectId) {
+  const key = JSON.stringify([projectId, serverProjectId, revision]);
   const [state, setState] = useState({ ...DISCONNECTED, key });
   const refreshRef = useRef(null);
   const equipmentNames = useMemo(() => new Map([...tree.nodes.values()]
@@ -37,7 +37,7 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
     };
     function report(alarmsOnly = false) {
       if (!active) return;
-      const equipment = [], sensors = [], alarms = [], audioSources = [], hotspots = [];
+      const equipment = [], sensors = [], alarms = [], audioSources = [], hotspots = [], measurements = [];
       for (const equipmentId of equipmentIds) {
         const uid = mappings.get(equipmentId);
         const equipmentSnapshots = uid ? snapshots.get(equipmentId) ?? [] : [];
@@ -48,15 +48,12 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
         equipment.push({ ...summary.equipment, ultrasonicLocalization: ultrasound?.ultrasonicLocalization,
           ultrasonicRevision: ultrasound?.projectRevision, ultrasonicClockOffset: ultrasound?.clockOffset });
         sensors.push(...summary.sensors);
+        measurements.push(...summary.measurements);
         for (const alarm of summary.alarms) {
           const name = [equipmentNames.get(equipmentId), alarm.name].filter(Boolean).join(" · ");
           alarms.push({ ...alarm, name: name || equipmentId });
         }
       }
-      const measurements = equipmentIds.flatMap((equipmentId) => {
-        const uid = mappings.get(equipmentId);
-        return uid ? normalizeEnclosureRoiMeasurements(equipmentId, snapshots.get(equipmentId) ?? [], observationPoints) : [];
-      });
       measurements.push(...audioSources.flatMap((source) => source.readings)
         .filter((reading) => reading.pointId && reading.measurementId && Number.isInteger(reading.revision)));
       const snapshot = { projectId, revision, generatedAt: new Date().toISOString(), equipment, sensors, alarms, audioSources, measurements, hotspots };
@@ -83,7 +80,7 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
           const uid = mappings.get(equipmentId);
           if (!uid) return [];
           return [...new Set(viewTypes(equipmentId))].map(async (type) => {
-            const snapshot = await loadEnclosureSnapshot(uid, type, projectId, equipmentId, controller.signal);
+            const snapshot = await loadEnclosureSnapshot(uid, type, projectId, equipmentId, controller.signal, serverProjectId);
             return [equipmentId, { ...snapshot, clockOffset: Date.parse(snapshot.server_time) - Date.now(),
               view: { view_type: type, ...snapshot.view } }];
           });
@@ -164,7 +161,7 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
     }, hasUltrasound ? 5000 : 15000);
     const clock = setInterval(() => { if (active) setState((current) => ({ ...current, now: Date.now() })); }, 3000);
     return () => { refreshRef.current = null; active = false; controller.abort(); stream?.close(); clearTimeout(reconnectTimer); clearInterval(pollTimer); clearInterval(clock); };
-  }, [key, projectId, revision, enabled, equipmentNames, sensorBindings, observationPoints]);
+  }, [key, projectId, serverProjectId, revision, enabled, equipmentNames, sensorBindings, observationPoints]);
 
   async function acknowledge(alarm) {
     const alarmId = serverAlarmId(alarm);

@@ -1,4 +1,5 @@
 import { assessRules, generalRulesFor, stateLabel } from "./observationProfiles.js";
+import { ULTRASOUND, ultrasoundUnit } from "./ultrasonicLevels.js";
 import { ROI_METRICS } from "./roiMonitoring.js";
 
 const metricNames = {
@@ -9,6 +10,20 @@ const temperatures = { min: "최저 온도", max: "최고 온도", average: "평
 const operators = { gte: "≥", gt: ">", lte: "≤", lt: "<" };
 const number = new Intl.NumberFormat("ko-KR", { minimumFractionDigits: 1, maximumFractionDigits: 4 });
 const labelFor = (metric, statistic) => metric === "TEMPERATURE" ? temperatures[statistic] ?? "온도" : metricNames[metric];
+
+export function alarmTitle(alarm) {
+  if (!alarm.roiId) return alarm.name || "설비";
+  const name = alarm.roiName || alarm.name || "관심영역";
+  const { metric, operator, value, threshold } = alarm;
+  if (["vision.ledState", "vision.switchState", "vision.valveState"].includes(metric)) {
+    return `${name} ${metricNames[metric]} 상태 경고`;
+  }
+  if (Number.isFinite(value) && value === threshold) return `${name} 임계치 도달`;
+  if (operator === "gt" || operator === "gte") return `${name} 임계치 초과`;
+  if (operator === "lt" || operator === "lte") return `${name} 임계치 미만`;
+  if (alarm.dataSource === "SIMULATION") return `${name} 테스트 경고`;
+  return `${name} ${labelFor(metric, alarm.statistic) ?? "판정"} 경고`;
+}
 
 export function alarmDescription(row) {
   const label = labelFor(row.metric, row.statistic) ?? row.name;
@@ -23,7 +38,7 @@ export function alarmDescription(row) {
   const current = `${label ?? "측정값"} ${number.format(row.value)}${unit}`;
   if (!Number.isFinite(row.threshold)) return current;
   const difference = row.value - row.threshold;
-  return `${current} · 기준 ${operators[row.operator] ?? ""} ${number.format(row.threshold)}${unit} (${difference > 0 ? "+" : ""}${number.format(difference)}${unit})`;
+  return `${current} · 기준 ${operators[row.operator] ?? ""} ${number.format(row.threshold)}${unit} (${difference > 0 ? "+" : ""}${number.format(difference)}${unit === "dBFS" ? "dB" : unit})`;
 }
 
 export function roiAlarmCandidates(roi, rows, simulated = false) {
@@ -37,6 +52,7 @@ export function roiAlarmCandidates(roi, rows, simulated = false) {
     const key = JSON.stringify([roi.equipmentId, roi.id, roi.revision, measurementId, row.metric, row.statistic, simulated]);
     return [{ key, equipmentId: roi.equipmentId, roiId: roi.id, revision: roi.revision, measurementId, metric: row.metric,
       statistic: row.statistic, name: roi.name, severity, occurredAt: row.measuredAt, simulated,
+      operator: rule?.operator, threshold: rule?.threshold, value: row.value,
       serverHoldMessage: simulated ? undefined : row.serverHoldMessage,
       message: alarmDescription({ ...row, threshold: rule?.threshold, operator: rule?.operator }), dataSource: "ROI_JUDGEMENT" }];
   });
@@ -48,7 +64,7 @@ export function surfaceAlarmCandidates(roi, result, simulated) {
     const value = result.values[id];
     const rules = roi.rules.filter((rule) => rule.metric === id);
     const state = assessRules(value, rules);
-    return state.level === result.status ? [{ metric: id, name: label, value, unit, state, rules, measuredAt: result.measuredAt }] : [];
+    return state.level === result.status ? [{ metric: id, name: label, value, unit: id === ULTRASOUND ? ultrasoundUnit(roi) : unit, state, rules, measuredAt: result.measuredAt }] : [];
   });
   return roiAlarmCandidates(roi, rows, simulated);
 }
@@ -80,7 +96,10 @@ export function reconcileRoiAlarms(previous, candidates, serverAlarms) {
     const event = { id, server: true };
     events.set(local.key, event);
     events.set(serverKey, event);
-    return { ...server, id, name: server.name || local.name, message: server.detail ?? local.message ?? server.message };
+    return { ...server, id, name: server.name || local.name, roiName: server.roiName || local.name,
+      metric: server.metric ?? local.metric, operator: server.operator ?? local.operator,
+      threshold: server.threshold ?? local.threshold, value: server.value ?? local.value,
+      message: server.detail ?? local.message ?? server.message };
   });
   for (const local of candidates) {
     if (events.has(local.key)) continue;

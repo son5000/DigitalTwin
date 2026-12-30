@@ -159,6 +159,27 @@ test("세션 생성 중 취소해도 늦게 반환된 세션을 닫고 재생하
   assert.equal(f.sockets.length, 0);
 });
 
+test("중지 직후의 장치 점유만 재시도하고 연결 취소 시 추가 요청을 보내지 않는다", async () => {
+  const busy = Object.assign(new Error("Physical audio lease is in use"), { status: 409 });
+  const f = fixture();
+  let attempts = 0;
+  const play = () => f.play({ create: async () => {
+    if (++attempts === 1) throw busy;
+    return { session_id: "restarted", pcm };
+  } });
+  const first = play();
+  await setImmediate();
+  await first.stop();
+  assert.equal(attempts, 1);
+  attempts = 0;
+  const next = play();
+  await new Promise((resolve) => setTimeout(resolve, 480));
+  assert.equal(attempts, 2);
+  assert.equal(f.sockets.length, 1);
+  await next.stop();
+  assert.deepEqual(f.removed, ["restarted"]);
+});
+
 test("다른 센서의 청취 세션은 재생 전에 정리한다", async () => {
   const f = fixture();
   f.play({ create: async () => ({ session_id: "unexpected", sensor_id: 7, slot_id: 9 }) });

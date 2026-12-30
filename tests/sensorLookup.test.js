@@ -43,12 +43,13 @@ test("영상 응답의 Date가 노출되지 않아도 같은 서버의 함체 �
     const { isFreshMeasurement } = await server.ssrLoadModule("/src/features/digitalTwin/editor/model/monitoringContract.js");
     const now = Date.now(), measuredAt = new Date(now + 9000).toISOString();
     globalThis.fetch = async (url) => url.includes("/snapshot?")
-      ? Response.json({ data: { enclosure: { uid: "cabinet" }, slots: [], observations: [], alarms: [], server_time: measuredAt } })
+      ? Response.json({ data: { projectId: "server-uuid", enclosure: { uid: "cabinet" }, slots: [], observations: [], alarms: [], server_time: measuredAt } })
       : Response.json({ sensorId: "4", kind: "VISION", measuredAt, url: "/api/fe/v1/sensors/4/frames/image.jpg" });
     const camera = { serverSensorId: "4", textureProjection: { kind: "VISION", enabled: true } };
     const frame = { ...await getSensorFrame("4", undefined, "VISION"), quality: "GOOD" };
     assert.equal(sensorProjectionFrame(camera, [frame], now), null);
-    await loadEnclosureSnapshot("cabinet", "VISION", "project-1", "equipment-1");
+    await assert.rejects(loadEnclosureSnapshot("cabinet", "VISION", "project-1", "equipment-1", undefined, "other-uuid"), /스냅샷/);
+    await loadEnclosureSnapshot("cabinet", "VISION", "project-1", "equipment-1", undefined, "server-uuid");
     assert.equal(sensorProjectionFrame(camera, [frame], now), frame);
     assert.equal(frame.measuredAt, measuredAt);
     assert.equal(isFreshMeasurement(frame, now), false);

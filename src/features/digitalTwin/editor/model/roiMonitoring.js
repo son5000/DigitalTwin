@@ -1,3 +1,4 @@
+import { ULTRASOUND, ultrasoundLevel, ultrasoundUnit } from "./ultrasonicLevels.js";
 import { getEquipmentCoordinateFrame, mapSurfaceCoordinates, modelToScanSlot, scanSlotForModelPosition, scanSlotFrame, validateCoordinateFrame } from "./equipmentCoordinateFrame.js";
 import { observationPlane, planeFields } from "./observationGeometry.js";
 
@@ -167,18 +168,24 @@ export function validateRoi(roi) {
 
 // Only timestamped ROI-specific server measurements are accepted. Sensor-wide
 // latestValue and editor preview values cannot stand in for a surface reading.
-export function getRoiReading(roi, reading, now = Date.now()) {
+export function getRoiReading(roi, reading, now = Date.now(), sensors) {
   const receivedAt = Date.parse(reading?.measuredAt);
   const maxAge = Math.min(300000, Math.max(1000, Number(reading?.staleAfterMs) || 15000));
   const valid = reading?.roiId === roi.id && reading?.equipmentId === roi.equipmentId
     && reading?.revision === roi.revision && Number.isFinite(receivedAt)
     && now - receivedAt >= -5000 && now - receivedAt <= maxAge && reading?.quality === "GOOD";
   const values = Object.fromEntries(ROI_METRICS.map(({ id }) => [id, valid && Number.isFinite(reading?.values?.[id]) ? reading.values[id] : null]));
+  let level;
+  if (values[ULTRASOUND] != null) {
+    level = ultrasoundLevel({ ...reading, value: values[ULTRASOUND],
+      unit: reading.units?.[ULTRASOUND] ?? reading.unit }, ultrasoundUnit(roi), sensors);
+    values[ULTRASOUND] = level.value;
+  }
   const hasData = Object.values(values).some((value) => value !== null);
-  const hasRuleData = (roi.rules ?? []).every((rule) => values[rule.metric] !== null && values[rule.metric] !== undefined);
+  const hasRuleData = (roi.rules ?? []).every((rule) => values[rule.metric] != null && !(rule.metric === ULTRASOUND && level?.calibrationRequired));
   const status = !hasData ? "NO_DATA" : !roi.monitoringEnabled ? "IDLE"
     : hasRuleData && ["NORMAL", "WARNING", "DANGER"].includes(reading?.status) ? reading.status : "NO_DATA";
-  return { values, status, measuredAt: valid ? reading.measuredAt : null, alarm: valid ? reading.alarm ?? null : null };
+  return { values, status, ...(level && { ultrasoundUnit: level.unit, calibrationRequired: level.calibrationRequired }), measuredAt: valid ? reading.measuredAt : null, alarm: valid ? reading.alarm ?? null : null };
 }
 
 export function viewerLink(projectId, equipmentId, base = window.location.href) {

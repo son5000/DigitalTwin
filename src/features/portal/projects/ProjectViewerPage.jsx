@@ -65,10 +65,15 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
   const tree = useMemo(() => createWorldTree(layout, getRuntimeCustomAsset), [layout]);
   const simulationEquipment = useMemo(() => [...tree.nodes.values()].filter((node) => ["EQUIPMENT", "SITE_OBJECT"].includes(node.type) && getViewerEquipmentContext(tree, node)), [tree]);
   const linkedNode = requestedEquipmentId ? [...tree.nodes.values()].find((node) => node.id === requestedEquipmentId && getViewerEquipmentContext(tree, node)) : null;
-  const monitoring = useRoiMonitoring(project.id);
+  // Start live I/O once per viewer entry. Camera and panel changes must not reconnect it.
+  const [readyProjectId, setReadyProjectId] = useState(null);
+  const [snapshot, setSnapshot] = useState(null);
+  const markWorldReady = useCallback(() => setReadyProjectId(project.id), [project.id]);
+  const sensorsEnabled = readyProjectId === project.id || Boolean(snapshot?.failed && snapshot.request.layout === layout);
+  const monitoring = useRoiMonitoring(project.id, { deferRemote: !sensorsEnabled });
   const observationPoints = useMemo(() => monitoring.rois.filter(isObservationRoi).map(roiToObservationPoint), [monitoring.rois]);
   const live = useViewerLiveStatus(project.externalProjectId || project.serverProjectId || project.id, project.revision,
-    project.storageMode === "SERVER", tree, layout, observationPoints);
+    sensorsEnabled && project.storageMode === "SERVER", tree, layout, observationPoints, project.serverProjectId);
   const [roiTarget, setRoiTarget] = useState(null);
   const [linkNotice, setLinkNotice] = useState("");
   const [copiedLink, setCopiedLink] = useState("");
@@ -93,7 +98,6 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
   const snapshotScope = isolatedEquipmentView ? "SINGLE_EQUIPMENT" : tree.scope;
   const snapshotTargetId = isolatedEquipmentView ? equipmentId : tree.root?.id;
   const [viewerCameraMemory] = useState(() => new Map());
-  const [snapshot, setSnapshot] = useState(null);
   const [leftPanel, setLeftPanel] = useState(() => (startsInSingleEquipmentView || window.matchMedia("(max-width: 1100px)").matches) ? null : "TREE");
   const [rightPanel, setRightPanel] = useState(null);
   const [alarmOpen, setAlarmOpen] = useState(false);
@@ -212,7 +216,7 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
   const liveSummary = Object.values(liveEquipmentStatuses).reduce((count, status) => ({ ...count, [status]: (count[status] ?? 0) + 1 }), {});
   const focusedLiveEquipmentId = equipmentContext || equipmentDetail || tree.scope === "SINGLE_EQUIPMENT" ? activeEquipment?.id : null;
   const focusedLiveStatus = focusedLiveEquipmentId ? liveEquipmentStatuses[focusedLiveEquipmentId] ?? "NO_DATA" : null;
-  const liveHeadline = !liveConnected ? { CONNECTING: "실시간 연결 중", RECONNECTING: "실시간 재연결 중", UNMAPPED: "설비·함체 매핑 필요", ERROR: "서버 연결 실패" }[live.status] ?? "서버 연결 실패"
+  const liveHeadline = !sensorsEnabled ? "실시간 연결 대기" : !liveConnected ? { CONNECTING: "실시간 연결 중", RECONNECTING: "실시간 재연결 중", UNMAPPED: "설비·함체 매핑 필요", ERROR: "서버 연결 실패" }[live.status] ?? "서버 연결 실패"
     : focusedLiveStatus ? `설비 상태 · ${LIVE_STATUS_LABELS[focusedLiveStatus]}`
       : Object.keys(liveEquipmentStatuses).length ? `위험 ${liveSummary.DANGER ?? 0} · 주의 ${liveSummary.WARNING ?? 0} · 정상 ${liveSummary.NORMAL ?? 0} · 미확인 ${liveSummary.NO_DATA ?? 0}` : "실시간 데이터 수신 대기";
   const roiJudgements = useMemo(() => {
@@ -242,7 +246,7 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
       } else if (compatible) {
         const reading = readings.filter((item) => item.roiId === roi.id)
           .sort((a, b) => Date.parse(b.measuredAt) - Date.parse(a.measuredAt))[0];
-        const result = getRoiReading(roi, reading, now);
+        const result = getRoiReading(roi, reading, now, model.sensors);
         status = result.status;
         alerts = surfaceAlarmCandidates(roi, result, simulated.has(roi.id));
         measuredAt = result.measuredAt;
@@ -278,7 +282,8 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
       equipmentId: item.equipmentId,
     }));
   }, [layout]);
-  const operations = useViewerOperations(project.id, notifications, project.serverProjectId || (project.storageMode === "SERVER" ? project.id : null));
+  const operations = useViewerOperations(project.id, notifications,
+    project.serverProjectId || (project.storageMode === "SERVER" ? project.id : null), sensorsEnabled || Boolean(activeService));
   const markSelected = useCallback((key) => setTreeSelection((current) => ({ key, version: current.version + 1 })), []);
   const selectBuilding = useCallback((id) => {
     setEquipmentId(null); setEquipmentDetail(false);
@@ -431,7 +436,7 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
           {equipmentOverview ? <EquipmentObservationScene key="equipment-overview" overview equipmentList={overviewEquipment} terrainEnvironment={terrainEnvironment} gridSettings={layout.gridSettings ?? DEFAULT_GRID_SETTINGS}
             snapshotRequest={snapshotRequest} onSnapshot={setSnapshot} cameraMemory={viewerCameraMemory}
             theme={theme} onCameraControlsChange={setCameraControls} onZoomChange={setZoom} />
-            : showEquipment || equipmentDetail ? detailEquipment.length ? <MonitoringRoiWorkspace key={equipmentId ?? "world"} projectId={project.id} projectAlarms={projectAlarms} onWorkspaceReadingsChange={setWorkspaceReadings} initialRoi={roiTarget?.equipmentId === equipmentId ? roiTarget : null} activePanel={rightPanel} alarmOpen={alarmOpen} onAlarmChange={changeAlarm} sharedPanelLayout onPanelChange={setRightPanel} equipmentList={detailEquipment} focusEquipmentId={equipmentId} selectedPartId={selectedPartId}
+            : showEquipment || equipmentDetail ? detailEquipment.length ? <MonitoringRoiWorkspace key={equipmentId ?? "world"} projectId={project.id} sensorsEnabled={sensorsEnabled} projectAlarms={projectAlarms} onWorkspaceReadingsChange={setWorkspaceReadings} initialRoi={roiTarget?.equipmentId === equipmentId ? roiTarget : null} activePanel={rightPanel} alarmOpen={alarmOpen} onAlarmChange={changeAlarm} sharedPanelLayout onPanelChange={setRightPanel} equipmentList={detailEquipment} focusEquipmentId={equipmentId} selectedPartId={selectedPartId}
             animateEquipmentFocus preserveWorldOnSelection={!selectedPartId} focusSelectionVersion={treeSelection.version} cameraMemory={viewerCameraMemory}
             snapshotRequest={snapshotRequest} onSnapshot={setSnapshot}
             sensors={model.sensors} observationPoints={model.points} assetBindings={layout.equipmentAssetBindings ?? EMPTY_ITEMS}
@@ -447,7 +452,7 @@ export default function SavedWorldViewer({ project, requestedEquipmentId, operat
             selectTreeNode(node); setEquipmentDetail(true); setLeftPanel(null); setRightPanel(null);
           }} />}
           {(!equipmentScope || equipmentOverview || ((showEquipment || equipmentDetail) && detailEquipment.length > 0)) && !(snapshot?.request === snapshotRequest && snapshot.failed)
-            && <ViewerLoadingScreen loading={snapshotRequest.loading} projectName={projectName} />}
+            && <ViewerLoadingScreen loading={snapshotRequest.loading} projectName={projectName} onDismiss={markWorldReady} />}
         </div>
 
         {!showEquipment && !equipmentDetail && activeEquipment && (layout.equipmentAssetBindings ?? []).some((binding) => binding.equipmentId === activeEquipment.id && ["OBJ", "PLY"].includes(binding.assetType)) && <ModelLayerControls hasScan shapeLabel={activeEquipment.enclosure?.enabled ? "외관" : "설비 외형"} value={worldModelLayers[activeEquipment.id]} onChange={(value) => setWorldModelLayers((current) => ({ ...current, [activeEquipment.id]: value }))} />}

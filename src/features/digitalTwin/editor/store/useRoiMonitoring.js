@@ -65,12 +65,16 @@ function createStore(projectId, live) {
   };
 }
 
-export default function useRoiMonitoring(projectId, { live = true } = {}) {
+const deferSubscription = () => () => {};
+
+export default function useRoiMonitoring(projectId, { live = true, deferRemote = false } = {}) {
   const store = useMemo(() => {
     const key = JSON.stringify([projectId, live]);
     if (!stores.has(key)) stores.set(key, createStore(projectId, live));
     return stores.get(key);
   }, [projectId, live]);
-  const state = useSyncExternalStore(store.subscribe, store.snapshot);
+  // Local ROI geometry can be rendered immediately without a remote subscription.
+  const subscribe = deferRemote && store.snapshot().shared ? deferSubscription : store.subscribe;
+  const state = useSyncExternalStore(subscribe, store.snapshot);
   return { ...state, save: store.save, remove: store.remove, refresh: store.refresh, preview: store.preview };
 }

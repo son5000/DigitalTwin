@@ -12,7 +12,8 @@ import ImageObservationFields from "./ImageObservationFields.jsx";
 import { hasImageObservation } from "../model/imageObservation.js";
 import { bindObservationMeasurements, observationTextureKind, thermalObservationIssue } from "../model/observationSource.js";
 import { gaugeAngleForValue, gaugeValueForAngle, withGaugeRuleAngles } from "../model/observationProfiles.js";
-import ObservationRuleFields, { ObservationRemoveButton } from "./ObservationRuleFields.jsx";
+import ObservationRuleFields, { ObservationRemoveButton, UltrasoundUnitSelect } from "./ObservationRuleFields.jsx";
+import { ULTRASOUND, ultrasoundUnit } from "../model/ultrasonicLevels.js";
 
 export default function ObservationRoiFields({ equipment, points = [], selectedPoint, sensors = [], onSelect, onChange, onRemove, onPlace, onCaptureReference, captureBusy = false, compact = false, allowPositionEdit = false, virtualCameraOnly = false }) {
   const frame = getEquipmentCoordinateFrame(equipment);
@@ -93,11 +94,12 @@ export default function ObservationRoiFields({ equipment, points = [], selectedP
             {item.metric === "vision.gaugeValue" && <p className={styles.help}>카메라 사진에서 게이지의 숫자를 읽습니다. 표시 단위와 경보 기준을 입력하세요.</p>}
             {item.metric === "vision.ledState" && <p className={styles.help}>한 가지 색의 표시등은 켜짐·꺼짐, 색이 바뀌는 표시등은 색상별 상태로 설정하세요.</p>}
             {item.metric === "vision.valveState" && <p className={styles.help}>지금 보이는 밸브 상태를 기준으로 저장하면 이후 화면의 변화를 판독합니다.</p>}
-            <ObservationProfileFields point={selectedPoint} item={item} onChange={(changes) => updateMeasurement(index, changes)} onCaptureReference={onCaptureReference} captureBusy={captureBusy} />
+            <ObservationProfileFields point={selectedPoint} sensors={sensors} equipment={equipment} item={item} onChange={(changes) => updateMeasurement(index, changes)} onCaptureReference={onCaptureReference} captureBusy={captureBusy} />
             {!["GENERAL", "vision.switchState", "vision.valveState", "vision.ledState"].includes(item.metric) && <div className={styles.ruleSection}>
               <div className={styles.sectionHeading}><strong>경보 조건</strong><button className={styles.ruleAddAction} type="button" aria-label="경보 조건 추가" onClick={() => updateMeasurement(index, { rules: [...item.rules, { threshold: "", operator: "gte", severity: "WARNING" }] })}>조건 추가</button></div>
               {!item.rules.length && <p className={styles.help}>현재는 측정값만 표시합니다. 경보가 필요하면 조건을 추가하세요.</p>}
-              {item.rules.map((rule, ruleIndex) => <ObservationRuleFields key={ruleIndex} rule={rule} index={ruleIndex} unit={item.unit} validationTarget={`measurement-${item.id}-rule-${ruleIndex}`}
+              {item.metric === ULTRASOUND && item.rules.length > 0 && <UltrasoundUnitSelect item={item} point={selectedPoint} sensors={sensors} equipment={equipment} onChange={(changes) => updateMeasurement(index, changes)} />}
+              {item.rules.map((rule, ruleIndex) => <ObservationRuleFields key={ruleIndex} rule={rule} index={ruleIndex} unit={item.metric === ULTRASOUND ? ultrasoundUnit(item) : item.unit} validationTarget={`measurement-${item.id}-rule-${ruleIndex}`}
                 onChange={(changes) => updateMeasurement(index, { rules: item.rules.map((entry, i) => i === ruleIndex ? { ...entry, ...changes } : entry) })}
                 onRemove={() => updateMeasurement(index, { rules: item.rules.filter((_, i) => i !== ruleIndex) })}>
                 {item.metric === "vision.gaugeValue" && <label className={styles.field}><span>바늘 각도 (°)</span><input type="number" step="any" disabled={!item.analysisConfig?.scale} value={gaugeAngleForValue(item.analysisConfig?.scale, rule.threshold)?.toFixed(1) ?? ""} onChange={(event) => {

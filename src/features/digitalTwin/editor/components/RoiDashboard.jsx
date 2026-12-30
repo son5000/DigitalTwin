@@ -1,3 +1,4 @@
+import { ULTRASOUND, ultrasoundUnit } from "../model/ultrasonicLevels.js";
 import { getRoiReading, isObservationRoi, roiToObservationPoint, ROI_METRICS, ROI_STATUSES } from "../model/roiMonitoring.js";
 import { observationReadings, observationStatus } from "../model/observationReadings.js";
 import { LED_COLORS, gaugeAngleForValue, ledDetectionMode, stateLabel, statePair } from "../model/observationProfiles.js";
@@ -36,11 +37,11 @@ function SettingsDisclosure({ compact, label, children }) {
 export default function RoiDashboard({ roi, sensors = [], readings, now, connection, demo, geometryChanged, onEdit, equipment, projectId, model, compact = false }) {
   const point = isObservationRoi(roi) ? roiToObservationPoint(roi) : null;
   const validReadings = geometryChanged ? [] : readings;
-  const legacy = point ? null : getRoiReading(roi, validReadings.find((item) => item.roiId === roi.id), now);
+  const legacy = point ? null : getRoiReading(roi, validReadings.find((item) => item.roiId === roi.id), now, sensors);
   const allRows = point ? observationReadings(point, sensors, validReadings, now) : [];
   const state = point ? observationStatus(allRows) : { level: legacy.status, label: ROI_STATUSES[legacy.status].label };
   const rows = point ? allRows.filter((row) => row.visible !== false) : ROI_METRICS.filter((metric) => roi.displayMetrics.includes(metric.id)).map((metric) => ({
-    id: metric.id, metric: metric.id, name: metric.label, unit: metric.unit, value: legacy.values[metric.id], state,
+    id: metric.id, metric: metric.id, name: metric.label, unit: metric.id === ULTRASOUND ? legacy.ultrasoundUnit ?? ultrasoundUnit(roi) : metric.unit, value: legacy.values[metric.id], state,
   }));
   const receivedCount = rows.filter((row) => row.value !== null).length;
   const measurement = point?.measurements?.[0], profile = measurement?.analysisConfig ?? {};

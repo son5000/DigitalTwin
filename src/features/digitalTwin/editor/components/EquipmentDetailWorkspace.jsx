@@ -119,10 +119,10 @@ export default function EquipmentDetailWorkspace({
             virtualCameraOnly compact onChange={updateCameraPoint} />
             {hasGeneralTemperatureRule(selectedCameraPoint) && <>
               <small>규칙과 매핑은 프로젝트 저장 시 반영됩니다.</small>
-              <p role="status">{hasConfiguredThermalMask(selectedCameraPoint.thermalBinding)
+              <p role="status">{hasThermalMask(selectedCameraPoint.thermalBinding)
                 ? "열화상 픽셀 영역 확인" : mappingNotice?.id === selectedCameraPoint.id ? mappingNotice.message
-                  : hasThermalMask(selectedCameraPoint.thermalBinding) ? "열화상 픽셀 영역 확인 · 카메라 촬영 설정 확인 대기" : "열화상 영역 매핑 필요"}</p>
-              {!hasConfiguredThermalMask(selectedCameraPoint.thermalBinding) && <button type="button"
+                  : "열화상 영역 매핑 필요"}</p>
+              {!hasThermalMask(selectedCameraPoint.thermalBinding) && <button type="button"
                 onClick={() => updateCameraPoint(selectedCameraPoint.id, {})}>열화상 매핑 다시 시도</button>}
             </>}
           </>}

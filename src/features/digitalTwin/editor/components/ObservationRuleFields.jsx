@@ -1,4 +1,18 @@
 import styles from "./ObservationRuleFields.module.css";
+import { ultrasonicSensorIdsAtPosition } from "../model/ultrasonicListeningTarget.js";
+import { levelOffset, setUltrasoundUnit, ultrasoundUnit } from "../model/ultrasonicLevels.js";
+
+export function UltrasoundUnitSelect({ item, sensors, equipment, point, onChange }) {
+  function changeUnit(unit) {
+    const equipmentId = point.equipmentId;
+    const sensorIds = ultrasonicSensorIdsAtPosition(sensors, equipment, equipmentId, point.localPosition ?? point.surface?.center);
+    onChange(setUltrasoundUnit(item, unit, levelOffset({ sensorIds, equipmentId }, sensors)));
+  }
+  return <select className={styles.unitSelect} aria-label="초음파 임계치 단위" value={ultrasoundUnit(item)}
+    onChange={(event) => changeUnit(event.target.value)}>
+    <option value="dB">dB</option><option value="dBFS">dBFS</option>
+  </select>;
+}
 
 const OPERATORS = { gte: "이상", gt: "초과", lte: "이하", lt: "미만" };
 

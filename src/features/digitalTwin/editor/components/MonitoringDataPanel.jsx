@@ -1,11 +1,14 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import AudioPlayer from "./AudioPlayer.jsx";
+import UltrasonicPlayer from "./UltrasonicPlayer.jsx";
 import UltrasonicLocation from "./UltrasonicLocation.jsx";
 import { UltrasonicSpectrum } from "./GeneralObservationDashboard.jsx";
 import { UltrasonicContext } from "../store/ultrasonicContext.js";
 import { isFreshMeasurement, serverAlarmId } from "../model/monitoringContract.js";
 import { getEquipmentCoordinateFrame, modelToReference, modelToScanSlot, scanSlotForModelPosition, scanSlotFrame } from "../model/equipmentCoordinateFrame.js";
 import { roiAudioSelection } from "../model/roiMonitoring.js";
+import { alarmTitle } from "../model/roiAlarms.js";
+import { ultrasoundLevel } from "../model/ultrasonicLevels.js";
 import { isObservationRoi, roiToObservationPoint } from "../model/roiMonitoring.js";
 import { observationReadings } from "../model/observationReadings.js";
 import { referenceSpaces } from "../model/sensorReference.js";
@@ -18,7 +21,7 @@ import styles from "./MonitoringRoiWorkspace.module.css";
 const STATUS = { UNMAPPED: "설비·함체 매핑 필요", DISCONNECTED: "서버 미연결", CONNECTING: "연결 중", CONNECTED: "수신 중", RECONNECTING: "재연결 중", ERROR: "연결 오류", DEMO: "수신 중" };
 const measuredTime = (value) => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString("ko-KR") : "수신 전";
 
-function SensorSpectra({ equipmentId, sensorIds }) {
+function SensorSpectra({ equipmentId, sensorIds, sensors }) {
   const live = useContext(UltrasonicContext);
   const sources = live?.snapshot?.audioSources ?? [];
   return sources.map((source) => {
@@ -29,14 +32,15 @@ function SensorSpectra({ equipmentId, sensorIds }) {
       return Array.isArray(bins) && bins.length;
     }) ?? source.readings?.[0];
     if (!sample) return null;
+    const level = ultrasoundLevel(sample, "dB", sensors);
     const name = source.name || `초음파 센서 ${source.sensorId}`;
     const fresh = live.status === "CONNECTED" && isFreshMeasurement(sample, live.now);
     return <section className={styles.sensorSpectrum} key={source.sensorId} aria-label={`${name} 측정 결과`}>
       <div><strong>{name}</strong>
-        {Number.isFinite(sample.value) && <b>{sample.value.toFixed(1)} <small>{sample.unit}</small></b>}
+        {level.value != null && <b>{level.value.toFixed(1)} <small>{level.unit}</small></b>}
       </div>
       <time dateTime={sample.measuredAt}>{fresh ? "측정" : "이전 측정"} · {measuredTime(sample.measuredAt)}</time>
-      <UltrasonicSpectrum reading={sample} />
+      <UltrasonicSpectrum reading={level} />
     </section>;
   });
 }
@@ -74,6 +78,7 @@ function ThermalHistoryChart({ history = [] }) {
 
 export default function MonitoringDataPanel({ section = "AUDIO", localization, representation, onLocationScopeChange, equipment, projectId, equipmentId, telemetry, opacity, setOpacity, point, picking, setPicking, layerError, model, sensorView, availability, thermalReadouts = [], thermalHistory = {}, hiddenThermalCameraIds = [], onThermalCameraVisibilityChange, rois, readings = [], sensors = [], onSimulationTargetChange, onRoiSelect, onAlarmConfirmed, onClose }) {
   const [source, setSource] = useState("SURFACE");
+  const live = useContext(UltrasonicContext);
   const [roiId, setRoiId] = useState("");
   const [listening, setListening] = useState(true);
   const [retry, setRetry] = useState(0);
@@ -117,7 +122,7 @@ export default function MonitoringDataPanel({ section = "AUDIO", localization, r
   const { audio: currentAudio, error: audioError, playerProps } = useListeningAudio({
     enabled: section === "AUDIO" && listening && Boolean(selection)
       && (!telemetry.simulated || source === "SURFACE" || (source === "ROI" && audioReading?.value != null)),
-    projectId, equipmentId, selection, model, sensorIds: audioSensorIds, autoPlay: true, demo: telemetry.simulated, retry,
+    projectId: live?.snapshot?.projectId || projectId, equipmentId, selection, model, sensorIds: audioSensorIds, autoPlay: true, demo: telemetry.simulated, retry,
   });
   const error = section === "AUDIO" ? audioError : panelError;
   async function confirmAlarm(alarm) {
@@ -187,20 +192,23 @@ export default function MonitoringDataPanel({ section = "AUDIO", localization, r
     </section>}
     {source === "ROI" && Number.isFinite(audioReading?.value) && <div className={styles.audioSignal} role="status"><span>선택 영역의 초음파</span><strong>{audioReading.value.toFixed(1)} <small>{audioReading.unit}</small></strong><small>{audioReading.state?.label ?? "수신 중"}</small></div>}
     {source === "ROI" && audioReading?.spectrum && <UltrasonicSpectrum reading={audioReading} />}
-    <div className={styles.audioPlayback}>
+    {selection && <div className={styles.audioPlayback}>
       {listening && error && !currentAudio && !telemetry.simulated
-        ? <button type="button" disabled={!selection || !audioSensorIds.length} onClick={() => setRetry((value) => value + 1)}>다시 요청</button>
-        : <button type="button" disabled={!selection} aria-pressed={listening} onClick={() => setListening(!listening)}>{listening ? "듣기 일시정지" : "듣기 재개"}</button>}
-    </div>
+        ? <button type="button" disabled={!audioSensorIds.length} onClick={() => setRetry((value) => value + 1)}>다시 요청</button>
+        : <button type="button" aria-pressed={listening} onClick={() => setListening(!listening)}>{listening ? "미리듣기 일시정지" : "미리듣기 재개"}</button>}
+    </div>}
     {selection && listening && !currentAudio && !error && <p className={styles.hint} role="status">새 음원을 기다리는 중입니다.</p>}
     {currentAudio && <AudioPlayer {...playerProps} src={currentAudio.url}
       ariaLabel={source === "ROI" ? "관심 영역 음원" : "선택 위치 음원"} volume={volume} muted={muted}
       onVolumeChange={setVolume} onMutedChange={setMuted} />}
+    {error && <p role="alert" className={styles.error}>{error}</p>}
+    {!telemetry.simulated && <UltrasonicPlayer equipmentId={equipmentId} sensorIds={audioTargetPosition ? audioSensorIds : null}
+      previewActive={listening} onStart={() => setListening(false)} />}
     {localization && <UltrasonicLocation localization={localization} representation={representation} />}
-    {!telemetry.simulated && <SensorSpectra equipmentId={equipmentId} sensorIds={localization?.groups.length
+    {!telemetry.simulated && <SensorSpectra equipmentId={equipmentId} sensors={sensors} sensorIds={localization?.groups.length
       ? localization.groups.flatMap((group) => group.sensorIds) : audioTargetPosition ? audioSensorIds : null} />}
     </>}
-    {error && <p role="alert" className={styles.error}>{error}</p>}
+    {section !== "AUDIO" && error && <p role="alert" className={styles.error}>{error}</p>}
     {section === "ALARMS" && <>
     <strong role="status">미확인 경고 {telemetry.alarms.filter((alarm) => !alarm.acknowledgedAt).length}건</strong>
     {!telemetry.alarms.length && <p className={styles.hint}>수신한 경고 이벤트가 없습니다.</p>}
@@ -208,11 +216,11 @@ export default function MonitoringDataPanel({ section = "AUDIO", localization, r
       <article key={alarm.id} data-status={alarm.severity}>
         <div className={styles.alarmHeading}>
           <span className={styles.alarmOrigin}>{alarm.simulated || ["SIMULATION", "DEMO"].includes(alarm.dataSource)
-            ? "시뮬레이션" : alarm.dataSource === "ROI_JUDGEMENT" ? "뷰어" : "서버"}</span>
+            ? "시뮬레이션" : alarm.dataSource === "ROI_JUDGEMENT" ? "뷰어" : serverAlarmId(alarm) == null ? "서버" : `서버 #${serverAlarmId(alarm)}`}</span>
           <strong>{alarm.severity === "DANGER" ? "이상" : "요주의"}</strong>
           {Number.isFinite(Date.parse(alarm.occurredAt)) && <time dateTime={alarm.occurredAt}>{new Date(alarm.occurredAt).toLocaleTimeString("ko-KR")}</time>}
         </div>
-        <strong className={styles.alarmName}>{alarm.name ?? alarm.roiId ?? "설비"}</strong>
+        <strong className={styles.alarmName}>{alarmTitle(alarm)}</strong>
         {(alarm.detail || alarm.message) && <p className={styles.alarmMessage}>{alarm.detail || alarm.message}</p>}
         {alarm.serverHoldMessage && <p className={styles.hint}>{alarm.serverHoldMessage}</p>}
         {alarm.dataSource === "ROI_JUDGEMENT" ? <button type="button" onClick={() => onAlarmConfirmed?.(alarm.roiId)}>관심 영역 열기</button>

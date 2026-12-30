@@ -1,6 +1,7 @@
 import { equipmentPath, monitoringApiBase, monitoringRequest } from "./monitoringClient.js";
 
 const sessionsPath = ({ projectId, equipmentId }) => `${equipmentPath(projectId, equipmentId)}/audio/sessions`;
+const releaseDelays = [400, 900, 1800, 3000];
 
 export async function createListenSession(source) {
   const { projectId, equipmentId, sensorId, slotId, synthetic } = source;
@@ -56,7 +57,7 @@ export function startListening(source, notify, {
 } = {}) {
   const gain = context.createGain();
   gain.connect(context.destination);
-  let sessionId, socket, timeout, closing, stopped = false, nextTime = 0, playing = false;
+  let sessionId, socket, timeout, closing, cancelWait, stopped = false, nextTime = 0, playing = false;
   const setVolume = (value) => { gain.gain.value = value; };
   const watch = () => {
     clearTimeout(timeout);
@@ -66,6 +67,7 @@ export function startListening(source, notify, {
     if (stopped) return closing;
     stopped = true;
     clearTimeout(timeout);
+    cancelWait?.();
     gain.disconnect?.();
     socket?.close();
     context.close().catch(() => {});
@@ -79,7 +81,24 @@ export function startListening(source, notify, {
   const opened = (async () => {
     await context.resume();
     if (stopped) return;
-    const result = await create(source);
+    // DELETE can finish before the device releases its lease. Never retry an ambiguous POST failure.
+    let result;
+    for (let attempt = 0; !stopped; attempt++) {
+      try {
+        result = await create(source);
+        break;
+      } catch (error) {
+        const busy = error.status === 409 && (error.fields?.some?.((field) => field.path === "owner")
+          || error.message === "Physical audio lease is in use");
+        if (stopped || !busy || attempt >= releaseDelays.length) throw error;
+        await new Promise((resolve) => {
+          const timer = setTimeout(resolve, releaseDelays[attempt]);
+          cancelWait = () => { clearTimeout(timer); resolve(); };
+        });
+        cancelWait = null;
+      }
+    }
+    if (!result && stopped) return;
     const session = result.session ?? result;
     sessionId = session.session_id ?? session.id ?? session.sessionId;
     if (!sessionId) throw new Error("청취 세션을 확인할 수 없습니다.");
@@ -109,7 +128,8 @@ export function startListening(source, notify, {
         const node = context.createBufferSource();
         node.buffer = buffer;
         node.connect(gain);
-        if (nextTime <= context.currentTime) nextTime = context.currentTime + .06;
+        // Buffer initial network jitter, then resume promptly after missing samples.
+        if (nextTime <= context.currentTime) nextTime = context.currentTime + (playing ? .035 : .2);
         node.start(nextTime);
         nextTime += buffer.duration;
         if (!playing) { playing = true; notify("playing"); }
