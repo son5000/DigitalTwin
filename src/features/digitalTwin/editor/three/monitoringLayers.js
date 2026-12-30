@@ -5,11 +5,13 @@ import { resultPositionToModel, resultSlot } from "../model/equipmentCoordinateF
 import { isFreshMeasurement, mediaUrl } from "../model/monitoringContract.js";
 import { isFreshFrame } from "../model/sensorFrameClock.js";
 import { createSensorHeatmap } from "./sensorHeatmap.js";
+import { createUltrasonicLocationLayer } from "./ultrasonicLocationLayer.js";
 
 // Server-generated UV textures only. Do not infer UVs or sensor measurements.
 export function bindMonitoringLayers({ renderedEquipment, getOptions, getSensors = () => [] }) {
   let identity = "", generation = 0, disposed = false, previousOptions, previousModel, previousSecond, previousSensors;
   const overlays = [], textures = [];
+  const locations = createUltrasonicLocationLayer();
   function clear() {
     generation++;
     overlays.splice(0).forEach((object) => { object.removeFromParent(); object.material.dispose(); if (object.userData.ownsGeometry) object.geometry.dispose(); });
@@ -22,14 +24,18 @@ export function bindMonitoringLayers({ renderedEquipment, getOptions, getSensors
       const model = entry?.actual?.visible ? entry.actual : entry?.proxy;
       const second = Math.floor((options.now ?? Date.now()) / 1000);
       if (options === previousOptions && model === previousModel && second === previousSecond && sensors === previousSensors) return;
+      const representation = entry?.actual?.visible ? "ACTUAL" : "PROXY";
+      if (model !== previousModel || previousOptions?.onRepresentation !== options.onRepresentation) {
+        options.onRepresentation?.(model ? representation : null);
+      }
       previousSensors = sensors;
       previousOptions = options; previousModel = model; previousSecond = second;
-      const representation = entry?.actual?.visible ? "ACTUAL" : "PROXY";
+      locations.update(model?.visible ? entry.object : null, options.localizationGroups, representation, options.now ?? Date.now());
       const records = (options.textures ?? []).filter((record) => (record.kind === options.mode || (options.continuousVision && record.kind === "VISION")) && record.mapping === "UV");
       const valid = (records ?? []).filter((record) => record.equipmentId === options.equipmentId && isFreshFrame(record, options.now)
         && record.modelVersion === options.model?.version && record.representation === representation);
       const mismatched = !valid.length && (records ?? []).some((record) => record.equipmentId === options.equipmentId && isFreshFrame(record, options.now) && (record.modelVersion !== options.model?.version || record.representation !== representation));
-      const hotspots = (options.hotspots ?? []).filter((record) => record.equipmentId === options.equipmentId && isFreshMeasurement(record, options.now) && record.modelVersion === options.model?.version && record.representation === representation);
+      const hotspots = options.localizationGroups ? [] : (options.hotspots ?? []).filter((record) => record.equipmentId === options.equipmentId && isFreshMeasurement(record, options.now) && record.modelVersion === options.model?.version && record.representation === representation);
       // Expiry is checked above. A newer time for the same bearing need not reload UV textures.
       const visibleHotspots = hotspots.map((item) => item.directionEstimate ? { ...item, measuredAt: undefined } : item);
       const next = JSON.stringify([model?.uuid, options.mode, options.continuousVision, options.opacity, valid, visibleHotspots, sensors.map((sensor) => [sensor.id, connectionFor(sensor, "ULTRASONIC").serverSensorId, sensor.heatmap]), options.equipment?.metadata?.coordinateFrame, options.point, mismatched]);
@@ -95,6 +101,6 @@ export function bindMonitoringLayers({ renderedEquipment, getOptions, getSensors
         }, undefined, () => { if (!disposed && generation === version) { options.onLayerError?.("관측 텍스처를 불러오지 못했습니다."); reportCommunicationError({}, { media: true }); } });
       });
     },
-    dispose() { disposed = true; clear(); },
+    dispose() { disposed = true; locations.dispose(); clear(); },
   };
 }

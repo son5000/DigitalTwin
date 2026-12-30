@@ -22,7 +22,7 @@ function sample(sensor_id, angle, patch = {}) {
 function locate(bindings, observations, host = equipment, hotspots = []) {
   const slots = bindings.map(({ id }) => ({ sensor_id: id, sensor_type: "ULTRASONIC", slot_id: id, status: "ONLINE" }));
   const audioSources = ultrasonicSources("box", "cab", [{ slots, observations }], bindings);
-  return viewerUltrasonicHotspots({ audioSources, hotspots }, host, bindings, "v1", now);
+  return viewerUltrasonicHotspots({ simulated: true, audioSources, hotspots }, host, bindings, "v1", now);
 }
 const actual = (items) => items.filter((item) => item.representation === "ACTUAL");
 const point = (items, host = equipment) => resultPositionToModel(actual(items)[0], host);

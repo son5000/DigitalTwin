@@ -56,9 +56,8 @@ export function cameraThermalBinding(map, frameFor) {
   const { raw, temperatureGrid } = frame;
   const width = raw?.resolution?.width ?? raw?.width, height = raw?.resolution?.height ?? raw?.height;
   const binding = { sensorId, kind: "THERMAL", serverSensorId: frame.sensorId };
-  // A blank Edge settings ID blocks the mask, not the FE sensor association.
-  if (width !== temperatureGrid.width || height !== temperatureGrid.height
-    || !String(raw.settingsId ?? "").trim() || raw.captureCalibrationRevision == null) return binding;
+  if (!width || !height || width !== temperatureGrid.width || height !== temperatureGrid.height
+    || raw.captureCalibrationRevision == null) return binding;
   const rawMask = createNativeRawMask(raw, pixelOutline(pixels, width));
   return rawMask ? { ...binding, rawMask } : binding;
 }

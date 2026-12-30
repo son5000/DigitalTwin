@@ -1,6 +1,7 @@
 import ViewerCommunicationToast from "../viewer/ViewerCommunicationToast.jsx";
 import ViewerButtonFeedback from "../viewer/ViewerButtonFeedback.jsx";
 import { useEffect, useState } from "react";
+import { ChevronDownIcon } from "@/components/icons/actionIcons";
 import { LAYOUT_STORAGE_KEY } from "@/features/digitalTwin/editor/model/layoutInitialization";
 import { setRuntimeCustomAssets } from "@/features/customAssets/core/customAssetRegistry";
 import ViewerLoadingScreen from "../viewer/ViewerLoadingScreen";
@@ -101,8 +102,29 @@ function ProjectViewerContent({ projectId, requestedEquipmentId = null, operatio
       <div className={viewerStyles.layout} data-sidebar={Boolean(sidebar)}>
         <div className={viewerStyles.loadingTools} inert aria-hidden="true">
           <WorldMenu sidebarOpen={Boolean(sidebar)} />
-          <div className={viewerStyles.sceneTools}><i /><i /><i /></div>
-          <div className={viewerStyles.controlDock}><i /><i /></div>
+          <div className={viewerStyles.sceneTools}>
+            <div>
+              <button type="button" disabled>초음파</button>
+              <button type="button" disabled>열화상</button>
+              <button type="button" disabled>알림</button>
+            </div>
+          </div>
+          <div className={viewerStyles.controlDock}>
+            <div data-viewer-control="layers">
+              <button type="button" disabled>설비 화면 구성<ChevronDownIcon size={16} /></button>
+            </div>
+            <div data-viewer-control="doors">
+              <div>
+                <button type="button" disabled>문 열림</button>
+                <button type="button" disabled aria-expanded="false" aria-label="문별 조작"><ChevronDownIcon size={16} /></button>
+              </div>
+            </div>
+            <div className={viewerStyles.zoom}>
+              <button type="button" disabled aria-label="확대">+</button>
+              <output>100%</output>
+              <button type="button" disabled aria-label="축소">−</button>
+            </div>
+          </div>
         </div>
         {sidebar && <aside className={`${portalStyles.sidebar} ${viewerStyles.loadingSidebar}`} aria-hidden="true">
           <div className={portalStyles.workspace}><strong>{result.name}</strong></div>

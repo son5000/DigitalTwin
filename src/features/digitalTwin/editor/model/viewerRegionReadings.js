@@ -35,7 +35,8 @@ export function regionReadings(point, sample, sensors, equipment, hotspots, mode
   }
   if (measurement.metric !== "GENERAL") return rows;
   // A scan direction or a sensor-wide FFT is not an equipment-local dB measurement.
-  const nearby = hotspots.filter((item) => item.equipmentId === point.equipmentId
+  const nearby = hotspots.filter((item) => !item.directionEstimate && !item.supportSensorIds && item.confidence !== "PROVISIONAL"
+    && item.equipmentId === point.equipmentId
     && (!item.modelVersion || item.modelVersion === modelVersion)
     && Number.isFinite(item.db) && isFreshMeasurement(item, now)
     && observationContainsPosition(point, item.position, item.radius));

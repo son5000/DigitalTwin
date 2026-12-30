@@ -1,22 +1,26 @@
-import { projectApiBase, projectRequest } from "../../../portal/projects/projectConfigurationApi.js";
+import { equipmentPath, monitoringApiBase, monitoringRequest } from "./monitoringClient.js";
 
-export function createListenSession({ uid, sensorId, slotId }) {
-  if (!uid || !sensorId || !slotId) throw new Error("연결된 초음파 센서가 없습니다.");
-  return projectRequest(`/enclosures/${encodeURIComponent(uid)}/listen-sessions`, {
-    method: "POST", timeout: 15000, body: JSON.stringify({ sensor_id: sensorId, slot_id: slotId }),
+const sessionsPath = ({ projectId, equipmentId }) => `${equipmentPath(projectId, equipmentId)}/audio/sessions`;
+
+export async function createListenSession(source) {
+  const { projectId, equipmentId, sensorId, slotId, synthetic } = source;
+  if (!projectId || !equipmentId || synthetic || !sensorId || !slotId) throw new Error("연결된 실물 초음파 센서가 없습니다.");
+  const result = await monitoringRequest(sessionsPath(source), {
+    method: "POST", body: JSON.stringify({ sensor_id: String(sensorId), slot_id: String(slotId) }),
   });
+  return result?.data ?? result;
 }
 
-export async function deleteListenSession(id) {
+export async function deleteListenSession(id, source) {
   try {
-    await projectRequest(`/listen-sessions/${encodeURIComponent(id)}`, { method: "DELETE", keepalive: true, timeout: 10000 });
+    await monitoringRequest(`${sessionsPath(source)}/${encodeURIComponent(id)}`, { method: "DELETE", keepalive: true });
   } catch (error) {
     if (error.status !== 404 && error.status !== 410) throw error;
   }
 }
 
-export function listenStreamUrl(session, base = projectApiBase) {
-  const path = session.ws_url ?? session.websocket_url ?? session.audio_url;
+export function listenStreamUrl(session, base = monitoringApiBase) {
+  const path = session.ws_url;
   if (!path || typeof path !== "string") throw new Error("청취 연결 주소를 받지 못했습니다.");
   const api = new URL(base + "/", globalThis.location?.origin);
   const url = new URL(path, api);
@@ -62,12 +66,13 @@ export function startListening(source, notify, {
     if (stopped) return closing;
     stopped = true;
     clearTimeout(timeout);
+    gain.disconnect?.();
     socket?.close();
     context.close().catch(() => {});
     notify("stopping");
     // Keep the POST response even after a quick stop so its session can be released.
     closing = opened.then(async () => {
-      if (sessionId) await remove(sessionId);
+      if (sessionId) await remove(sessionId, source);
     }).then(() => notify("idle", reason), (error) => notify("idle", error));
     return closing;
   }
@@ -83,10 +88,12 @@ export function startListening(source, notify, {
       || (session.slot_id != null && String(session.slot_id) !== String(source.slotId))) {
       throw new Error("선택한 센서와 청취 세션이 일치하지 않습니다.");
     }
-    let descriptor = session.pcm ?? session.audio ?? session;
+    const descriptor = session.pcm;
+    if (!descriptor?.encoding || !descriptor.sample_rate_hz || !descriptor.channels) throw new Error("초음파 음원 형식이 누락됐습니다.");
     socket = connect(session);
     socket.binaryType = "arraybuffer";
-    watch();
+    timeout = setTimeout(() => stop(new Error("초음파 청취 연결 시간이 초과됐습니다.")), 5000);
+    socket.onopen = () => { if (!stopped) watch(); };
     socket.onmessage = ({ data }) => {
       if (stopped) return;
       try {
@@ -94,14 +101,11 @@ export function startListening(source, notify, {
           const message = JSON.parse(data);
           if (message.type === "error") throw new Error("초음파 음원을 수신하지 못했습니다.");
           if (message.type === "ended") return stop();
-          if (message.pcm || message.audio || message.sample_rate_hz || message.sample_rate) {
-            descriptor = message.pcm ?? message.audio ?? message;
-          }
+          if (message.type === "discontinuity") notify("discontinuity");
           return;
         }
         const buffer = pcmBuffer(context, data, descriptor);
         watch();
-        if (nextTime > context.currentTime + 1) return;
         const node = context.createBufferSource();
         node.buffer = buffer;
         node.connect(gain);

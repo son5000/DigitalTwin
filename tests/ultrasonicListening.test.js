@@ -124,6 +124,29 @@ test("시작·연속 재생·중복 중지·재시작·소켓 종료 시 세션�
   assert.deepEqual(f.removed, ["1", "2"]);
 });
 
+test("누락 통지 전후의 헤더 없는 PCM을 같은 세션에서 첫 샘플부터 재생하고 즉시 중지한다", async () => {
+  const f = fixture(), frames = [];
+  let silent = false;
+  f.context.createGain = () => ({ connect() {}, disconnect() { silent = true; } });
+  f.context.createBufferSource = () => ({ connect() {}, start() { frames.push([...this.buffer.getChannelData(0)]); } });
+  const player = f.play();
+  await setImmediate();
+  const socket = f.sockets[0];
+  socket.onopen();
+  const data = new Uint8Array([0, 128, 0, 64]).buffer;
+  socket.onmessage({ data });
+  socket.onmessage({ data: JSON.stringify({ type: "discontinuity" }) });
+  socket.onmessage({ data });
+  assert.deepEqual(f.events.map(([status]) => status), ["playing", "discontinuity"]);
+  assert.deepEqual(frames, [[-1, .5], [-1, .5]]);
+  const stopping = player.stop();
+  assert.ok(silent && socket.closed);
+  socket.onmessage({ data });
+  await stopping;
+  assert.equal(frames.length, 2);
+  assert.deepEqual(f.removed, ["1"]);
+});
+
 test("세션 생성 중 취소해도 늦게 반환된 세션을 닫고 재생하지 않는다", async () => {
   const f = fixture();
   let finish;

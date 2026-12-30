@@ -135,7 +135,7 @@ export async function loadEquipmentTelemetry(projectId, equipmentId, signal) {
   return validateTelemetry(response?.data ?? response, equipmentId);
 }
 const audioErrors = {
-  AUDIO_DIRECTION_UNVERIFIED: "서버에서 초음파 센서의 청취 각도 기준을 확인하지 못해 음원을 받을 수 없습니다.",
+  AUDIO_DIRECTION_UNVERIFIED: "서버에서 센서의 수음 방향을 확인하지 못해 선택 위치의 음원을 만들 수 없습니다.",
   AUDIO_MODEL_CONTEXT_UNVERIFIED: "서버에서 현재 3D 모델과 청취 좌표의 연결을 확인할 수 없습니다.",
   AUDIO_ROI_DIRECTION_UNVERIFIED: "관심 영역에 초음파 수음 방향이 연결되지 않았습니다.",
 };
@@ -157,40 +157,7 @@ export async function requestPointAudio(projectId, equipmentId, selection, senso
   const result = response?.data ?? response;
   const url = mediaUrl(result?.url);
   if (result?.equipmentId !== equipmentId || !url) throw new Error("위치별 음원 응답 형식을 확인하세요.");
-  if (selection.type === "DEVICE_ANGLE") {
-    if ((result.sensorId != null && String(result.sensorId) !== selectedSensorIds[0])
-      || (result.angleDeg != null && result.angleDeg !== selection.angleDeg)
-      || (result.audioScope != null && result.audioScope !== "DEVICE_ANGLE")) {
-      throw new Error("요청한 센서와 수음 방향에 맞는 음원이 아닙니다.");
-    }
-    return { ...result, url, audioScope: "DEVICE_ANGLE", angleDeg: selection.angleDeg, spatialSelectionVerified: false };
-  }
   return { ...result, url };
-}
-
-// Keep the fallback local to one selection. A device clip cannot stand in for a spatial measurement.
-export function createListeningRequest(projectId, equipmentId, selection, sensorIds, signal) {
-  const request = (target) => requestPointAudio(projectId, equipmentId, target, sensorIds, signal);
-  const device = { type: "DEVICE_ANGLE", angleDeg: 0 };
-  let retrySpatialAt = 0;
-  return async () => {
-    if (Date.now() >= retrySpatialAt) {
-      try {
-        return await request(selection);
-      } catch (issue) {
-        const directionMissing = issue.status === 409
-          && ["AUDIO_DIRECTION_UNVERIFIED", "AUDIO_ROI_DIRECTION_UNVERIFIED"].includes(issue.code);
-        if (!directionMissing || signal?.aborted || selection.type === "DEVICE_ANGLE" || sensorIds.length !== 1) throw issue;
-        retrySpatialAt = Date.now() + 30000;
-      }
-    }
-    return request(device);
-  };
-}
-
-export async function loadAudioReadiness(projectId, equipmentId, sensorId, signal) {
-  const result = await monitoringRequest(`${equipmentPath(projectId, equipmentId)}/audio/readiness?sensorId=${encodeURIComponent(sensorId)}`, { signal, cache: "no-store" });
-  return result?.data ?? result;
 }
 export async function uploadRoiReferenceImage(projectId, equipmentId, roiId, measurementId, frame) {
   const asset = await textureAssetRepository.get(frame.textureAssetId);

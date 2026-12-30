@@ -10,7 +10,7 @@ import { createServer } from "vite";
 import * as THREE from "three";
 import { decodeThermalRaw } from "../src/features/digitalTwin/editor/model/thermalRaw.js";
 import { cameraThermalBinding } from "../src/features/digitalTwin/editor/model/thermalRoiMask.js";
-import { hasGeneralTemperatureRule } from "../src/features/digitalTwin/editor/model/observationSource.js";
+import { hasConfiguredThermalMask, hasGeneralTemperatureRule, hasThermalMask } from "../src/features/digitalTwin/editor/model/observationSource.js";
 import { cameraRegionTemperature, temperaturePixels, temperatureSummary } from "../src/features/digitalTwin/editor/model/thermalFrame.js";
 
 const meta = { sensorId: "5", kind: "THERMAL", resolution: { width: 4, height: 4 }, encoding: "raw_u16le",
@@ -18,7 +18,7 @@ const meta = { sensorId: "5", kind: "THERMAL", resolution: { width: 4, height: 4
 const bytes = Buffer.alloc(32);
 for (let i = 0; i < 16; i++) bytes.writeUInt16LE(64 * (290 + i), i * 2);
 
-test("일반 온도 ROI는 투영된 RAW 픽셀로만 경계를 만들고 설정 ID가 없으면 센서 연결만 저장한다", () => {
+test("일반 온도 ROI는 설정 ID가 없어도 센서와 투영된 원본 픽셀 경계를 유지한다", () => {
   const point = { measurements: [{ metric: "GENERAL", rules: [{ metric: "TEMPERATURE", threshold: 20 }] }] };
   assert.equal(hasGeneralTemperatureRule(point), true);
   const raw = { width: 160, height: 120, settingsId: "", captureCalibrationRevision: 1714 };
@@ -27,12 +27,20 @@ test("일반 온도 ROI는 투영된 RAW 픽셀로만 경계를 만들고 설정
   const map = { data, sensorIds: ["fe-thermal", "other"] };
   const binding = cameraThermalBinding(map, () => frame);
   assert.equal(binding.sensorId, "fe-thermal");
-  assert.equal(binding.rawMask, undefined);
+  assert.equal(binding.serverSensorId, "5");
+  assert.equal(hasThermalMask(binding), true);
+  assert.equal(hasConfiguredThermalMask(binding), false);
+  const expected = { coordinateSpace: "NATIVE_RAW_PIXEL_EDGES", width: 160, height: 120,
+    calibrationRevision: 1714, polygon: [[12, 10], [12, 11], [11, 11], [11, 12], [10, 12], [10, 10]] };
+  assert.deepEqual(binding.rawMask, expected);
+  raw.settingsId = "  ";
+  assert.deepEqual(cameraThermalBinding(map, () => frame).rawMask, expected);
+  assert.equal(cameraThermalBinding(map, () => ({ ...frame, raw: { ...raw, width: 80 } })).rawMask, undefined);
+  assert.equal(cameraThermalBinding(map, () => ({ ...frame, raw: { ...raw, captureCalibrationRevision: null } })).rawMask, undefined);
   raw.settingsId = "settings-1";
-  assert.deepEqual(cameraThermalBinding(map, () => frame).rawMask, {
-    coordinateSpace: "NATIVE_RAW_PIXEL_EDGES", width: 160, height: 120, settingsId: "settings-1",
-    calibrationRevision: 1714, polygon: [[12, 10], [12, 11], [11, 11], [11, 12], [10, 12], [10, 10]],
-  });
+  const configured = cameraThermalBinding(map, () => frame);
+  assert.equal(hasConfiguredThermalMask(configured), true);
+  assert.deepEqual(configured.rawMask, { ...expected, settingsId: "settings-1" });
   assert.equal(cameraThermalBinding(map, () => ({ ...frame, sample: true })), null);
   data[3] = 2;
   assert.throws(() => cameraThermalBinding(map, () => frame), /여러 대/);

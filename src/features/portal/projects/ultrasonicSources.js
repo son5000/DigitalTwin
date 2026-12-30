@@ -4,6 +4,11 @@ import { validateTelemetry } from "../../digitalTwin/editor/model/monitoringCont
 // Measured positions remain separate from directional estimates.
 export function ultrasonicHotspots(equipmentId, snapshot) {
   if (!Array.isArray(snapshot?.hotspots) || (snapshot.equipmentId && snapshot.equipmentId !== equipmentId)) return [];
+  if (snapshot.ultrasonicLocalization?.version === 1) {
+    // Preserve the server's source and confidence. Placement and validity are checked with the active model.
+    return validateTelemetry({ equipmentId, hotspots: snapshot.hotspots }, equipmentId).hotspots
+      .filter((item) => item.equipmentId === equipmentId);
+  }
   return validateTelemetry({ equipmentId, hotspots: snapshot.hotspots }, equipmentId).hotspots
     .filter((item) => item.equipmentId === equipmentId && !isSyntheticUltrasonic(item)
       && item.dataSource !== "SIMULATION" && item.dataSource !== "DEMO");

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { backendFeMode, equipmentPath, monitoringRequest } from "../../digitalTwin/editor/api/monitoringClient.js";
+import { serverAlarmId } from "../../digitalTwin/editor/model/monitoringContract.js";
+import { deviceCapabilities } from "../../digitalTwin/editor/model/sensorConnections.js";
 import { projectApiBase } from "./projectConfigurationApi.js";
 import { ultrasonicHotspots, ultrasonicSources } from "./ultrasonicSources.js";
 import { reportCommunicationError } from "../viewer/viewerCommunication.js";
@@ -27,7 +29,7 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
     const equipmentIds = [...equipmentNames.keys()];
     const viewTypes = (equipmentId) => {
       const types = new Set(sensorBindings.filter((item) => item.equipmentIds?.includes(equipmentId))
-        .flatMap((item) => item.capabilities ?? []).filter((value) => ["VISION", "THERMAL", "ULTRASONIC"].includes(value)));
+        .flatMap(deviceCapabilities).filter((value) => ["VISION", "THERMAL", "ULTRASONIC"].includes(value)));
       return types.size ? [...types] : ["VISION"];
     };
     const reportError = (error) => {
@@ -41,10 +43,10 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
         const equipmentSnapshots = uid ? snapshots.get(equipmentId) ?? [] : [];
         const summary = summarizeEnclosure(equipmentId, equipmentSnapshots, sensorBindings, alarmLists.get(equipmentId), observationPoints);
         audioSources.push(...ultrasonicSources(equipmentId, uid, equipmentSnapshots, sensorBindings));
-        for (const snapshot of equipmentSnapshots) {
-          if (snapshot.view?.view_type === "ULTRASONIC") hotspots.push(...ultrasonicHotspots(equipmentId, snapshot));
-        }
-        equipment.push(summary.equipment);
+        const ultrasound = equipmentSnapshots.find((snapshot) => snapshot.view?.view_type === "ULTRASONIC");
+        if (ultrasound) hotspots.push(...ultrasonicHotspots(equipmentId, ultrasound));
+        equipment.push({ ...summary.equipment, ultrasonicLocalization: ultrasound?.ultrasonicLocalization,
+          ultrasonicRevision: ultrasound?.projectRevision, ultrasonicClockOffset: ultrasound?.clockOffset });
         sensors.push(...summary.sensors);
         for (const alarm of summary.alarms) {
           const name = [equipmentNames.get(equipmentId), alarm.name].filter(Boolean).join(" · ");
@@ -82,7 +84,8 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
           if (!uid) return [];
           return [...new Set(viewTypes(equipmentId))].map(async (type) => {
             const snapshot = await loadEnclosureSnapshot(uid, type, projectId, equipmentId, controller.signal);
-            return [equipmentId, { ...snapshot, view: { view_type: type, ...snapshot.view } }];
+            return [equipmentId, { ...snapshot, clockOffset: Date.parse(snapshot.server_time) - Date.now(),
+              view: { view_type: type, ...snapshot.view } }];
           });
         });
         const entries = await Promise.all(requests);
@@ -122,6 +125,15 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
         };
         stream.onclose = () => {
           if (!active) return;
+          requestVersion++;
+          lastSnapshotAt = 0;
+          // Do not let an alarm-only refresh republish positions from the previous connection.
+          for (const list of snapshots.values()) {
+            for (const item of list) if (item.view?.view_type === "ULTRASONIC") {
+              item.hotspots = [];
+              item.ultrasonicLocalization = null;
+            }
+          }
           reportCommunicationError();
           setState((current) => ({ ...current, key, status: "RECONNECTING", error: "실시간 통지를 다시 연결하는 중입니다.", now: Date.now() }));
           reconnectTimer = setTimeout(connect, 3000);
@@ -155,10 +167,11 @@ export default function useViewerLiveStatus(projectId, revision, enabled, tree, 
   }, [key, projectId, revision, enabled, equipmentNames, sensorBindings, observationPoints]);
 
   async function acknowledge(alarm) {
-    if (alarm.serverId == null || !equipmentNames.has(alarm.equipmentId)) throw new Error("경고 식별 정보를 확인할 수 없습니다.");
+    const alarmId = serverAlarmId(alarm);
+    if (alarmId == null || !equipmentNames.has(alarm.equipmentId)) throw new Error("경고 식별 정보를 확인할 수 없습니다.");
     const refresh = refreshRef.current;
     try {
-      await monitoringRequest(`${equipmentPath(projectId, alarm.equipmentId)}/alarms/${encodeURIComponent(alarm.serverId)}/acknowledge`, { method: "POST" });
+      await monitoringRequest(`${equipmentPath(projectId, alarm.equipmentId)}/alarms/${encodeURIComponent(alarmId)}/acknowledge`, { method: "POST" });
     } catch (error) {
       if (error.status === 409) {
         if (refresh && refreshRef.current === refresh) await refresh();

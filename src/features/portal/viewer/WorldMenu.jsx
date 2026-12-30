@@ -18,7 +18,7 @@ export default function WorldMenu({ sidebarOpen, onSidebarToggle, detailOpen, on
         <MenuItem label="구조 탐색" shortLabel="탐색"
           title="구조 탐색 · 왼쪽 패널" active={sidebarOpen} onClick={onSidebarToggle} />
         <MenuItem label="상세 정보" shortLabel="상세"
-          title="상세 정보 · 오른쪽 패널" active={detailOpen} onClick={onDetailToggle} />
+          title="상세 정보 · 왼쪽 패널" active={detailOpen} onClick={onDetailToggle} />
       </div>
       {!isDesktopApp && <div className={styles.group}>
         <MenuItem label="운영 관리" shortLabel="운영" count={notificationCount}

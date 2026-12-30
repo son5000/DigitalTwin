@@ -23,20 +23,6 @@ export function ultrasonicSensorsAtPosition(sensors = [], equipment, equipmentId
   });
 }
 
-export function ultrasonicSensorsForEquipment(sensors = [], equipment, equipmentId) {
-  const slots = referenceSpaces(equipment);
-  return sensors.flatMap((sensor) => {
-    if (!getSensorCapabilities(sensor).includes("ULTRASONIC")
-      || !(sensor.equipmentIds?.includes(equipmentId) || sensor.equipmentId === equipmentId)) return [];
-    const placement = ultrasonicPlacement(sensor, equipment, slots);
-    if (!placement) return [];
-    const connection = connectionFor(sensor, "ULTRASONIC");
-    const serverSensorId = String(connection?.serverSensorId ?? "").trim() || null;
-    return [{ id: sensor.id, serverSensorId, synthetic: isSyntheticUltrasonic(connection) || connection?.dataSource === "DEMO",
-      name: sensor.name?.trim() || "초음파 센서", position: placement.position, coordinateSpace: placement.coordinateSpace }];
-  });
-}
-
 // A synthetic trial is a separate input, never a microphone in a physical mix.
 export function listeningSensorIds(placements) {
   return [...new Set(placements.filter((sensor) => !sensor.synthetic)

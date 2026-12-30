@@ -8,7 +8,8 @@ import { EditorVisionFrames, editorSensorSources } from "../store/editorVisionFr
 export default function EditorVisionProvider({ sensors, equipmentId, children }) {
   const [cache] = useState(() => createEditorSnapshots(loadEditorSensorSnapshot));
   const snapshots = useSyncExternalStore(cache.subscribe, cache.getSnapshot);
-  const projectId = activeSessionProject()?.externalProjectId;
+  const project = activeSessionProject();
+  const projectId = project?.externalProjectId || project?.serverProjectId;
   const sources = useMemo(() => editorSensorSources(sensors, projectId), [sensors, projectId]);
   const selected = useMemo(() => sources.filter((s) => equipmentId && s.equipmentId === equipmentId), [sources, equipmentId]);
   const localFrames = useSensorProjectionFrames(equipmentId ? sensors.filter((sensor) =>

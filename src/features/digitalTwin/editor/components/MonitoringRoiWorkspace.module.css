@@ -25,7 +25,6 @@
 .audioSensorHeading { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; min-width: 0; }
 .audioSensorHeading strong { min-width: 0; overflow-wrap: anywhere; }
 .audioSensorHeading span { flex: 0 0 auto; color: var(--roi-muted); font-size: 11px; }
-.audioSpaceStatus { padding: 6px 8px; border-left: 2px solid var(--portal-blue, #469beb); color: var(--roi-muted); overflow-wrap: anywhere; }
 .audioSensorList { min-width: 0; margin: 8px 0; padding: 8px; border: 1px solid var(--roi-border); border-radius: 4px; }
 .audioSensorListHeading { display: flex; justify-content: space-between; gap: 8px; color: var(--roi-text); font-size: 12px; }
 .audioSensorListHeading span { flex: 0 0 auto; color: var(--roi-muted); }
@@ -47,6 +46,13 @@
 .sensorSpectrum strong { font-size: 14px; }
 .sensorSpectrum b { color: var(--viewer-accent, var(--portal-blue, #469beb)); font-size: 19px; }
 .sensorSpectrum small, .sensorSpectrum time { color: var(--roi-muted); font-size: 12px; font-weight: 500; }
+.location, .location > div, .locationPoint { display: grid; min-width: 0; gap: 5px; overflow-wrap: anywhere; font-size: 13px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.location { border-top: 1px solid var(--roi-border); padding-block: 12px 4px; }
+.location > div + div { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--roi-border); }
+.location small { color: var(--roi-muted); font-size: 12px; }
+.locationPoint { margin-top: 5px; padding-inline-start: 10px; border-inline-start: 2px solid var(--viewer-accent, #76c6ff); }
+.localAngle { display: flex; align-items: center; gap: 10px; }
+.localAngle svg { flex: none; color: var(--roi-muted); }
 .thermalReadout { display: grid; gap: 10px; min-width: 0; padding: 12px; border: 1px solid var(--roi-border); border-radius: 7px; background: var(--portal-surface, var(--roi-bg)); }
 .thermalReadoutHeading { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
 .thermalReadoutHeading strong { min-width: 0; font-size: 13px; line-height: 1.35; }
@@ -163,6 +169,19 @@
 .panel.dataPanel[data-section="THERMAL"] { max-height: min(520px, 70%); }
 .viewerPanel.viewerPanel, .viewerPanel.dataPanel[data-section] { position: relative; inset: auto; flex: 1; width: 100%; min-height: 0; max-height: none; box-sizing: border-box; padding: 14px; border: 1px solid var(--portal-border, var(--roi-border)); border-radius: 8px; overflow: auto; overscroll-behavior: contain; box-shadow: none; }
 .dataPanel p, .dataPanel hr { margin: 0; }
+.viewerPanel.dataPanel[data-section="ALARMS"] { display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.viewerPanel[data-section="ALARMS"] > :not(.list) { flex-shrink: 0; }
+.viewerPanel[data-section="ALARMS"] > .list {
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+  min-height: 0;
+  margin: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+@media (max-height: 560px) {
+  .viewerPanel[data-section="ALARMS"] > .list { flex-shrink: 0; overflow: visible; }
+}
 .radiusControl { display: flex; align-items: center; gap: 8px; margin: 10px 0; }
 .radiusControl span { margin-right: auto; }
 .radiusControl button { min-width: 38px; font-size: 18px; }

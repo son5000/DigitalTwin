@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { equipmentPath, loadEquipmentTelemetry, monitoringApiBase, acknowledgeAlarm, readAlarmAcknowledgements } from "../api/monitoringClient";
-import { validateTelemetry } from "../model/monitoringContract";
+import { serverAlarmId, validateTelemetry } from "../model/monitoringContract";
 import { demoReading } from "../model/monitoringDemo";
 import { reportCommunicationError } from "../../../portal/viewer/viewerCommunication.js";
 
@@ -29,8 +29,11 @@ export default function useEquipmentTelemetry(projectId, equipmentId, rois, susp
       const acknowledgements = readAlarmAcknowledgements(projectId, equipmentId);
       setState((previous) => {
         const alarms = new Map((previous.key === key ? previous.alarms : []).map((alarm) => [alarm.id, alarm]));
-        data.alarms.filter((alarm) => alarm.id && ["WARNING", "DANGER"].includes(alarm.severity) && Number.isFinite(Date.parse(alarm.occurredAt))).forEach((alarm) => alarms.set(alarm.id,
-          acknowledgements[alarm.id] ? { ...alarm, acknowledgedAt: acknowledgements[alarm.id] } : alarm));
+        for (const alarm of data.alarms) {
+          const id = serverAlarmId(alarm) ?? alarm.id;
+          if (!id || !["WARNING", "DANGER"].includes(alarm.severity) || !Number.isFinite(Date.parse(alarm.occurredAt))) continue;
+          alarms.set(id, { ...alarm, id, acknowledgedAt: alarm.acknowledgedAt ?? acknowledgements[id] });
+        }
         return { ...data, key, alarms: [...alarms.values()].sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt)).slice(0, 100), status: demo ? "DEMO" : "CONNECTED", error: "" };
       });
     }
@@ -80,7 +83,9 @@ export default function useEquipmentTelemetry(projectId, equipmentId, rois, susp
   }, [key, projectId, equipmentId, demo, suspended]);
 
   async function acknowledge(alarm) {
-    const result = await acknowledgeAlarm(projectId, equipmentId, alarm.id, demo);
+    const alarmId = demo ? alarm.id : serverAlarmId(alarm);
+    if (alarmId == null) throw new Error("서버 경고 식별 정보가 없습니다.");
+    const result = await acknowledgeAlarm(projectId, equipmentId, alarmId, demo);
     setState((current) => current.key !== key ? current : { ...current, alarms: current.alarms.map((item) => item.id === alarm.id ? { ...item, acknowledgedAt: result.acknowledgedAt, acknowledgementStorage: result.storage } : item) });
   }
   function simulateAlarm() {

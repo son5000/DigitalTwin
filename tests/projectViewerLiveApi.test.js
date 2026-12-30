@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { equipmentMappingPath, normalizeEnclosureRoiMeasurements, summarizeEnclosure, viewerEventsUrl } from "../src/features/portal/projects/projectViewerLiveApi.js";
 import { hasNewAlarm, pendingAlarms } from "../src/features/digitalTwin/editor/model/viewerAlarms.js";
+import { serverAlarmId } from "../src/features/digitalTwin/editor/model/monitoringContract.js";
 import { observationReadings, observationStatus } from "../src/features/digitalTwin/editor/model/observationReadings.js";
 import { reconcileRoiAlarms, roiAlarmCandidates } from "../src/features/digitalTwin/editor/model/roiAlarms.js";
 import { mergeRegionReadings, regionReadings, sampleRegionTemperature } from "../src/features/digitalTwin/editor/model/viewerRegionReadings.js";
@@ -32,7 +33,12 @@ test("일반 ROI의 서버 보류와 RAW 매핑 상태를 화면 온도와 구�
   assert.equal(peak.localEstimate, true);
   assert.equal(peak.value, 25);
   assert.equal(peak.geometryStatus, "MAPPING_REQUIRED");
-  assert.equal(roiAlarmCandidates(point, projected).length, 1);
+  const [warning] = roiAlarmCandidates(point, projected);
+  assert.equal(warning.serverHoldMessage, "서버 판독 보류 — 열화상 영역 매핑 필요");
+  assert.equal(serverAlarmId(warning), null);
+  assert.equal(serverAlarmId({ id: "display", alarmId: null }), null);
+  assert.equal(serverAlarmId({ alarmId: "   " }), null);
+  assert.equal(serverAlarmId({ alarmId: "9", dataSource: "ROI_JUDGEMENT" }), null);
 });
 
 test("열화상 ROI 실측값으로 뷰어 알림을 띄우고 같은 서버 알림이 도착하면 재알림 없이 교체한다", () => {
@@ -62,6 +68,7 @@ test("열화상 ROI 실측값으로 뷰어 알림을 띄우고 같은 서버 알
   const merged = reconcileRoiAlarms(both.events, candidates(now), server);
   assert.equal(merged.alarms.length, 2);
   assert.equal(merged.alarms[0].serverId, "a");
+  assert.equal(serverAlarmId(merged.alarms[0]), null);
   assert.match(merged.alarms[1].message, /초음파.*\+5.0dB/);
   assert.equal(hasNewAlarm(pendingAlarms(both.alarms).levels, pendingAlarms(merged.alarms).levels), false);
   assert.equal(reconcileRoiAlarms(merged.events, candidates(now), []).alarms.length, 1);
@@ -88,6 +95,7 @@ test("설비 알림은 판독값과 독립적으로 표시하고 함체 중복·
   const [alarm] = listed([open, { ...open, equipmentId: "other", alarmId: "10" }]);
   assert.equal(alarm.roiId, "led");
   assert.equal(alarm.serverId, "9");
+  assert.equal(serverAlarmId(alarm), "9");
   assert.equal(pendingAlarms([alarm]).severity, "WARNING");
   const snapshot = { slots: [], alarms: [{ alarm_id: 9, state: "OPEN", severity: "WARNING" }] };
   const ack = listed([{ ...open, acknowledgedAt: open.occurredAt }], [snapshot]);

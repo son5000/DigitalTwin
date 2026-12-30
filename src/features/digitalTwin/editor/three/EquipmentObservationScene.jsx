@@ -1091,6 +1091,7 @@ export default function EquipmentObservationScene({
         return true;
       },
       temperatureForObservation: (point) => projectionLayer.sampleObservationTemperature(point),
+      displayedThermalFrame: (sensorId) => projectionLayer.displayedThermalFrame(sensorId),
       temperatureForVirtualCamera: (equipmentId, thermalMap) => projectionLayer.sampleCameraTemperature(equipmentId, thermalMap),
       thermalBindingForRegion: (rect) => {
         if (!rect || isDetailedLoading()) return null;
@@ -1113,14 +1114,14 @@ export default function EquipmentObservationScene({
       pickCoordinateOrigin: coordinateLayer.pick,
       coordinateFront: (yaw) => { stopFit(); coordinateLayer.front(yaw); },
       ready: () => Boolean(viewObject()), capture: () => captureViewerCamera(camera, controls),
-      captureImage: ({ thermal = false, includeThermalMap = false } = {}) => {
+      captureImage: ({ thermal = false, includeThermalMap = false, outputCanvas } = {}) => {
         if (isDetailedLoading()) return null;
         if (includeThermalMap && !thermal) {
           projectionLayer.update({ forceThermal: true });
           try {
             if (!projectionLayer.isReady()) return null;
             return captureWorldSnapshot({ renderer, scene, roots: [equipmentRoot, floor], camera,
-              selectionColors: [SCENE_THEMES[theme].selection, "#ffc14d"], includeThermalMap, thermalImage: false, highResolution: true, imageAspect: virtualCameraAspect });
+              selectionColors: [SCENE_THEMES[theme].selection, "#ffc14d"], includeThermalMap, thermalImage: false, highResolution: true, imageAspect: virtualCameraAspect, outputCanvas });
           } finally { projectionLayer.update(); }
         }
         if (thermal) {
@@ -1128,7 +1129,7 @@ export default function EquipmentObservationScene({
           if (!projectionLayer.isReady()) return null;
         }
         return captureWorldSnapshot({ renderer, scene, roots: [equipmentRoot, floor], camera,
-          selectionColors: [SCENE_THEMES[theme].selection, "#ffc14d"], includeThermalMap, highResolution: true, imageAspect: virtualCameraAspect });
+          selectionColors: [SCENE_THEMES[theme].selection, "#ffc14d"], includeThermalMap, highResolution: true, imageAspect: virtualCameraAspect, outputCanvas });
       },
       pickImagePoint: (u, v, textureKind = null) => {
         const entry = renderedEquipment.get(focusEquipment?.id);

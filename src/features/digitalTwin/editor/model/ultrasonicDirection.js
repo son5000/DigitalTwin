@@ -4,6 +4,7 @@ import { isFreshMeasurement } from "./monitoringContract.js";
 import { connectionFor, deviceCapabilities, isSyntheticUltrasonic } from "./sensorConnections.js";
 import { referenceSpaces } from "./sensorReference.js";
 import { ultrasonicPlacement } from "./ultrasonicPlacement.js";
+import { resolveUltrasonicLocalization } from "./ultrasonicLocalization.js";
 
 const UP = new Vector3(0, 1, 0);
 const SYNC_MS = 1000;
@@ -103,6 +104,10 @@ function estimate(point, rays, bounds, equipment, modelVersion) {
 // Display only. Never feed estimated positions to ROI judgements, alarms or audio.
 export function viewerUltrasonicHotspots(snapshot, equipment, sensors, modelVersion, now) {
   if (!equipment) return [];
+  if (snapshot?.simulated !== true || snapshot.ultrasonicLocalization
+    || snapshot.equipment?.some?.((item) => item.equipmentId === equipment.id && item.ultrasonicLocalization)) {
+    return resolveUltrasonicLocalization(snapshot, equipment, sensors, modelVersion, now).hotspots;
+  }
   const measured = (snapshot?.hotspots ?? []).filter((item) => item.equipmentId === equipment.id
     && item.modelVersion === modelVersion && isFreshMeasurement(item, now));
   const sources = (snapshot?.audioSources ?? []).filter((source) => source.equipmentId === equipment.id

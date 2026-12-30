@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Vector3 } from "three";
 import { ArrowLeftIcon, EditIcon } from "@/components/icons";
 import ObservationMetricChoices from "./ObservationMetricChoices.jsx";
@@ -13,6 +13,7 @@ import { normalizeVirtualCameraAspect, virtualCameraImageSize } from "../model/v
 import { observationViewName } from "../model/viewerPreset.js";
 import styles from "./VirtualCameraViewport.module.css";
 import ViewerPanelCloseButton from "./ViewerPanelCloseButton.jsx";
+import ViewerOverlaySlot from "./ViewerOverlaySlot.jsx";
 import ZoomableImageViewport from "./ZoomableImageViewport.jsx";
 
 const clamp = (value) => Math.max(0, Math.min(1, value));
@@ -23,9 +24,15 @@ function normalizedPoint(event) {
 }
 
 export default function VirtualCameraViewport({ equipment, cameras = [], cameraController, activeId, onActiveChange, editor = false, sensors = [], points = [], onAdd,
-  panelOpen = false, selectedRoiId = null, roiStatuses = {}, onRoiSelect, onEditSelectedRoi, roiDetails, roiLoading = false, roiSaving = false, roiEditing = false, onViewReady,
+  selectedRoiId = null, roiStatuses = {}, onRoiSelect, onEditSelectedRoi, roiDetails, roiLoading = false, roiSaving = false, roiEditing = false, onViewReady,
   thermalAvailable = false, thermalEnabled = false, onThermalChange, imageVersion = "" }) {
-  const [image, setImage] = useState(null);
+  const camera = cameras.find((item) => item.id === activeId);
+  const cameraId = camera?.id;
+  const viewKey = camera ? JSON.stringify([equipment.id, cameraId, camera.view, camera.doorState]) : null;
+  const [previousView, setPreviousView] = useState(viewKey);
+  const [renderedThermal, setRenderedThermal] = useState(null);
+  const imageReady = renderedThermal === thermalEnabled;
+  const [captureError, setCaptureError] = useState("");
   const [error, setError] = useState("");
   const [configuration, setConfiguration] = useState(null);
   const [adding, setAdding] = useState(false);
@@ -34,20 +41,24 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
   const [expanded, setExpanded] = useState(false);
   const dialogRef = useRef(null);
   const regionListRef = useRef(null);
-  const lastInteraction = useRef(0);
+  const canvasRef = useRef(null);
+  const previewRef = useRef(null);
+  const lastInteraction = useRef(-Infinity);
+  const dragTarget = useRef(null);
+  const previewCamera = useEffectEvent((controller) => controller.previewVirtualCamera(camera));
+  const inputBusy = useEffectEvent(() => Boolean(start || dragTarget.current?.isConnected
+    || performance.now() - lastInteraction.current < 350 || navigator.scheduling?.isInputPending?.()));
   const onViewReadyRef = useRef(onViewReady);
   useEffect(() => { onViewReadyRef.current = onViewReady; }, [onViewReady]);
-  const camera = cameras.find((item) => item.id === activeId);
   const cameraName = observationViewName(camera?.name);
   const imageSize = virtualCameraImageSize(normalizeVirtualCameraAspect(camera?.view?.aspect));
   const imageAspect = imageSize.width / imageSize.height;
-  const currentImage = image && image.camera === camera && image.thermal === thermalEnabled ? image.source : "";
   const savedPoints = points.filter((point) => point.virtualCameraRegion?.cameraId === camera?.id);
   const selectedPoint = savedPoints.find((point) => point.id === selectedRoiId);
   const scopeTitle = adding ? "새 관심 영역" : selectedPoint?.name ?? cameraName;
   const canAdd = editor || Boolean(onAdd);
   const visibleCameras = cameras.length > 8 && !expanded ? cameras.slice(0, 8) : cameras;
-  const cameraId = camera?.id;
+  function markInteraction() { lastInteraction.current = performance.now(); }
   useEffect(() => {
     if (!cameraId) return undefined;
     const frame = requestAnimationFrame(() => dialogRef.current?.querySelector(adding ? '[aria-label="관측 항목"] button'
@@ -72,9 +83,15 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
     setError("");
   }
   function closeCreation() { setAdding(false); setConfiguration(null); setStart(null); setEnd(null); setError(""); }
+  // Sensor frames can replace the camera object without changing its projection.
+  if (previousView !== viewKey) {
+    setPreviousView(viewKey);
+    setRenderedThermal(null);
+    setCaptureError("");
+    closeCreation();
+  }
   function switchCamera(id) {
     if (!id || id === camera?.id) return;
-    if (adding) closeCreation();
     onActiveChange(id);
   }
   function returnToCamera() {
@@ -83,32 +100,34 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
       ?? dialogRef.current?.querySelector(`.${styles.contextNavigation} select`))?.focus());
   }
   useEffect(() => {
-    if (!camera) return undefined;
-    let frame = 0, timer, idle, viewIdle, viewTimer, attempts = 0, previewed = false, cancelled = false;
-    const inputBusy = () => !editor && (performance.now() - lastInteraction.current < 350
-      || navigator.scheduling?.isInputPending?.({ includeContinuous: true }));
+    if (!cameraId) { previewRef.current = null; return undefined; }
+    let frame = 0, timer, idle, viewIdle, viewTimer, attempts = 0, cancelled = false;
     const retry = () => {
       if (cancelled) return;
       if (++attempts < 16) timer = setTimeout(capture, 250);
       else {
-        setError("현재 시점의 이미지를 만들지 못했습니다. 잠시 후 관측 시점을 다시 선택하세요.");
-        if (!editor) onViewReadyRef.current?.({ cameraId: camera.id, center: null, temperature: null });
+        setCaptureError("현재 시점의 이미지를 만들지 못했습니다. 잠시 후 관측 시점을 다시 선택하세요.");
+        if (!editor) onViewReadyRef.current?.({ cameraId, center: null, temperature: null });
       }
     };
     const capture = () => {
+      if (cancelled) return;
+      if (inputBusy()) { timer = setTimeout(capture, 200); return; }
       const controller = cameraController?.current;
       if (!controller?.ready() || controller.equipmentId !== equipment.id) { retry(); return; }
-      if (!previewed) {
-        if (!controller.previewVirtualCamera(camera)) { retry(); return; }
-        previewed = true;
+      if (previewRef.current?.viewKey !== viewKey || previewRef.current.controller !== controller) {
+        if (!previewCamera(controller)) { retry(); return; }
+        previewRef.current = { viewKey, controller };
       }
       frame = requestAnimationFrame(() => {
         if (cancelled) return;
         if (inputBusy()) { timer = setTimeout(capture, 200); return; }
         try {
-          const snapshot = controller.captureImage({ thermal: thermalEnabled, includeThermalMap: !editor && thermalAvailable });
+          if (!canvasRef.current || controller !== cameraController.current) { retry(); return; }
+          const snapshot = controller.captureImage({ thermal: thermalEnabled, includeThermalMap: !editor && thermalAvailable, outputCanvas: canvasRef.current });
           if (!snapshot) { retry(); return; }
-          setImage({ camera, source: typeof snapshot === "string" ? snapshot : snapshot.url, thermal: thermalEnabled });
+          setRenderedThermal(thermalEnabled);
+          setCaptureError("");
           if (!editor) {
             const publishView = () => {
               if (cancelled) return;
@@ -116,33 +135,30 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
               try {
                 const center = controller.pickImagePoint(.5, .5)?.position
                   ?? controller.projectImagePointToPlane(.5, .5)?.position ?? null;
-                onViewReadyRef.current?.({ cameraId: camera.id, center,
+                onViewReadyRef.current?.({ cameraId, center,
                   temperature: thermalAvailable ? controller.temperatureForVirtualCamera(equipment.id, snapshot.thermalMap) : null });
               } catch {
-                setError("현재 시점의 온도 데이터를 분석하지 못했습니다.");
-                onViewReadyRef.current?.({ cameraId: camera.id, center: null, temperature: null });
+                setCaptureError("현재 시점의 온도 데이터를 분석하지 못했습니다.");
+                onViewReadyRef.current?.({ cameraId, center: null, temperature: null });
               }
             };
             if (window.requestIdleCallback) viewIdle = window.requestIdleCallback(publishView, { timeout: 1000 });
             else viewTimer = setTimeout(publishView, 0);
           }
-          setError(""); setStart(null); setEnd(null);
         } catch {
-          setError("현재 시점의 이미지를 만들지 못했습니다.");
-          if (!editor) onViewReadyRef.current?.({ cameraId: camera.id, center: null, temperature: null });
+          setCaptureError("현재 시점의 이미지를 만들지 못했습니다.");
+          if (!editor) onViewReadyRef.current?.({ cameraId, center: null, temperature: null });
         }
       });
     };
     timer = setTimeout(() => {
-      setImage((previous) => previous?.camera === camera && previous.thermal === thermalEnabled ? previous : null);
-      setError("");
       if (!editor && window.requestIdleCallback) idle = window.requestIdleCallback(capture, { timeout: 1000 });
       else capture();
     }, 0);
     return () => { cancelled = true; clearTimeout(timer); clearTimeout(viewTimer); cancelAnimationFrame(frame);
       if (idle != null) window.cancelIdleCallback(idle);
       if (viewIdle != null) window.cancelIdleCallback(viewIdle); };
-  }, [camera, cameraController, equipment.id, thermalEnabled, thermalAvailable, imageVersion, editor]);
+  }, [cameraId, viewKey, cameraController, equipment.id, thermalEnabled, thermalAvailable, imageVersion, editor]);
   async function finish(event) {
     if (!start || !configuration) return;
     const final = normalizedPoint(event);
@@ -182,7 +198,7 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
       } else if (configuration.textureKind === "THERMAL") {
         sourceCorners = corners.map((hit) => hit.hit.sourceUv);
         thermalBinding = createThermalObservationBinding(center.hit, equipment, center.position, sourceCorners);
-        if (!thermalBinding.rawMask) throw new Error("열화상 RAW 해상도·설정·보정 정보가 없어 서버 매핑을 만들 수 없습니다. RAW 정보가 포함된 프레임을 받은 뒤 다시 지정하세요.");
+        if (!thermalBinding.rawMask) throw new Error("열화상 원본의 픽셀 영역을 확인할 수 없습니다. RAW 정보가 포함된 프레임을 받은 뒤 다시 지정하세요.");
       }
       const vertices = corners.map((hit) => [hit.position.x, hit.position.y, hit.position.z]);
       const cameraRegion = { cameraId: camera.id, doorState: camera.doorState ?? null, rect, imageSize: { ...imageSize },
@@ -208,31 +224,36 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
     ? <button type="button" className={editor ? styles.headerButton : styles.addRegionButton} onClick={closeCreation}>영역 추가 취소</button>
     : <button type="button" className={editor ? styles.addButton : styles.addRegionButton} aria-label="이 카메라에 관심 영역 추가" title="이 카메라에 관심 영역 추가"
       onClick={() => { setAdding(true); setError(""); }}>{editor ? "+" : "+ 관심 영역 추가"}</button>);
-  const imageView = currentImage ? <div className={styles.image} data-drawing={Boolean(adding && configuration)} onDragStart={(event) => event.preventDefault()}
-    onPointerDown={(event) => { if (!adding || !configuration) return; event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); const point = normalizedPoint(event); setStart(point); setEnd(point); }}
-    onPointerMove={(event) => { if (start) { event.preventDefault(); setEnd(normalizedPoint(event)); } }} onPointerUp={finish} onPointerCancel={() => { setStart(null); setEnd(null); }}>
-    <img src={currentImage} alt={`${cameraName} 설비 2D 이미지`} draggable="false" onDragStart={(event) => event.preventDefault()} />
-    {savedPoints.map((point) => { const rect = point.virtualCameraRegion.rect; const regionStyle = { left: `${rect.x * 100}%`, top: `${rect.y * 100}%`, width: `${rect.width * 100}%`, height: `${rect.height * 100}%` };
+  const imageView = <div className={styles.image} data-drawing={Boolean(adding && configuration)} onDragStart={(event) => event.preventDefault()}
+    onPointerDown={(event) => { if (!imageReady || !adding || !configuration) return; event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); const point = normalizedPoint(event); setStart(point); setEnd(point); }}
+    onPointerMove={(event) => { if (start) { event.preventDefault(); setEnd(normalizedPoint(event)); } }} onPointerUp={finish} onPointerCancel={() => { setStart(null); setEnd(null); }}
+    onLostPointerCapture={() => { setStart(null); setEnd(null); }}>
+    <canvas ref={canvasRef} role="img" aria-label={`${cameraName} 설비 2D 이미지`} hidden={!imageReady} />
+    {!imageReady && <div className={styles.imagePending} role="status" aria-label="관측 이미지 불러오는 중">
+      <span className={styles.loadingDots} aria-hidden="true"><i /><i /><i /></span>
+    </div>}
+    {imageReady && savedPoints.map((point) => { const rect = point.virtualCameraRegion.rect; const regionStyle = { left: `${rect.x * 100}%`, top: `${rect.y * 100}%`, width: `${rect.width * 100}%`, height: `${rect.height * 100}%` };
       return adding || (editor && !onRoiSelect) ? <span key={point.id} className={styles.savedRegion} style={regionStyle}><b>{point.name}</b></span>
         : <button key={point.id} type="button" data-viewer-overlay className={styles.savedRegion} style={regionStyle} aria-label={`${point.name} 관심 영역 보기`} aria-pressed={selectedRoiId === point.id} onClick={() => onRoiSelect?.(point.id)}><b>{point.name}</b></button>; })}
     {start && end && <span className={styles.selection} style={{ left: `${Math.min(start.x, end.x) * 100}%`, top: `${Math.min(start.y, end.y) * 100}%`, width: `${Math.abs(end.x - start.x) * 100}%`, height: `${Math.abs(end.y - start.y) * 100}%` }} />}
-  </div> : <div className={styles.imagePending} role="status" aria-label="관측 이미지 불러오는 중">
-    <span className={styles.loadingDots} aria-hidden="true"><i /><i /><i /></span>
   </div>;
   const imageStage = <div className={styles.imageStage} style={{ "--image-aspect": imageAspect }}>
-    {currentImage ? <ZoomableImageViewport key={cameraId} drawing={Boolean(adding && configuration)} selecting={Boolean(start)}>{imageView}</ZoomableImageViewport> : imageView}
+    <ZoomableImageViewport key={viewKey} drawing={Boolean(adding && configuration)} selecting={Boolean(start)}>{imageView}</ZoomableImageViewport>
   </div>;
   return <>
-    {cameras.length > 0 && !editor && <nav className={styles.launch} data-camera-safe-ui data-panel-open={panelOpen} aria-label="관측 시점 목록">
+    {cameras.length > 0 && !editor && <ViewerOverlaySlot name="panel"><nav className={styles.launch} data-camera-safe-ui="right" aria-label="관측 시점 목록">
       <div className={styles.launchHeading}><strong>관측 시점</strong><span>{cameras.length}개</span></div>
       <div className={styles.cameraList}>{visibleCameras.map((item) => <button key={item.id} type="button" aria-current={activeId === item.id ? "true" : undefined} onClick={() => onActiveChange(item.id)}>{observationViewName(item.name)}</button>)}</div>
       {cameras.length > 8 && <button type="button" className={styles.moreButton} aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>{expanded ? "접기" : `더보기 · ${cameras.length - 8}개`}</button>}
-    </nav>}
-    {camera && <div className={styles.backdrop} data-camera-safe-ui>
+    </nav></ViewerOverlaySlot>}
+    {camera && <div className={styles.backdrop} data-observation-popup data-camera-safe-ui>
       <section ref={dialogRef} className={styles.dialog} role="dialog" aria-modal="true" aria-label={`${cameraName} 2D 관측 이미지`} data-mode={adding ? "create" : "view"} data-editor={editor}
         aria-busy={roiSaving} inert={roiSaving}
-        onPointerDownCapture={() => { lastInteraction.current = performance.now(); }} onPointerMoveCapture={() => { lastInteraction.current = performance.now(); }}
-        onKeyDown={(event) => { lastInteraction.current = performance.now(); if (event.key !== "Escape") return; event.stopPropagation(); if (adding) closeCreation(); else if (selectedPoint) returnToCamera(); else onActiveChange(null); }}>
+        onPointerDownCapture={markInteraction} onPointerUpCapture={markInteraction} onPointerCancelCapture={markInteraction}
+        onGotPointerCapture={(event) => { dragTarget.current = event.target; }}
+        onLostPointerCapture={() => { dragTarget.current = null; }}
+        onWheelCapture={markInteraction} onInputCapture={markInteraction} onKeyDownCapture={markInteraction}
+        onKeyDown={(event) => { if (event.key !== "Escape" || event.nativeEvent.isComposing) return; event.stopPropagation(); if (adding) closeCreation(); else if (selectedPoint) returnToCamera(); else onActiveChange(null); }}>
         <header className={styles.dialogHeader}><div className={styles.headerContext}>{!editor && <nav className={styles.contextNavigation} aria-label="카메라 이동">
             <select aria-label="관측 시점" value={camera.id} onChange={(event) => switchCamera(event.target.value)}>
               {cameras.map((item) => <option key={item.id} value={item.id}>{observationViewName(item.name)}</option>)}
@@ -281,6 +302,7 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
                 onClick={onEditSelectedRoi} aria-label={`${selectedPoint.name} 수정`} title="관심 영역 수정">
                 <EditIcon size={17} />
               </button>}
+              {roiLoading && !adding && !roiSaving && <span className={styles.analysisSpinner} role="status" aria-label="관측 데이터를 분석하는 중" />}
               {selectedPoint && !adding && <button type="button" className={styles.backButton} onClick={returnToCamera}>
                 <ArrowLeftIcon size={15} />목록으로
               </button>}
@@ -296,15 +318,11 @@ export default function VirtualCameraViewport({ equipment, cameras = [], cameraC
               {creationBar}
               <p>항목을 고른 뒤 왼쪽 이미지에서 해당 영역을 드래그하세요.</p>
             </div> : selectedPoint && (
-              <div className={styles.scopeContent} key={selectedPoint.id}>
-                {roiLoading && !roiSaving ? <div className={styles.analysisStatus} role="status" aria-live="polite">
-                  <span className={styles.analysisSpinner} aria-hidden="true" /><span>관측 데이터를 분석하는 중…</span>
-                </div> : roiDetails}
-              </div>
+              <div className={styles.scopeContent} key={selectedPoint.id}>{roiDetails}</div>
             )}
           </aside>
         </div>}
-        {error && <p className={styles.feedback} role="status">{error}</p>}
+        {(error || captureError) && <p className={styles.feedback} role="status">{error || captureError}</p>}
       </section>
       {roiSaving && <div className={styles.saveOverlay} role="status" aria-label="관심 영역 저장 중">
         <span className={styles.analysisSpinner} aria-hidden="true" />

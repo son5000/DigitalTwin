@@ -48,11 +48,16 @@ function generalObservationReadings(point, item, readings, now, preview) {
     const number = value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
     const hold = (metric === "TEMPERATURE" ? thermal : ultrasound)?.serverHold;
     const reason = hold?.reason ?? hold?.holdReason ?? hold?.hold_reason;
+    const reasonLabel = typeof reason === "string" ? reason : reason?.message ?? reason?.code;
+    const mappingRequired = metric === "TEMPERATURE" && (hold?.geometryStatus === "MAPPING_REQUIRED"
+      || (reason?.code ?? reasonLabel) === "THERMAL_ROI_MAPPING_REQUIRED");
     return { ...item, id: `${item.id}:${key}`, measurementId: item.id, metric, name, unit, statistic, value: number,
       state: hold && number == null ? { level: "EMPTY", label: "판독 보류" } : assessRules(number, generalRulesFor(item, metric, statistic)),
       preview: false, ...extra, ...(hold ? {
         resultStatus: "HELD", quality: hold.quality, geometryStatus: hold.geometryStatus,
-        reason: typeof reason === "string" ? reason : reason?.message ?? reason?.code,
+        reason: reasonLabel,
+        serverHoldMessage: mappingRequired ? "서버 판독 보류 — 열화상 영역 매핑 필요"
+          : "서버 판독 보류" + (reasonLabel ? " — " + (reasonLabel === "FRAME_UNAVAILABLE" ? "판독용 프레임 미확보" : reasonLabel) : ""),
         lastValid: hold.lastValid ?? null, lastValidMeasuredAt: hold.lastValidMeasuredAt ?? null,
         localEstimate: number != null,
       } : {}) };

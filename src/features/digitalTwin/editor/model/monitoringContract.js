@@ -13,6 +13,14 @@ import { usesVisionCamera } from "./visionSurfaceBinding.js";
 
 export const MONITORING_MODES = { MODEL: "모델", VISION: "비전", THERMAL: "열화상" };
 
+// Display keys, ROI IDs and client-generated events are not server ACK targets.
+export function serverAlarmId(alarm) {
+  if (alarm?.simulated || ["SIMULATION", "DEMO", "ROI_JUDGEMENT"].includes(alarm?.dataSource)) return null;
+  const id = alarm?.alarmId ?? alarm?.alarm_id;
+  if (typeof id === "string") return id.trim() || null;
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
 export function mediaUrl(value, demo = false) {
   if (typeof value !== "string") return "";
   if (value.startsWith("/") && !value.startsWith("//")) {

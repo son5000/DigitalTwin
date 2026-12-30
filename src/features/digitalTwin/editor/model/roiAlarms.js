@@ -37,6 +37,7 @@ export function roiAlarmCandidates(roi, rows, simulated = false) {
     const key = JSON.stringify([roi.equipmentId, roi.id, roi.revision, measurementId, row.metric, row.statistic, simulated]);
     return [{ key, equipmentId: roi.equipmentId, roiId: roi.id, revision: roi.revision, measurementId, metric: row.metric,
       statistic: row.statistic, name: roi.name, severity, occurredAt: row.measuredAt, simulated,
+      serverHoldMessage: simulated ? undefined : row.serverHoldMessage,
       message: alarmDescription({ ...row, threshold: rule?.threshold, operator: rule?.operator }), dataSource: "ROI_JUDGEMENT" }];
   });
 }

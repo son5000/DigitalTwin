@@ -132,7 +132,7 @@ function createSnapshotCameraFromView(sourceCamera, aspect = WIDTH / HEIGHT) {
   return camera;
 }
 
-export function captureWorldSnapshot({ renderer, camera: sourceCamera, includeThermalMap = false, thermalRegion = null, thermalImage = true, highResolution = false, imageAspect = DEFAULT_VIRTUAL_CAMERA_ASPECT, ...options }) {
+export function captureWorldSnapshot({ renderer, camera: sourceCamera, includeThermalMap = false, thermalRegion = null, thermalImage = true, highResolution = false, imageAspect = DEFAULT_VIRTUAL_CAMERA_ASPECT, outputCanvas = null, ...options }) {
   const aspect = normalizeVirtualCameraAspect(imageAspect);
   const { width, height } = highResolution ? virtualCameraImageSize(aspect) : { width: WIDTH, height: HEIGHT };
   const { width: sampleWidth, height: sampleHeight } = virtualCameraImageSize(aspect, true);
@@ -212,8 +212,9 @@ export function captureWorldSnapshot({ renderer, camera: sourceCamera, includeTh
     renderer.render(snapshot.scene, camera);
     const pixels = new Uint8Array(width * height * 4);
     renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels);
-    const canvas = document.createElement("canvas");
-    canvas.width = width; canvas.height = height;
+    const canvas = outputCanvas ?? document.createElement("canvas");
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
     const context = canvas.getContext("2d");
     if (!context) throw new Error("SNAPSHOT_CANVAS_UNAVAILABLE");
     const image = context.createImageData(width, height);
@@ -221,6 +222,8 @@ export function captureWorldSnapshot({ renderer, camera: sourceCamera, includeTh
       image.data.set(pixels.subarray((height - y - 1) * width * 4, (height - y) * width * 4), y * width * 4);
     }
     context.putImageData(image, 0, 0);
+    // Live observation frames are already on screen. Only saved snapshots need PNG encoding.
+    if (outputCanvas) return { thermalMap };
     const url = canvas.toDataURL("image/png");
     return includeThermalMap ? { url, thermalMap } : url;
   } finally {

@@ -32,7 +32,10 @@ export async function loadEnclosureSnapshot(enclosureUid, viewType, projectId, e
     signal, cache: "no-store",
   });
   const result = isRecord(response?.data) ? response.data : response;
-  if ((result?.enclosure && (!isRecord(result.enclosure) || result.enclosure.uid !== enclosureUid))
+  if ((result?.projectId != null && result.projectId !== projectId)
+    || (result?.equipmentId != null && result.equipmentId !== equipmentId)
+    || (result?.view?.view_type != null && result.view.view_type !== viewType)
+    || (result?.enclosure && (!isRecord(result.enclosure) || result.enclosure.uid !== enclosureUid))
     || (result?.enclosureUid != null && result.enclosureUid !== enclosureUid) || !Array.isArray(result?.slots)
     || (!Array.isArray(result?.observations) && !Array.isArray(result?.readings)) || (result.alarms != null && !Array.isArray(result.alarms))
     || !Number.isFinite(Date.parse(result?.server_time))) {
@@ -74,7 +77,8 @@ export function enclosureAlarms(equipmentId, snapshots, alarmList = [], observat
   const points = observationPoints.filter((point) => point.equipmentId === equipmentId);
   for (const alarm of [...snapshots.flatMap((snapshot) => snapshot.alarms ?? []), ...alarmList]) {
     if (!alarm || (alarm.equipmentId ?? alarm.equipment_id ?? equipmentId) !== equipmentId) continue;
-    const serverId = alarm.id ?? alarm.alarm_id ?? alarm.alarmId;
+    const alarmId = alarm.alarmId ?? alarm.alarm_id;
+    const serverId = alarmId ?? alarm.id;
     const occurredAt = alarm.occurred_at ?? alarm.occurredAt ?? alarm.opened_at ?? alarm.raised_at ?? alarm.time;
     const feId = alarm.feRoiId ?? alarm.fe_roi_id ?? alarm.roiId;
     const serverRoiId = alarm.serverRoiId ?? alarm.server_roi_id ?? alarm.roi_id;
@@ -105,7 +109,7 @@ export function enclosureAlarms(equipmentId, snapshots, alarmList = [], observat
       value: alarm.value, displayValue: alarm.displayValue, unit: alarm.unit ?? (item?.unit || undefined),
       threshold: alarm.threshold ?? alarm.rule?.threshold, operator: alarm.operator ?? alarm.rule?.operator });
     events.set(id, {
-      id, serverId, equipmentId, severity, occurredAt, roiId, message: message ?? detail, dataSource: "ENCLOSURE",
+      id, serverId, alarmId, equipmentId, severity, occurredAt, roiId, message: message ?? detail, dataSource: "ENCLOSURE",
       metric, statistic, measurementId, revision: alarm.roiRevision ?? alarm.roi_revision,
       detail: detail && (alarm.threshold ?? alarm.rule?.threshold) != null ? detail : null,
       name: point?.name ?? alarm.roi_name ?? alarm.name ?? alarm.title,

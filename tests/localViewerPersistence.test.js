@@ -72,7 +72,9 @@ test("server ID resolves to local project when saving ROI", async () => {
 });
 
 test("server-managed GENERAL ROI writes the projected thermal binding and increments revision in layout", async (t) => {
-  const { generalThermalBinding } = await server.ssrLoadModule("/src/features/digitalTwin/editor/model/observationSource.js");
+  const { prepareGeneralThermalMapping } = await server.ssrLoadModule("/src/features/digitalTwin/editor/model/observationSource.js");
+  const { cameraThermalBinding } = await server.ssrLoadModule("/src/features/digitalTwin/editor/model/thermalRoiMask.js");
+  const { parseProjectConfiguration } = await server.ssrLoadModule("/src/features/portal/projects/projectViewerApi.js");
   const { projectPersistenceDeps: deps } = await server.ssrLoadModule("/src/features/portal/projects/projectPersistence.js");
   const point = { ...model.roiToObservationPoint(roi()), revision: 4, thermalBinding: null,
     virtualCameraRegion: { cameraId: "cam", rect: { x: .1, y: .2, width: .3, height: .4 } },
@@ -81,25 +83,50 @@ test("server-managed GENERAL ROI writes the projected thermal binding and increm
   setup("SERVER", [point]);
   Object.assign(window, { location: { href: "/" }, history: {}, addEventListener() {}, removeEventListener() {} });
   const writes = [];
+  let wireLayout;
   t.mock.method(deps, "uploadProjectAssets", async () => []);
   t.mock.method(deps, "saveProjectConfiguration", async (projectId, layout, signal, revision) => {
+    wireLayout = JSON.parse(JSON.stringify(layout));
     writes.push(layout.observationConfig.observationPoints[0]);
     return { projectId, revision: revision + 1 };
   });
   const repo = roiApi.createRoiRepository("server", storage, { persistServerProject: true });
   const binding = { sensorId: "fe-thermal", serverSensorId: "5", kind: "THERMAL" };
-  const controller = { equipmentId: point.equipmentId, thermalBindingForRegion: () => binding };
-  const save = (current) => repo.save(model.observationPointToRoi({ ...current,
-    thermalBinding: generalThermalBinding(current, controller, "cam") }));
+  const frame = { sensorId: "5", raw: { width: 160, height: 120, settingsId: "", captureCalibrationRevision: 1714 },
+    temperatureGrid: { width: 160, height: 120, values: new Float32Array(19200).fill(25) } };
+  const map = { sensorIds: ["fe-thermal"], data: new Uint8Array([1610, 1611, 1770].flatMap((i) => [i & 255, i >> 8, 0, 1])) };
+  const controller = { equipmentId: point.equipmentId, displayedThermalFrame: () => frame,
+    thermalBindingForRegion: (rect) => {
+      assert.deepEqual(rect, point.virtualCameraRegion.rect);
+      return cameraThermalBinding(map, () => frame);
+    } };
+  const prepare = (current) => prepareGeneralThermalMapping(current, controller, "cam");
+  const save = (current) => repo.save(model.observationPointToRoi({ ...current, thermalBinding: prepare(current).binding }));
+  assert.match(prepare(point).message, /카메라 촬영 설정 확인 대기/);
+  const pixels = { coordinateSpace: "NATIVE_RAW_PIXEL_EDGES", width: 160, height: 120,
+    calibrationRevision: 1714, polygon: [[12, 10], [12, 11], [11, 11], [11, 12], [10, 12], [10, 10]] };
   const first = await save(point);
   assert.equal(writes[0].revision, 5);
-  assert.deepEqual(writes[0].thermalBinding, binding);
-  binding.rawMask = { coordinateSpace: "NATIVE_RAW_PIXEL_EDGES", width: 160, height: 120,
-    settingsId: "s", calibrationRevision: 1714, polygon: [[31, 40], [50, 40], [50, 70], [31, 70]] };
+  assert.deepEqual(writes[0].thermalBinding, { ...binding, rawMask: pixels });
+  const [partial] = parseProjectConfiguration({ project: { id: "server", revision: 2, layout: wireLayout } }, "server").layout.observationPoints;
+  assert.deepEqual(partial.thermalBinding, { ...binding, rawMask: pixels });
+  assert.equal(partial.id, point.id);
+  assert.equal(partial.measurements[0].id, "m");
+  assert.deepEqual(partial.measurements[0].rules, point.measurements[0].rules);
+  const noFrame = { ...controller, thermalBindingForRegion: () => binding };
+  assert.deepEqual(prepareGeneralThermalMapping(partial, noFrame, "cam").binding.rawMask, pixels);
+  frame.raw.settingsId = "s";
+  assert.equal(prepareGeneralThermalMapping(point, controller, "other").message, "이 가상 카메라에서 열화상 영역을 다시 지정해 주세요");
+  const rawMask = { ...pixels, settingsId: "s" };
   await save(model.roiToObservationPoint(first));
   assert.equal(writes.length, 2);
   assert.equal(writes[1].revision, 6);
-  assert.deepEqual(writes[1].thermalBinding.rawMask, binding.rawMask);
+  assert.deepEqual(writes[1].thermalBinding.rawMask, rawMask);
+  const reloaded = parseProjectConfiguration({ project: { id: "server", revision: 3, layout: wireLayout } }, "server");
+  const [restored] = reloaded.layout.observationPoints.map(model.observationPointToRoi);
+  assert.equal(restored.id, point.id);
+  assert.equal(restored.measurements[0].id, "m");
+  assert.deepEqual(restored.thermalBinding, { ...binding, rawMask });
 });
 
 test("server ROI/readings failure does not hide local points", async () => {

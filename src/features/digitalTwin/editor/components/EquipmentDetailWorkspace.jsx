@@ -2,7 +2,7 @@ import { cloneElement, useEffect, useState } from "react";
 import { DeferredEditorWorld } from "./EditorLoadingLayout";
 import { getEquipmentModelMode, getEquipmentSetup, getEquipmentSetupSteps, updateEquipmentSetup } from "../model/equipmentSetup";
 import SensorFramePreview from "./SensorFramePreview";
-import { bindObservationMeasurements, generalThermalBinding, hasGeneralTemperatureRule } from "../model/observationSource.js";
+import { bindObservationMeasurements, hasGeneralTemperatureRule, hasConfiguredThermalMask, hasThermalMask, prepareGeneralThermalMapping } from "../model/observationSource.js";
 import VirtualCameraViewport from "./VirtualCameraViewport.jsx";
 import ObservationRoiFields from "./ObservationRoiFields.jsx";
 
@@ -26,17 +26,15 @@ export default function EquipmentDetailWorkspace({
   const sensorStep = setup.currentStep === "SENSOR";
   const selectedCameraPoint = observationPoints.find((point) => point.id === pointOptions?.selectedId
     && point.virtualCameraRegion?.cameraId === activeVirtualCameraId && point.equipmentId === equipment?.id);
-  const [mappingError, setMappingError] = useState(null);
+  const [mappingNotice, setMappingNotice] = useState(null);
   function updateCameraPoint(id, changes) {
     const point = { ...selectedCameraPoint, ...changes };
-    if (changes.measurements && hasGeneralTemperatureRule(point) && !point.thermalBinding?.rawMask) {
-      try {
-        const binding = generalThermalBinding(point, cameraController?.current, activeVirtualCameraId);
-        if (binding) changes = { ...changes, thermalBinding: binding };
-        setMappingError(null);
-      } catch (error) { setMappingError({ id, message: error.message }); }
+    if ((changes.measurements || !Object.keys(changes).length) && hasGeneralTemperatureRule(point) && !hasConfiguredThermalMask(point.thermalBinding)) {
+      const { binding, message } = prepareGeneralThermalMapping(point, cameraController?.current, activeVirtualCameraId);
+      if (binding && binding !== point.thermalBinding) changes = { ...changes, thermalBinding: binding };
+      setMappingNotice({ id, message });
     }
-    pointOptions?.onChange?.(id, changes);
+    if (Object.keys(changes).length) pointOptions?.onChange?.(id, changes);
   }
   const [placingRoi, setPlacingRoi] = useState(false);
   const viewKey = equipment?.id;
@@ -116,10 +114,18 @@ export default function EquipmentDetailWorkspace({
           points={observationPoints.filter((point) => point.equipmentId === equipment.id)}
           selectedRoiId={selectedCameraPoint?.id} onRoiSelect={pointOptions?.onSelect}
           roiDetails={selectedCameraPoint && <>
-            {mappingError?.id === selectedCameraPoint.id && <p role="alert">{mappingError.message}</p>}
             <ObservationRoiFields equipment={equipment} selectedPoint={selectedCameraPoint}
             sensors={sensorBindings.filter((sensor) => sensor.equipmentIds?.includes(equipment.id))}
-            virtualCameraOnly compact onChange={updateCameraPoint} /></>}
+            virtualCameraOnly compact onChange={updateCameraPoint} />
+            {hasGeneralTemperatureRule(selectedCameraPoint) && <>
+              <small>규칙과 매핑은 프로젝트 저장 시 반영됩니다.</small>
+              <p role="status">{hasConfiguredThermalMask(selectedCameraPoint.thermalBinding)
+                ? "열화상 픽셀 영역 확인" : mappingNotice?.id === selectedCameraPoint.id ? mappingNotice.message
+                  : hasThermalMask(selectedCameraPoint.thermalBinding) ? "열화상 픽셀 영역 확인 · 카메라 촬영 설정 확인 대기" : "열화상 영역 매핑 필요"}</p>
+              {!hasConfiguredThermalMask(selectedCameraPoint.thermalBinding) && <button type="button"
+                onClick={() => updateCameraPoint(selectedCameraPoint.id, {})}>열화상 매핑 다시 시도</button>}
+            </>}
+          </>}
           onAdd={(position, changes) => { const id = pointOptions?.onAdd?.(equipment.id, position, { ...changes, name: "새 관심 영역" }); if (id) pointOptions?.onSelect?.(id); return id; }} />}
       </div>
       {sensorStep && selectedSensor?.equipmentIds?.includes(equipment.id) && <SensorFramePreview key={`${selectedSensor.id}:${selectedSensor.serverSensorId}`} sensor={selectedSensor} sensorView={comparisonSensorId === selectedSensor.id} onSensorViewChange={(active) => { setViewChoice({ key: viewKey, mode: "SENSORS" }); setComparisonSensorId(active ? selectedSensor.id : null); }} />}

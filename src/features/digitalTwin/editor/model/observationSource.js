@@ -17,12 +17,7 @@ export function thermalObservationIssue(point, equipment, sensors) {
   const binding = point.thermalBinding;
   const sensor = sensors.find((s) => s.id === binding?.sensorId && s.equipmentIds?.includes(equipment?.id));
   if (!binding || !sensor) return "열화상 텍스처 위에 영역을 지정해 카메라를 자동 연결하세요.";
-  const rawMask = binding.rawMask;
-  if (rawMask?.coordinateSpace !== "NATIVE_RAW_PIXEL_EDGES" || !Number.isInteger(rawMask.width) || rawMask.width < 1
-    || !Number.isInteger(rawMask.height) || rawMask.height < 1 || rawMask.settingsId == null || rawMask.settingsId === ""
-    || rawMask.calibrationRevision == null || !Array.isArray(rawMask.polygon) || rawMask.polygon.length < 3
-    || rawMask.polygon.some((vertex) => !Array.isArray(vertex) || vertex.length !== 2
-      || !vertex.every(Number.isFinite) || vertex[0] < 0 || vertex[0] > rawMask.width || vertex[1] < 0 || vertex[1] > rawMask.height)) {
+  if (!hasThermalMask(binding)) {
     return "열화상 RAW 픽셀 매핑이 없습니다. RAW 정보가 포함된 영상에서 영역을 다시 지정하세요.";
   }
   const p = normalizeSensorProjection(sensor.textureProjection);
@@ -40,16 +35,29 @@ export function hasGeneralTemperatureRule(point) {
     && item.rules?.some((rule) => rule.metric === "TEMPERATURE"));
 }
 
+export function hasThermalMask(binding) {
+  const mask = binding?.rawMask;
+  return Boolean(binding?.sensorId && mask?.coordinateSpace === "NATIVE_RAW_PIXEL_EDGES"
+    && createNativeRawMask({ ...mask, captureCalibrationRevision: mask.calibrationRevision }, mask.polygon));
+}
+
+export function hasConfiguredThermalMask(binding) {
+  return hasThermalMask(binding) && Boolean(String(binding.rawMask.settingsId ?? "").trim());
+}
+
 export function generalThermalBinding(point, controller, activeCameraId, sources = []) {
   const current = point?.thermalBinding;
   const region = point?.virtualCameraRegion;
   if (!hasGeneralTemperatureRule(point) || !region?.rect || !activeCameraId || region.cameraId !== activeCameraId
-    || String(current?.rawMask?.settingsId ?? "").trim()) return current;
+    || hasConfiguredThermalMask(current)) return current;
   const projected = controller?.equipmentId === point.equipmentId
     ? controller?.thermalBindingForRegion?.(region.rect) : null;
   if (projected) {
     if (current?.sensorId && current.sensorId !== projected.sensorId) return current;
-    return { ...current, ...projected };
+    if (!projected.rawMask && hasThermalMask(current)) return current;
+    const binding = { ...current, ...projected };
+    if (!projected.rawMask) delete binding.rawMask;
+    return binding;
   }
   // A displayed frame may have expired while the operator was editing.
   // Keep its single unambiguous FE binding, never infer a mask from the screen.
@@ -58,14 +66,34 @@ export function generalThermalBinding(point, controller, activeCameraId, sources
     ? { kind: "THERMAL", sensorId: source.sensorId } : current;
 }
 
+// A failed projection must not discard the rule or change the existing ROI identity.
+export function prepareGeneralThermalMapping(point, controller, activeCameraId, sources) {
+  let binding = point.thermalBinding;
+  const retry = "이 가상 카메라에서 열화상 영역을 다시 지정해 주세요";
+  try {
+    binding = generalThermalBinding(point, controller, activeCameraId, sources);
+  } catch (error) {
+    return { binding, message: retry + " · " + error.message };
+  }
+  if (hasThermalMask(binding)) return { binding, message: hasConfiguredThermalMask(binding)
+    ? "열화상 픽셀 영역 확인" : "열화상 픽셀 영역 확인 · 카메라 촬영 설정 확인 대기" };
+  const frame = binding?.sensorId && controller?.equipmentId === point.equipmentId
+    && point.virtualCameraRegion?.cameraId === activeCameraId
+    ? controller.displayedThermalFrame?.(binding.sensorId) : null;
+  const waiting = frame?.raw && !String(frame.raw.settingsId ?? "").trim();
+  return { binding, message: waiting ? "카메라 촬영 설정 확인 대기" : retry };
+}
+
 export function createNativeRawMask(raw, polygon) {
   const width = raw?.resolution?.width ?? raw?.width, height = raw?.resolution?.height ?? raw?.height;
   if (!Number.isInteger(width) || width < 1 || !Number.isInteger(height) || height < 1
     || (raw.coordinateSpace && raw.coordinateSpace !== "NATIVE_RAW_PIXEL_EDGES")
-    || !String(raw.settingsId ?? "").trim() || !String(raw.captureCalibrationRevision ?? "").trim()
+    || !String(raw.captureCalibrationRevision ?? "").trim()
     || !Array.isArray(polygon) || polygon.length < 3 || polygon.some((p) => !Array.isArray(p) || p.length !== 2
       || !p.every(Number.isFinite) || p[0] < 0 || p[0] > width || p[1] < 0 || p[1] > height)) return null;
-  return { coordinateSpace: "NATIVE_RAW_PIXEL_EDGES", width, height, settingsId: raw.settingsId,
+  // Pixel edges come from the projected RAW frame, even when its capture settings ID is missing.
+  return { coordinateSpace: "NATIVE_RAW_PIXEL_EDGES", width, height,
+    ...(String(raw.settingsId ?? "").trim() ? { settingsId: raw.settingsId } : {}),
     calibrationRevision: raw.captureCalibrationRevision, polygon };
 }
 
@@ -78,7 +106,8 @@ export function createThermalObservationBinding(hit, equipment, position, source
   const rawHeight = raw?.resolution?.height ?? raw?.height;
   const rawPolygon = sourcePolygon.length >= 3 && sourcePolygon.every((point) => Array.isArray(point) && point.length === 2
     && point.every((value) => Number.isFinite(value) && value >= 0 && value <= 1)) ? sourcePolygon : null;
-  const rawMask = createNativeRawMask(raw, rawPolygon?.map(([x, y]) => [x * rawWidth, y * rawHeight]));
+  const rawMask = !frame?.sample && frame?.dataSource !== "SIMULATION" && width === rawWidth && height === rawHeight
+    ? createNativeRawMask(raw, rawPolygon?.map(([x, y]) => [x * rawWidth, y * rawHeight])) : null;
   return { schemaVersion: 1, kind: "THERMAL", sensorId: sensor.id, serverSensorId: connectionFor(sensor, "THERMAL").serverSensorId ?? null,
     serialNumber: connectionFor(sensor, "THERMAL").serialNumber ?? "", calibrationKey: thermalCalibrationKey(sensor, equipment),
     anchorPosition: { x: position.x, y: position.y, z: position.z }, coordinateSpace: "EQUIPMENT_MODEL_LOCAL",

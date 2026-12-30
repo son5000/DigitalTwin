@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { createListeningRequest } from "../api/monitoringClient.js";
+import { requestPointAudio } from "../api/monitoringClient.js";
 import { demoAudioBlob } from "../model/monitoringDemo.js";
 
 // Preload one WAV. Its waveform is playback PCM, separate from the sensor's original FFT.
@@ -36,16 +36,16 @@ export function useListeningAudio({ enabled, demo, autoPlay = false, projectId, 
   const [state, setState] = useState({});
   const session = useRef(null);
   const key = enabled ? JSON.stringify([demo, projectId, equipmentId, sensorIds, selection, model?.version, retry]) : null;
-  const open = useEffectEvent((signal) => {
+  const request = useEffectEvent((signal) => {
     if (!sensorIds.length) throw Object.assign(new Error("선택 공간에 청취 가능한 실물 초음파 센서가 없습니다."), { retryable: false });
-    return createListeningRequest(projectId, equipmentId, selection.type === "DEVICE_ANGLE" ? selection : { ...selection, model }, sensorIds, signal);
+    return requestPointAudio(projectId, equipmentId, { ...selection, model }, sensorIds, signal);
   });
   useEffect(() => {
     if (!key) return;
     const controller = new AbortController();
     const { signal } = controller;
     const decoder = { enabled: !autoPlay };
-    let current, next, request, timer, busy = false, ended = false, wanted = autoPlay;
+    let current, next, timer, busy = false, ended = false, wanted = autoPlay;
     let lastTime = -Infinity, lastId, failures = 0, error = "";
     function publish() {
       if (!signal.aborted) setState({ key, audio: current, playing: wanted, error });
@@ -65,8 +65,7 @@ export function useListeningAudio({ enabled, demo, autoPlay = false, projectId, 
       if (busy || signal.aborted || next) return;
       busy = true;
       try {
-        request ??= open(signal);
-        const clip = await request();
+        const clip = await request(signal);
         if (signal.aborted) return;
         const pcm = clip.pcmContinuity;
         const time = Date.parse(clip.measuredAt);

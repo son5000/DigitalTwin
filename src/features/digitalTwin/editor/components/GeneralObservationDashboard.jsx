@@ -205,12 +205,8 @@ function RelativeUpdatedAt({ value }) {
 
 function ReadingHold({ name, row }) {
   if (row?.resultStatus !== "HELD") return null;
-  const mapping = row.geometryStatus === "MAPPING_REQUIRED" || row.reason === "THERMAL_ROI_MAPPING_REQUIRED";
-  const reason = row.reason === "FRAME_UNAVAILABLE" ? "판독용 프레임 미확보"
-    : row.reason === "THERMAL_ROI_MAPPING_REQUIRED" ? null : row.reason;
   return <small role="status" className={styles.hold} title={[row.reason, row.geometryStatus].filter(Boolean).join(" · ")}>
-    {[name + " 서버 판독 보류 (HELD)", mapping && "RAW 영역 매핑 필요", reason,
-      row.localEstimate && "표시 수치는 화면 계산값"].filter(Boolean).join(" · ")}
+    {name} · {row.serverHoldMessage ?? "서버 판독 보류"}{row.localEstimate && " · 뷰어 계산값 표시 중"}
   </small>;
 }
 
@@ -229,12 +225,11 @@ export default function GeneralObservationDashboard({ roi, point, rows, sensors 
     enabled: !overview && (demo ? roiReading?.value != null : Boolean(monitoringApiBase && selection)),
     demo, projectId, equipmentId: roi?.equipmentId, selection, model, sensorIds: audioSensorIds,
   });
-  const deviceLabel = audio?.audioScope === "DEVICE_ANGLE" ? `센서 ${audio.angleDeg}° 음원` : "";
   // A sensor spectrum is a reference, never an input to the ROI's alarm rules.
   const source = !demo && !overview && audioSensorIds.length === 1
     && live?.snapshot?.audioSources?.find((entry) => !entry.synthetic && entry.equipmentId === roi?.equipmentId
       && String(entry.sensorId) === audioSensorIds[0]);
-  const reference = !roiReading?.spectrum && (deviceLabel || !Number.isFinite(roiReading?.value))
+  const reference = !roiReading?.spectrum && !Number.isFinite(roiReading?.value)
     && source?.readings?.find((entry) => !entry.roiId && !entry.pointId && entry.quality === "GOOD"
       && (entry.spectrum?.bins ?? entry.spectrum)?.length);
   const ultrasound = reference || roiReading;
@@ -332,11 +327,8 @@ export default function GeneralObservationDashboard({ roi, point, rows, sensors 
       <ThresholdList rules={ultrasoundRules} valueFor={() => signalValue} nameFor={(rule) => rule.severity === "DANGER" ? "이상" : "요주의"} />
       <SignalChart series={waveform || playbackWave} playback={Boolean(playbackWave)} />
       {!overview && <div ref={audioRowRef} className={styles.audioRow}>
-        <AudioPlayer {...playerProps} src={audio?.url} ariaLabel={deviceLabel || "관심 영역 관측 소리"} />
+        <AudioPlayer {...playerProps} src={audio?.url} ariaLabel="관심 영역 관측 소리" />
       </div>}
-      {!overview && deviceLabel && <small role="status" className={styles.sourceNames}>
-        {deviceLabel} · 관심 영역 수음 방향 미설정
-      </small>}
       {!overview && !demo && !monitoringApiBase && <small className={styles.sourceNames}>관측 서버 연결 후 소리를 들을 수 있습니다.</small>}
       {error && <p role="alert" className={styles.error}>{error}</p>}
     </section>
