@@ -17,6 +17,24 @@ const close = (a, b) => assert.ok(new Vector3(...a).distanceTo(new Vector3(...b)
 
 const through = { ...cabinet, enclosure: { ...cabinet.enclosure, doorCount: 1, rear: { doorCount: 1 } } };
 
+test("표면 센서의 선택한 공간이 기존 개별 그룹보다 우선하며 보정·저장·복원 시 일치한다", () => {
+  const [left, right] = referenceSpaces(cabinet);
+  const placed = (id, slot) => sensor({ id, referenceKey: slot.id,
+    surfaceMount: { equipmentId: cabinet.id, surfaceId: "bottom", u: .4, v: .5, offset: .025 },
+    ultrasonicArray: { groupName: id, spaceKey: "EQUIPMENT", firstChannelSide: "RIGHT" } });
+  const items = [placed("a", left), placed("b", left), placed("c", right)];
+  const saved = serializeSensorPlacements({ siteObjects: [cabinet] }, items);
+  assert.equal(saved[0].ultrasonicPlacement.spaceId, saved[1].ultrasonicPlacement.spaceId);
+  assert.notEqual(saved[0].ultrasonicPlacement.spaceId, saved[2].ultrasonicPlacement.spaceId);
+  for (const item of saved) {
+    assert.equal(item.spaceMembership.physicalKey, item.referenceKey);
+    assert.equal(item.ultrasonicArray.groupName, "");
+    assert.equal(item.ultrasonicArray.firstChannelSide, "RIGHT");
+    const restored = normalizeSensorBinding(JSON.parse(JSON.stringify(item)));
+    assert.deepEqual(calibrationPayload("P", cabinet, restored).ultrasonicPlacement, item.ultrasonicPlacement);
+  }
+});
+
 test("양면 공용 공간은 스캔 1개와 앞뒤 원점 2개를 사용하며 뒷문 센서도 앞 기준을 선택할 수 있다", () => {
   const frames = referenceSpaces(through);
   assert.equal(getEnclosureInteriorScanEntries(through).length, 1);

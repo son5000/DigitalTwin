@@ -7,6 +7,7 @@ import { observationPlane } from "../model/observationGeometry.js";
 import ObservationMetricChoices from "./ObservationMetricChoices.jsx";
 import { OBSERVATION_METRICS as METRICS } from "../model/observationMetrics.js";
 import ObservationCreationFields from "./ObservationCreationFields.jsx";
+import EnclosureSpaceInfo from "./EnclosureSpaceInfo.jsx";
 import ObservationProfileFields from "./ObservationProfileFields.jsx";
 import ImageObservationFields from "./ImageObservationFields.jsx";
 import { hasImageObservation } from "../model/imageObservation.js";
@@ -51,6 +52,7 @@ export default function ObservationRoiFields({ equipment, points = [], selectedP
       <section className={styles.settingsGroup} aria-label="영역 이름과 크기">
         <div className={styles.sectionHeading}><strong>{virtualCameraOnly ? "영역 이름" : "2. 영역 이름·크기"}</strong></div>
         <label className={styles.field} data-setup-field="roi-name"><span>영역 이름 · 필수</span><input required value={selectedPoint.name} onChange={(event) => onChange(selectedPoint.id, { name: event.target.value })} /></label>
+        <EnclosureSpaceInfo equipment={equipment} target={selectedPoint} sensors={sensors} />
         {!virtualCameraOnly && <label className={styles.field} data-setup-field="roi-geometry-type"><span>관심 영역 형태</span><select disabled={image || !selectedPoint.measurements.length} value={image ? "PLANE" : selectedPoint.geometryType ?? "SPHERE"} onChange={(event) => onChange(selectedPoint.id, { geometryType: event.target.value })}><option value="SPHERE">구체 · 3차원 범위</option><option value="PLANE">평면 · 사각 영역</option></select></label>}
         {image && !virtualCameraOnly && <ImageObservationFields point={selectedPoint} equipment={equipment} sensors={sensors} onChange={onChange} />}
         {!virtualCameraOnly && textureKind === "THERMAL" && <div data-setup-field="roi-thermal-binding">

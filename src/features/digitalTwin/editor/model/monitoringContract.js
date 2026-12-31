@@ -1,7 +1,7 @@
 import { connectionFor } from "../model/sensorConnections.js";
 import { getEnclosureScanSlot, getSensorMountPose } from "./equipmentEnclosure.js";
 import { getSensorCapabilities } from "./equipmentDetailModel.js";
-import { normalizeUltrasonicArray } from "./ultrasonicArray.js";
+import { placementArray } from "./ultrasonicArray.js";
 import { ultrasonicPlacement } from "./ultrasonicPlacement.js";
 import { cameraReferenceFields } from "./sensorReference.js";
 import { getEquipmentCoordinateFrame, scanSlotFrame, sensorReferencePose, validateCoordinateFrame } from "./equipmentCoordinateFrame.js";
@@ -57,7 +57,7 @@ export function calibrationPayload(projectId, equipment, sensor, assets = []) {
   const mountingIssue = (sensor.surfaceMount || sensor.scanSlotMount) && (!mounted || mounted.adjusted) ? "부착면·서랍과 센서 위치를 다시 확인하세요." : "";
   const payload = { schemaVersion: slot ? 3 : coordinateFrame ? 2 : 1, projectId, equipmentId: equipment.id, sensorId: sensor.serverSensorId,
     ...(sensor.referenceKey && { referenceKey: sensor.referenceKey }),
-    ...(getSensorCapabilities(sensor).includes("ULTRASONIC") ? { ultrasonicArray: normalizeUltrasonicArray(sensor.ultrasonicArray),
+    ...(getSensorCapabilities(sensor).includes("ULTRASONIC") ? { ultrasonicArray: placementArray(sensor),
       ultrasonicPlacement: ultrasonicPlacement(sensor, equipment) } : cameraReferenceFields(sensor, equipment)),
     ...(coordinateFrame ? { coordinateFrame } : {}),
     ...(sensor.capabilityConnections && { capabilityConnections: sensor.capabilityConnections }),

@@ -1,13 +1,13 @@
 import * as THREE from "three";
 import { equipmentBounds, sensorEquipmentFrame } from "../model/equipmentCoordinateFrame.js";
-import { equipmentReferenceLabel, referenceSpaces, sensorReference, spaceReferenceLabel } from "../model/sensorReference.js";
+import { equipmentReferenceLabel, mountReferenceLabel, referenceSpaces, spaceReferenceLabel } from "../model/sensorReference.js";
 import { disposeObject3D } from "./disposeObject3D.js";
 
 export function bindEquipmentCoordinateFrame({ renderer, camera, controls, renderedEquipment, getEquipment, getStage, getBinding, getSelectedSensor, theme = "dark" }) {
   let preview = null, picker = null, down = null, previousKey = "", helper = null;
   let previousSlotKey = "", slotHelper = null;
   let slotMarkers = [], hoveredSlot = null;
-  let cachedEquipment, cachedSensor, slots = [], activeKey, equipmentFrame;
+  let cachedEquipment, slots = [], equipmentFrame;
   const canvas = renderer.domElement;
   const raycaster = new THREE.Raycaster();
   function bounds() {
@@ -147,14 +147,11 @@ export function bindEquipmentCoordinateFrame({ renderer, camera, controls, rende
         equipmentFrame = sensorEquipmentFrame(equipment);
         cachedEquipment = equipment;
       }
-      if (equipmentChanged || cachedSensor !== sensor) {
-        cachedSensor = sensor;
-        activeKey = sensor ? sensorReference(sensor, equipment, slots).key : "EQUIPMENT";
-      }
+      const activeKey = sensor ? sensor.referenceKey : "EQUIPMENT";
       const frame = preview ?? equipmentFrame;
       const previewChanged = preview && (preview.origin.some((v, i) => v !== equipmentFrame.origin[i])
         || preview.rotation.some((v, i) => v !== equipmentFrame.rotation[i]));
-      const key = JSON.stringify([equipment.id, frame, equipment.dimensions, activeKey === "EQUIPMENT", Boolean(preview)]);
+      const key = JSON.stringify([equipment.id, frame, equipment.dimensions, activeKey === "EQUIPMENT", Boolean(sensor), Boolean(preview)]);
       if (key !== previousKey || helper?.parent !== entry.object) {
         previousKey = key; clear(); helper = new THREE.Group();
         helper.position.fromArray(frame.origin); helper.rotation.fromArray([...frame.rotation, "XYZ"]);
@@ -162,13 +159,13 @@ export function bindEquipmentCoordinateFrame({ renderer, camera, controls, rende
         const axes = new THREE.AxesHelper(size); helper.add(axes);
         label("Z", "정면", "#79b8ef", new THREE.Vector3(0, 0, size * 1.5));
         const active = activeKey === "EQUIPMENT";
-        label("O", previewChanged ? "설비 기준좌표 · 미리보기" : equipmentReferenceLabel(equipment),
+        label("O", previewChanged ? "설비 기준좌표 · 미리보기" : sensor ? mountReferenceLabel() : equipmentReferenceLabel(equipment),
           active ? "#99d6ff" : "#a8bac3", new THREE.Vector3(), helper, active).center.set(.1, 1.23);
         helper.traverse((object) => { object.userData.monitoringOverlay = true; object.raycast = () => {}; object.renderOrder = 1000; if (object.material) { object.material.depthTest = false; object.material.depthWrite = false; } });
         entry.object.add(helper);
       }
       helper.visible = true;
-      const slotKey = activeKey;
+      const slotKey = sensor ? "sensor:" + (activeKey ?? "") : activeKey;
       if (equipmentChanged || slotKey !== previousSlotKey || (slotHelper && slotHelper.parent !== entry.object)) {
         previousSlotKey = slotKey; clearSlots();
         if (slots.length) {
@@ -183,10 +180,11 @@ export function bindEquipmentCoordinateFrame({ renderer, camera, controls, rende
             const color = active ? "#99d6ff" : "#e7b66d";
             const point = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color }));
             marker.add(point);
-            const tag = label(`${slot.physicalKey ? "기준" : "공간"} ${index + 1}`,
-              active ? slot.label : slot.physicalKey ? slot.label.split(" · ")[0] : "", color, new THREE.Vector3(), marker, active);
+            const title = sensor ? mountReferenceLabel(slot, index) : `${slot.physicalKey ? "기준" : "공간"} ${index + 1}`;
+            const tag = label(title,
+              active ? slot.label : !sensor && slot.physicalKey ? slot.label.split(" · ")[0] : "", color, new THREE.Vector3(), marker, active);
             tag.center.set(slot.physicalKey && slot.side === "REAR" ? 1.08 : -.08, .13);
-            const tooltip = slotTooltip(spaceReferenceLabel(slot, index), slot, marker);
+            const tooltip = slotTooltip(sensor ? title : spaceReferenceLabel(slot, index), slot, marker);
             slotMarkers.push({ marker, point, tooltip, tag, active });
             slotHelper.add(marker);
           }

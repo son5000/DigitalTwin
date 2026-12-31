@@ -5,7 +5,7 @@ import { levelOffset, setUltrasoundUnit, ultrasoundUnit } from "../model/ultraso
 export function UltrasoundUnitSelect({ item, sensors, equipment, point, onChange }) {
   function changeUnit(unit) {
     const equipmentId = point.equipmentId;
-    const sensorIds = ultrasonicSensorIdsAtPosition(sensors, equipment, equipmentId, point.localPosition ?? point.surface?.center);
+    const sensorIds = ultrasonicSensorIdsAtPosition(sensors, equipment, equipmentId, point);
     onChange(setUltrasoundUnit(item, unit, levelOffset({ sensorIds, equipmentId }, sensors)));
   }
   return <select className={styles.unitSelect} aria-label="초음파 임계치 단위" value={ultrasoundUnit(item)}

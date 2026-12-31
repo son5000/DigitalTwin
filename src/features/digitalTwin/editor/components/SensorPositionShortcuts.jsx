@@ -16,19 +16,13 @@ export default function SensorPositionShortcuts({ area, onChange }) {
   const n = Number(numerator), d = Number(denominator);
   const valid = numerator !== "" && Number.isSafeInteger(n) && Number.isSafeInteger(d) && d > 0 && n >= 0 && n <= d;
   const keys = Object.keys(area.lengths);
-  const hasDepth = keys.includes("z");
   const atRatio = (key, ratio) => Math.abs(area.distances[key] - area.lengths[key] * ratio) < 1e-8;
   function place(ratios) {
     if (Object.entries(ratios).every(([key, ratio]) => atRatio(key, ratio))) return;
     const changes = area.move(ratios);
     if (changes) onChange(changes);
   }
-  return <div className={layout.shortcuts} role="group" aria-label="센서 빠른 배치">
-    <div className={layout.heading}><strong>빠른 배치</strong><span>{area.label}</span></div>
-    <div className={layout.actions}>
-      <button type="button" onClick={() => place({ x: .5, y: .5 })}>{hasDepth ? "가로·세로 중앙" : "면 정중앙"}</button>
-      {hasDepth && <button type="button" onClick={() => place({ x: .5, y: .5, z: .5 })}>공간 정중앙</button>}
-    </div>
+  return <div className={layout.shortcuts} role="group" aria-label="축별 위치 설정">
     {keys.map((key) => {
       const [label, origin, start, end] = axes[key];
       const length = area.lengths[key], current = area.distances[key];

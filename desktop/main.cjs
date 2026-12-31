@@ -1,4 +1,5 @@
-const { app, BrowserWindow, dialog, Menu, ipcMain } = require("electron");
+const { app, BrowserWindow, dialog, Menu, ipcMain, net } = require("electron");
+const { createAlarmMonitor } = require("./alarms.cjs");
 const path = require("node:path");
 const { execFile } = require("node:child_process");
 const { loadConfig, saveConfig, startServer } = require("./server.cjs");
@@ -11,6 +12,30 @@ const titleBar = process.platform === "win32" ? {
   titleBarOverlay: { color: "#123d8d", symbolColor: "#ffffff", height: 32 },
 } : {};
 let local;
+let monitor, alertWindow;
+
+function publishAlarms(alarms, notify = false, preferred) {
+  const win = preferred ?? BrowserWindow.getFocusedWindow()
+    ?? (alertWindow && !alertWindow.isDestroyed() ? alertWindow : BrowserWindow.getAllWindows()[0]);
+  if (!win || win.isDestroyed()) return;
+  if (alertWindow && alertWindow !== win && !alertWindow.isDestroyed()) {
+    alertWindow.webContents.send("checkd:alarms", []);
+  }
+  alertWindow = win;
+  if (notify && win.isMinimized()) {
+    win.restore();
+    win.maximize();
+    win.focus();
+  }
+  win.webContents.send("checkd:alarms", alarms);
+}
+
+function startAlarms(config) {
+  monitor?.stop();
+  publishAlarms([]);
+  monitor = createAlarmMonitor({ ...config }, (url, options) => net.fetch(url, options), publishAlarms);
+  void monitor.start();
+}
 
 function editConfig() {
   execFile(path.join(process.env.SystemRoot, "System32", "notepad.exe"), [configFile], (error) => {
@@ -31,7 +56,20 @@ async function launch() {
   ipcMain.handle("checkd:server-config", () => ({ ...config }));
   ipcMain.handle("checkd:save-server-config", (_, data) => {
     Object.assign(config, saveConfig(configFile, data));
+    startAlarms(config);
     return { ...config };
+  });
+  ipcMain.on("checkd:alarms-ready", (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (win && (win.isFocused() || !alertWindow || alertWindow === win || alertWindow.isDestroyed())) {
+      publishAlarms(monitor?.pending() ?? [], false, win);
+    }
+  });
+  ipcMain.on("checkd:alarm-dismiss", (event, key) => {
+    if (event.sender === alertWindow?.webContents) monitor?.dismiss(key);
+  });
+  app.on("browser-window-focus", (_, win) => {
+    if (monitor && win !== alertWindow) publishAlarms(monitor.pending(), false, win);
   });
   Menu.setApplicationMenu(null);
   app.on("web-contents-created", (_, contents) => {
@@ -62,6 +100,7 @@ async function launch() {
   win.maximize();
   await win.loadURL(local.origin + "/projects");
   win.show();
+  startAlarms(config);
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -73,7 +112,7 @@ if (!app.requestSingleInstanceLock()) {
     win?.focus();
   });
   app.on("window-all-closed", () => app.quit());
-  app.on("will-quit", () => local?.server.close());
+  app.on("will-quit", () => { monitor?.stop(); local?.server.close(); });
   app.whenReady().then(launch).catch((error) => {
     dialog.showErrorBox("checkD를 시작할 수 없습니다", error.code === "EADDRINUSE"
       ? "로컬 포트 43180을 다른 프로그램이 사용 중입니다. 해당 프로그램을 종료한 후 다시 실행하세요."

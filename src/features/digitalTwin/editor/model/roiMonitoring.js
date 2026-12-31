@@ -1,21 +1,54 @@
 import { ULTRASOUND, ultrasoundLevel, ultrasoundUnit } from "./ultrasonicLevels.js";
 import { getEquipmentCoordinateFrame, mapSurfaceCoordinates, modelToScanSlot, scanSlotForModelPosition, scanSlotFrame, validateCoordinateFrame } from "./equipmentCoordinateFrame.js";
 import { observationPlane, planeFields } from "./observationGeometry.js";
+import { enclosureSpace, spaceMembership } from "./enclosureSpace.js";
+
+const usesUltrasound = (roi) => roi.measurements?.some((item) => item.metric === "GENERAL" || item.metric === ULTRASOUND);
+
+function roiSlotReference(roi, equipment, space) {
+  const { surface } = roi;
+  if (!equipment || roi.imageBinding || !surface?.center) return {};
+  const interior = usesUltrasound(roi);
+  // Door cells and physical partitions can differ. Use the same cavity as the array.
+  const slot = interior ? (space ?? enclosureSpace(equipment, roi)).slot : scanSlotForModelPosition(equipment, surface.center);
+  if (!slot) return {};
+  const local = (point) => Object.values(modelToScanSlot(point, slot));
+  const center = local(surface.center);
+  const vertices = surface.vertices?.map(local);
+  const { width, height, depth } = slot.dimensions;
+  if (!interior && vertices?.some(([x, y, z]) => x < -.002 || x > width + .002
+    || y < -.002 || y > height + .002 || z > .002 || z < -depth - .002)) return {};
+  return { ...(interior ? { physicalKey: slot.physicalKey ?? slot.id } : {}),
+    scanSlot: { ...(slot.kind ? { kind: slot.kind } : {}), side: slot.side, index: slot.index }, slotFrame: scanSlotFrame(equipment, slot),
+    slotSurface: { ...surface, coordinateSpace: "SCAN_SLOT",
+      center, ...(vertices ? { vertices } : {}) } };
+}
+
+export function observationPointWithSlot(point, equipment, sensorBindings = []) {
+  // Derived fields must be rebuilt after moving a region or changing partitions.
+  const record = { ...point };
+  if (record.scanSlot?.kind === "INTERIOR") {
+    delete record.physicalKey;
+    delete record.scanSlot;
+    delete record.slotFrame;
+    delete record.slotSurface;
+  }
+  if (!equipment?.enclosure?.enabled) {
+    delete record.spaceMembership;
+    return record;
+  }
+  const space = enclosureSpace(equipment, point);
+  // Keep placement membership separate from the cameras directly bound to a texture.
+  const sensorBindingIds = sensorBindings.filter(({ spaceMembership: member }) => space.physicalKey
+    && member?.equipmentId === equipment.id && member.physicalKey === space.physicalKey).map((sensor) => sensor.id);
+  record.spaceMembership = { ...spaceMembership(equipment, space), sensorBindingIds };
+  if (!space.slot || !point.localPosition || point.imageBinding || !usesUltrasound(point)) return record;
+  return { ...record, ...roiSlotReference(observationPointToRoi(point), equipment, space) };
+}
 
 export function roiToReferencePayload(roi, equipment) {
   const coordinateFrame = getEquipmentCoordinateFrame(equipment);
-  const surface = roi.surface;
-  const slot = !roi.imageBinding && surface?.center ? scanSlotForModelPosition(equipment, surface.center) : null;
-  const withinSlot = slot && (surface.vertices ?? []).every((vertex) => {
-    const local = modelToScanSlot(vertex, slot), tolerance = .002;
-    return local.x >= -tolerance && local.x <= slot.dimensions.width + tolerance
-      && local.y >= -tolerance && local.y <= slot.dimensions.height + tolerance
-      && local.z <= tolerance && local.z >= -slot.dimensions.depth - tolerance;
-  });
-  const slotReference = withinSlot ? { scanSlot: { side: slot.side, index: slot.index }, slotFrame: scanSlotFrame(equipment, slot),
-    slotSurface: { ...surface, coordinateSpace: "SCAN_SLOT",
-      center: Object.values(modelToScanSlot(surface.center, slot)),
-      ...(surface.vertices ? { vertices: surface.vertices.map((vertex) => Object.values(modelToScanSlot(vertex, slot))) } : {}) } } : {};
+  const slotReference = roiSlotReference(roi, equipment);
   if (!coordinateFrame) return { ...roi, ...slotReference };
   validateCoordinateFrame(coordinateFrame, roi.equipmentId);
   const { observationPoint: _point, ...record } = roi;

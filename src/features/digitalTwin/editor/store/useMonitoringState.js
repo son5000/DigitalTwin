@@ -177,7 +177,12 @@ export default function useMonitoringState({ equipment, viewerPreset, setViewerP
     const byId = new Map(patches.map(({ id, changes }) => [id, changes]));
     return items.map((item) => {
       const patch = byId.get(item.id);
-      const changes = patch?.connectionKind ? connectionChanges(item, patch.connectionKind, patch.values) : patch;
+      let changes = patch?.connectionKind ? connectionChanges(item, patch.connectionKind, patch.values) : patch;
+      if (item.ultrasonicArray && changes && (changes.referenceKey || (item.surfaceMount && changes.surfaceMount === null))) {
+        const mounted = "surfaceMount" in changes ? changes.surfaceMount : item.surfaceMount;
+        changes = { ...changes, ultrasonicArray: { ...item.ultrasonicArray, ...changes.ultrasonicArray,
+          spaceKey: changes.referenceKey ?? item.referenceKey ?? "AUTO", groupName: mounted ? "" : createId("US_GROUP") } };
+      }
       const arrayMoved = changes?.ultrasonicArray && ["orientation", "firstChannelSide", "spaceKey"]
         .some((key) => changes.ultrasonicArray[key] !== item.ultrasonicArray?.[key]);
       return changes ? normalizeSensorBinding({

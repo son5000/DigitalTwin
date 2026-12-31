@@ -5,7 +5,8 @@ import UltrasonicLocation from "./UltrasonicLocation.jsx";
 import { UltrasonicSpectrum } from "./GeneralObservationDashboard.jsx";
 import { UltrasonicContext } from "../store/ultrasonicContext.js";
 import { isFreshMeasurement, serverAlarmId } from "../model/monitoringContract.js";
-import { getEquipmentCoordinateFrame, modelToReference, modelToScanSlot, scanSlotForModelPosition, scanSlotFrame } from "../model/equipmentCoordinateFrame.js";
+import { getEquipmentCoordinateFrame, modelToReference, modelToScanSlot, scanSlotFrame } from "../model/equipmentCoordinateFrame.js";
+import { enclosureSpace, spaceLabel } from "../model/enclosureSpace.js";
 import { roiAudioSelection } from "../model/roiMonitoring.js";
 import { alarmTitle } from "../model/roiAlarms.js";
 import { ultrasoundLevel } from "../model/ultrasonicLevels.js";
@@ -100,16 +101,18 @@ export default function MonitoringDataPanel({ section = "AUDIO", localization, r
   const coordinateFrame = useMemo(() => getEquipmentCoordinateFrame(equipment), [equipment]);
   const referencePoint = useMemo(() => {
     if (!point) return point;
-    const slot = scanSlotForModelPosition(equipment, point.position);
+    const { slot } = enclosureSpace(equipment, point.position);
     return { ...point,
       ...(coordinateFrame ? { schemaVersion: 2, coordinateFrame, position: Object.values(modelToReference(point.position, coordinateFrame)) } : {}),
-      ...(slot ? { scanSlot: { side: slot.side, index: slot.index }, slotFrame: scanSlotFrame(equipment, slot),
+      ...(slot ? { scanSlot: { kind: slot.kind, side: slot.side, index: slot.index }, slotFrame: scanSlotFrame(equipment, slot),
         slotPosition: Object.values(modelToScanSlot(point.position, slot)) } : {}) };
   }, [point, coordinateFrame, equipment]);
   const audioTargetPosition = source === "ROI" ? selectedRoi?.surface?.center : point?.position;
+  const audioTarget = source === "ROI" ? selectedRoi : point?.position;
   const enclosureSpaces = useMemo(() => referenceSpaces(equipment), [equipment]);
-  const audioSensors = useMemo(() => ultrasonicSensorsAtPosition(sensors, equipment, equipmentId, audioTargetPosition),
-    [sensors, equipment, equipmentId, audioTargetPosition]);
+  const audioSpace = useMemo(() => enclosureSpace(equipment, audioTarget, enclosureSpaces), [equipment, audioTarget, enclosureSpaces]);
+  const audioSensors = useMemo(() => ultrasonicSensorsAtPosition(sensors, equipment, equipmentId, audioTarget),
+    [sensors, equipment, equipmentId, audioTarget]);
   const scope = audioTargetPosition ? JSON.stringify(audioSensors.map((sensor) => sensor.id)) : null;
   useEffect(() => {
     if (section === "AUDIO") onLocationScopeChange?.(scope ? JSON.parse(scope) : null);
@@ -185,6 +188,7 @@ export default function MonitoringDataPanel({ section = "AUDIO", localization, r
     </div>
     {audioTargetPosition && !telemetry.simulated && <section className={styles.audioSensorList} aria-label="청취 공간 초음파 센서">
       <div className={styles.audioSensorListHeading}><strong>청취 공간 센서</strong><span>{audioSensors.length}개</span></div>
+      {equipment?.enclosure?.enabled && <span className={styles.hint}>{spaceLabel(audioSpace)}</span>}
       {audioSensors.length ? <ul>{audioSensors.map((sensor) => <li key={sensor.id}>
         <strong>{sensor.name}{sensor.synthetic && " · 시험용 (청취 제외)"}</strong>
         <small>{sensor.position.map((value, index) => `${["X", "Y", "Z"][index]} ${value.toFixed(2)}`).join(" · ")} m</small>

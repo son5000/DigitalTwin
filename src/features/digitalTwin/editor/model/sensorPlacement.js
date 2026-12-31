@@ -3,6 +3,12 @@ import { equipmentBounds, frontLowerLeft, modelToReference, modelToScanSlot, sca
 import { getEnclosure, getSensorMountSurfaces, scanSlotPositionToModel, withClosedEnclosureDoors } from "./equipmentEnclosure.js";
 import { referencePositionToSensor, sensorReference } from "./sensorReference.js";
 
+// Leave a moving surface or an old scan slot without changing the sensor's pose.
+export function freePlacement({ position, rotation }) {
+  const xyz = ({ x, y, z }) => ({ x, y, z });
+  return { mountMode: "EQUIPMENT", surfaceMount: null, scanSlotMount: null, position: xyz(position), rotation: xyz(rotation) };
+}
+
 // Display distances from the left, bottom and front. Only the requested axes
 // change, even if the sensor currently lies outside the chosen compartment.
 function placement(label, point, start, end, patch) {

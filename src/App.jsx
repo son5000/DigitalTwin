@@ -12,6 +12,7 @@ import useEditorTheme from "@/features/digitalTwin/editor/store/useEditorTheme";
 import { getProjectName } from "@/features/digitalTwin/editor/model/projectMetadata";
 import LandingPage from "@/features/portal/landing/LandingPage";
 import ProjectsPage from "@/features/portal/projects/ProjectsPage";
+import DesktopAlarmPopup from "@/features/portal/projects/DesktopAlarmPopup";
 import { findLocalViewerProject } from "@/features/portal/projects/projectViewerLoader";
 import { createProject, openProject, openRemoteProject } from "@/features/portal/projects/projectRepository";
 import { activeSessionProject, isTemporaryProject } from "@/features/portal/projects/projectSession.js";
@@ -80,8 +81,7 @@ function ProjectEditorEntry({ projectId, revision }) {
     : <EditorLoadingLayout projectName={projectName} message={message} />;
 }
 
-function AppRoute() {
-  const location = usePathname();
+function AppRoute({ location }) {
   const [pathname, search = ""] = location.url.split("?");
   const { revision } = useCustomAssets();
   if (pathname === "/") return <LandingPage />;
@@ -109,7 +109,12 @@ function AppRoute() {
 }
 
 function App() {
-  return <CustomAssetProvider><AppRoute /><ProjectSaveFailureDialog /><ProjectSaveProgressDialog /></CustomAssetProvider>;
+  const location = usePathname();
+  return <CustomAssetProvider>
+    <AppRoute location={location} />
+    <ProjectSaveFailureDialog /><ProjectSaveProgressDialog />
+    {window.checkDDesktop?.onAlarms && <DesktopAlarmPopup url={location.url} />}
+  </CustomAssetProvider>;
 }
 
 export default App;

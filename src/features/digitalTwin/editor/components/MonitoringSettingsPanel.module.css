@@ -171,16 +171,6 @@ details.settingsGroup[open] > :not(summary) + * { margin-top: 12px; }
 .rangeGrid > :only-child { grid-column: 1 / -1; }
 .arrayPreview, .arrayCoordinates { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--color-heading); }
 .arrayPreview svg { max-width: 100%; }
-.arrayGroup { min-width: 0; margin: 0; padding: 0; border: 0; }
-.arrayGroup legend { margin-bottom: 6px; }
-.arrayMembers { max-height: 208px; overflow-y: auto; border: 1px solid var(--color-border); }
-.arrayMembers .check { margin: 0; padding: 5px 8px; overflow-wrap: anywhere; }
-.arrayMembers .check + .check { border-top: 1px solid var(--color-border); }
-.arrayMembers > div, .arrayMembers label:has(:checked) { background: rgb(var(--color-accent-rgb) / 7%); color: var(--color-accent-strong); }
-.arrayMembers label:has(:enabled) { cursor: pointer; }
-.arrayMembers label:has(:enabled):hover { background: var(--state-hover); }
-.arrayMembers small { display: block; color: var(--color-text-subtle); font-size: 12px; }
-.arrayMembers span + span { flex: none; margin-left: auto; color: var(--color-text-muted); }
 .arrayCoordinates { justify-content: space-between; font-variant-numeric: tabular-nums; background: var(--color-input); border: 1px solid var(--color-border); padding: 8px; }
 .rangeGrid input[type="number"], .axisGrid input[type="number"] { text-align: right; }
 .axisGrid { display: grid; min-width: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 6px; }

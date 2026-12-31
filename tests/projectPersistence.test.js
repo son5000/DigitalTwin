@@ -168,6 +168,54 @@ test("초음파 배열과 공간 기준 좌표가 draft 본문과 복원 후 재
   assert.deepEqual(again.ultrasonicPlacement, entry.ultrasonicPlacement);
 });
 
+test("초음파 ROI는 센서와 같은 공간의 원점에서 네 꼭짓점을 저장하고 분할 후에는 이전 매핑을 제거한다", async () => {
+  const { createProjectConfigurationPayload } = await server.ssrLoadModule("/src/features/portal/projects/projectConfigurationApi.js");
+  const { observationPointToRoi, roiAudioSelection } = await server.ssrLoadModule("/src/features/digitalTwin/editor/model/roiMonitoring.js");
+  const { layout } = fixture();
+  const cab = { id: "cab", enclosure: { enabled: true, width: 1.04, height: 1.04, depth: 1.04, thickness: .02, doorCount: 1 } };
+  layout.equipmentByFloorId = { floor: [cab] };
+  layout.observationConfig.sensorBindings = [{ id: "mic", equipmentIds: ["cab"], mountMode: "EQUIPMENT",
+    position: { x: 0, y: .52, z: .5 }, rotation: { x: Math.PI / 2, y: 0, z: 0 }, capabilities: ["ULTRASONIC"],
+    serverSensorId: "7", ultrasonicArray: { orientation: "HORIZONTAL", firstChannelSide: "LEFT" } }];
+  const point = { id: "roi", equipmentId: "cab", revision: 2, geometryType: "PLANE",
+    localPosition: { x: -.45, y: .97, z: .2 }, planeWidth: .1, planeHeight: .1,
+    virtualCameraRegion: { space: "EQUIPMENT_MODEL_LOCAL", vertices: [[-.5, 1.02, .2], [-.4, 1.02, .2], [-.4, .92, .2], [-.5, .92, .2]] },
+    measurements: [{ id: "m", metric: "GENERAL", rules: [{ metric: "ultrasound.db", operator: "gte", threshold: 20, severity: "WARNING" }] }] };
+  layout.observationConfig.observationPoints = [point];
+  const saved = JSON.parse(JSON.stringify(createProjectConfigurationPayload(serializer.serializeLayout(layout), 3))).layout;
+  const [region] = saved.observationPoints, mic = saved.sensorBindings[0].ultrasonicPlacement;
+  assert.deepEqual(mic.position, [.5, .5, 0]);
+  assert.deepEqual(region.slotFrame, mic.slotFrame);
+  assert.equal(region.physicalKey, "INTERIOR:FRONT:0");
+  assert.equal(region.physicalKey, mic.physicalKey);
+  assert.deepEqual(region.spaceMembership, { equipmentId: "cab", kind: "INTERIOR",
+    physicalKey: mic.physicalKey, sensorBindingIds: ["mic"] });
+  assert.equal(saved.sensorBindings[0].spaceMembership.physicalKey, mic.physicalKey);
+  const cm = (xyz) => xyz.map((n) => Math.round(n * 100));
+  assert.deepEqual(cm(region.slotSurface.center), [5, 95, -30]);
+  assert.deepEqual(region.slotSurface.vertices.map(cm), [[0, 100, -30], [10, 100, -30], [10, 90, -30], [0, 90, -30]]);
+  assert.deepEqual(region, saved.observationConfig.observationPoints[0]);
+  assert.deepEqual(region.slotSurface, JSON.parse(JSON.stringify(roiAudioSelection(observationPointToRoi(point), cab).slotSurface)));
+  assert.deepEqual(serializer.serializeLayout(saved).observationPoints[0], region);
+  assert.equal(point.slotSurface, undefined);
+  const screenOnly = { ...region, virtualCameraRegion: { rect: { x: 0, y: 0, width: .1, height: .1 } } };
+  const legacy = serializer.serializeLayout({ ...layout, observationConfig: { observationPoints: [screenOnly] } });
+  assert.equal(legacy.observationPoints[0].slotSurface, undefined);
+  assert.equal(legacy.observationPoints[0].spaceMembership.kind, "UNRESOLVED");
+  const withoutSensors = serializer.serializeLayout({ ...saved, observationConfig: { ...saved.observationConfig, sensorBindings: [] } });
+  assert.deepEqual(withoutSensors.observationPoints[0].spaceMembership.sensorBindingIds, []);
+  saved.equipmentByFloorId.floor[0].enclosure.interiorPartition = { layout: "SIDE_BY_SIDE", count: 2 };
+  const moved = saved.observationConfig.observationPoints[0];
+  moved.localPosition.x = -.025;
+  moved.virtualCameraRegion.vertices = [[-.1, 1, .2], [.05, 1, .2], [.05, .9, .2], [-.1, .9, .2]];
+  const [unmapped] = serializer.serializeLayout(saved).observationPoints;
+  assert.equal(unmapped.physicalKey, undefined);
+  assert.equal(unmapped.slotSurface, undefined);
+  assert.equal(unmapped.spaceMembership.kind, "BOUNDARY");
+  assert.deepEqual(unmapped.spaceMembership.sensorBindingIds, []);
+  assert.deepEqual(unmapped.measurements, point.measurements);
+});
+
 test("raw polygon ROI survives remote activation unchanged without calling monitoring", () => {
   const f = fixture();
   const roi = { id: "polygon", equipmentId: "equipment", name: "표면", revision: 7, updatedAt: "original",

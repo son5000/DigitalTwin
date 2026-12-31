@@ -1,7 +1,8 @@
 import { connectionFor } from "../model/sensorConnections.js";
-import { referenceSpaces, spaceReferenceLabel } from "../model/sensorReference.js";
+import { createId } from "../model/equipmentDetailModel.js";
+import { referenceSpaces } from "../model/sensorReference.js";
 import { CHANNEL_COUNT, normalizeUltrasonicArray } from "../model/ultrasonicArray.js";
-import { ultrasonicGroupChange, ultrasonicGroupOptions, ultrasonicPlacement } from "../model/ultrasonicPlacement.js";
+import { ultrasonicGroupOptions, ultrasonicPlacement } from "../model/ultrasonicPlacement.js";
 import styles from "./MonitoringSettingsPanel.module.css";
 
 const labels = { LEFT: "왼쪽", RIGHT: "오른쪽", TOP: "위쪽", BOTTOM: "아래쪽" };
@@ -12,13 +13,6 @@ export default function UltrasonicArrayFields({ sensor, sensors, equipment, onCh
   const vertical = array.orientation === "VERTICAL";
   const sides = vertical ? ["TOP", "BOTTOM"] : ["LEFT", "RIGHT"];
   const reversed = array.firstChannelSide === sides[1];
-  const slots = referenceSpaces(equipment);
-  const placement = ultrasonicPlacement(sensor, equipment, slots);
-  const spaces = slots.filter((slot) => !slot.physicalKey || slot.physicalKey === slot.id);
-  const current = spaces.find((slot) => slot.id === placement?.physicalKey);
-  const slotLabel = current?.physicalLabel ?? current?.label;
-  const missing = !["AUTO", "EQUIPMENT"].includes(array.spaceKey) && !spaces.some((slot) => slot.id === array.spaceKey);
-  const options = ultrasonicGroupOptions(sensor, sensors, equipment, slots, placement);
   function update(change) { onChange(sensor.id, { ultrasonicArray: { ...array, ...change } }); }
 
   return <fieldset className={styles.settingsGroup} data-setup-field="sensor-array">
@@ -54,32 +48,31 @@ export default function UltrasonicArrayFields({ sensor, sensors, equipment, onCh
         onChange={(event) => update({ calibratedSensorId: String(sensorId),
           dbOffset: event.target.value === "" ? undefined : event.target.valueAsNumber })} />
     </label>}
-    <label className={styles.field}><span>설치 공간</span>
-      <select value={array.spaceKey} onChange={(event) => update({ spaceKey: event.target.value })}>
-        {missing && <option value={array.spaceKey} disabled>공간 다시 선택</option>}
-        <option value="AUTO">위치에 따라 자동 · {placement ? slotLabel ?? "설비 전체" : "위치 확인 필요"}</option>
-        <option value="EQUIPMENT">설비 전체</option>
-        {spaces.map((slot, index) => <option key={slot.id} value={slot.id}>{slot.physicalLabel ?? spaceReferenceLabel(slot, index)}</option>)}
-      </select>
-    </label>
-    <fieldset className={styles.arrayGroup}>
-      <legend>공간 내 그룹 · {1 + options.filter((option) => option.checked).length}대</legend>
-      <div className={styles.arrayMembers}>
-        <div className={styles.check}><span>{sensor.name || "초음파 센서"}</span><span>현재 센서</span></div>
-        {options.map((option) => {
-          const { item, checked, reason } = option;
-          const serial = connectionFor(item, "ULTRASONIC").serialNumber;
-          return <label className={styles.check} key={item.id}>
-            <input type="checkbox" checked={checked} disabled={Boolean(reason)} onChange={(event) => {
-              const changes = ultrasonicGroupChange(sensor, option, event.target.checked);
-              if (changes) onChange(item.id, changes);
-            }} />
-            <span>{item.name || "초음파 센서"}{serial && <small>{serial}</small>}</span>
-            {reason && <span>{reason}</span>}
-          </label>;
-        })}
-      </div>
-    </fieldset>
-    {missing && <p role="alert">구획이 변경되었습니다. 설치 공간을 다시 선택하세요.</p>}
+    {!sensor.surfaceMount && sensor.referenceKey && <FreePlacementGroup
+      sensor={sensor} sensors={sensors} equipment={equipment} array={array} update={update} />}
   </fieldset>;
+}
+
+function FreePlacementGroup({ sensor, sensors, equipment, array, update }) {
+  const slots = referenceSpaces(equipment);
+  const placement = ultrasonicPlacement(sensor, equipment, slots);
+  if (!placement) return null;
+  const groups = new Map();
+  for (const { item, reason } of ultrasonicGroupOptions(sensor, sensors, equipment, slots, placement)) {
+    if (reason || item.referenceKey !== sensor.referenceKey || item.surfaceMount) continue;
+    const name = item.ultrasonicArray?.groupName?.trim();
+    if (name) groups.set(name, [...(groups.get(name) ?? []), item.name]);
+  }
+  const group = array.groupName.trim();
+  return <label className={styles.field}><span>센서 그룹</span>
+    <select value={!group ? "reference" : groups.has(group) ? "group:" + group : "single"}
+      onChange={({ target: { value } }) => update({
+        groupName: value === "single" ? createId("US_GROUP") : value === "reference" ? "" : value.slice(6),
+      })}>
+      <option value="single">단독 사용</option>
+      <option value="reference">기준좌표 그룹에 합류</option>
+      {Array.from(groups, ([name, members]) =>
+        <option key={name} value={"group:" + name}>{members.join(", ")}와 함께</option>)}
+    </select>
+  </label>;
 }

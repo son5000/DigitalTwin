@@ -188,13 +188,13 @@ export function getSetupStepValidation(step, context) {
         if (!sensor.textureProjection?.enabled || sensor.textureProjection.kind !== "VISION") return sensorIssue("sensor-texture", "비전 영상 표시를 켜고 적용면을 지정하세요.", "TEXTURE");
         continue;
       }
+      if (!sensor.referenceKey) return sensorIssue("sensor-mount", "기준좌표를 선택하세요.", "PLACEMENT");
       const pose = sensor.surfaceMount || sensor.scanSlotMount ? getSensorMountPose(sensor, equipment) : null;
       if ((sensor.surfaceMount || sensor.scanSlotMount) && (!pose || pose.adjusted)) return sensorIssue("sensor-mount", "부착면·서랍과 위치를 다시 확인하세요.", "PLACEMENT");
       if ([sensor.position, sensor.rotation].some((vector) => !vector || ["x", "y", "z"].some((axis) => !finite(vector[axis])))) return sensorIssue("sensor-mount", "설치 위치와 방향을 올바르게 입력하세요.", "PLACEMENT");
       if (sensorHasImaging(sensor) && (![sensor.fieldOfView, sensor.aspectRatio, sensor.near, sensor.far].every(finite) || sensor.fieldOfView < 10 || sensor.fieldOfView > 160 || sensor.aspectRatio <= 0 || sensor.near <= 0 || sensor.far <= sensor.near)) return sensorIssue("sensor-optics", "화각은 10~160도, 관측 거리는 근거리보다 크게 입력하세요.", "PLACEMENT");
       const payload = calibrationPayload(null, equipment, sensor, assets);
-      if (payload.referenceKey && !payload.referencePose && !payload.ultrasonicPlacement) return sensorIssue("sensor-mount", "센서의 기준 좌표를 다시 선택하세요.", "PLACEMENT");
-      if (payload.ultrasonicArray && !payload.ultrasonicPlacement) return sensorIssue("sensor-array", "초음파 센서의 설치 공간을 다시 선택하세요.", "PLACEMENT");
+      if (!payload.referencePose && !payload.ultrasonicPlacement) return sensorIssue("sensor-mount", "기준좌표와 센서 위치를 확인하세요.", "PLACEMENT");
       if (!sensor.calibrationConfirmed || sensor.calibrationConfirmationFrame !== referenceFrameKey(payload.coordinateFrame) || ((sensor.surfaceMount || sensor.scanSlotMount) && sensor.calibrationConfirmationModel !== payload.model.version)) return sensorIssue("sensor-calibration", "실제 설치 위치·방향을 확인한 뒤 보정 확인을 선택하세요.", "PLACEMENT");
     }
   }

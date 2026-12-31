@@ -1,5 +1,6 @@
 import { serializeTerrain } from "@/features/digitalTwin/editor/terrain/TerrainPersistence";
-import { serializeSensorPlacements } from "../model/ultrasonicPlacement.js";
+import { placementEquipmentById, serializeSensorPlacements } from "../model/ultrasonicPlacement.js";
+import { observationPointWithSlot } from "../model/roiMonitoring.js";
 import { LAYOUT_STORAGE_KEY } from "@/features/digitalTwin/editor/model/layoutInitialization";
 import { readProjects, roiStorageKey } from "../../../portal/projects/projectRepository.js";
 import { retainedRois } from "../../../portal/projects/projectRawRois.js";
@@ -14,7 +15,10 @@ export function serializeLayout(layout) {
     observationPoints: layout.observationPoints ?? [],
     serverBindings: layout.serverBindings ?? [],
   };
-  const sensorBindings = serializeSensorPlacements(layout, observationConfig.sensorBindings ?? []);
+  const equipment = placementEquipmentById(layout);
+  const sensorBindings = serializeSensorPlacements(layout, observationConfig.sensorBindings ?? [], equipment);
+  const observationPoints = (observationConfig.observationPoints ?? []).map((point) =>
+    observationPointWithSlot(point, equipment.get(point.equipmentId), sensorBindings));
   const equipmentAssetBindings = (observationConfig.equipmentAssetBindings ?? []).map((binding) => {
     const sanitized = { ...binding };
     delete sanitized.objectUrl;
@@ -77,12 +81,12 @@ export function serializeLayout(layout) {
       ...observationConfig,
       equipmentAssetBindings,
       sensorBindings,
-      observationPoints: observationConfig.observationPoints ?? [],
+      observationPoints,
       serverBindings: observationConfig.serverBindings ?? [],
     },
     equipmentAssetBindings,
     sensorBindings,
-    observationPoints: observationConfig.observationPoints ?? [],
+    observationPoints,
     serverBindings: observationConfig.serverBindings ?? [],
   };
 

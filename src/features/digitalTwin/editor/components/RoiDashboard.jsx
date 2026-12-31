@@ -3,6 +3,7 @@ import { getRoiReading, isObservationRoi, roiToObservationPoint, ROI_METRICS, RO
 import { observationReadings, observationStatus } from "../model/observationReadings.js";
 import { LED_COLORS, gaugeAngleForValue, ledDetectionMode, stateLabel, statePair } from "../model/observationProfiles.js";
 import GeneralObservationDashboard from "./GeneralObservationDashboard.jsx";
+import EnclosureSpaceInfo from "./EnclosureSpaceInfo.jsx";
 import styles from "./MonitoringRoiWorkspace.module.css";
 
 const CONNECTION_LABELS = {
@@ -56,6 +57,7 @@ export default function RoiDashboard({ roi, sensors = [], readings, now, connect
       <span>{receivedCount && connection === "DISCONNECTED" ? "관측 데이터 표시 중" : demo ? CONNECTION_LABELS.DEMO : CONNECTION_LABELS[connection] ?? "데이터 연결 대기"}</span>
       <strong>수신 {receivedCount} / {rows.length}</strong>
     </div>}
+    {!geometryChanged && <EnclosureSpaceInfo equipment={equipment} target={roi} sensors={sensors} />}
     {geometryChanged && <p className={styles.error} role="alert">모델이 변경되어 측정값을 표시할 수 없습니다. 설정에서 관심 영역을 확인하세요.</p>}
     {measurement?.metric !== "GENERAL" && <dl className={styles.metricCards}>
       {rows.map((row) => <div key={row.id} data-status={row.state.level}>

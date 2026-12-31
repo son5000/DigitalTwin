@@ -4,6 +4,9 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import * as THREE from "three";
 import { planSensorAlignment, SENSOR_LAYOUTS, sensorPlacementSnapshot } from "../src/features/digitalTwin/editor/model/sensorAlignment.js";
+import { freePlacement } from "../src/features/digitalTwin/editor/model/sensorPlacement.js";
+import { getSetupStepValidation } from "../src/features/digitalTwin/editor/model/equipmentSetup.js";
+import { createEquipmentCoordinateFrame } from "../src/features/digitalTwin/editor/model/equipmentCoordinateFrame.js";
 import { getSensorMountPose, getSensorMountSurfaces, sensorRotationTowardEquipment } from "../src/features/digitalTwin/editor/model/equipmentEnclosure.js";
 import { normalizeEquipmentDetailSnapshot, normalizeSensorBinding, createId, SENSOR_DEVICE_CAPABILITIES } from "../src/features/digitalTwin/editor/model/equipmentDetailModel.js";
 import { planMonitoringRemoval } from "../src/features/digitalTwin/editor/model/monitoringRelations.js";
@@ -58,6 +61,33 @@ test("상태 훅에서 삭제 취소는 원본을 유지하고 승인 시 선택
   assert.equal(preset().virtualCameras.E.length, 0);
   for (const key of ["selectedObservationPoint", "selectedSensorBinding", "selectedServerBinding"]) assert.equal(next[key], null);
   for (const key of ["sensorBindings", "serverBindings", "observationPoints"]) assert.equal(next[key].length, 0);
+});
+
+test("설비기준 좌표도 직접 선택하고 표면 센서는 자동으로 묶으며 자유 배치만 단독 사용을 선택한다", () => {
+  const { render } = createMonitoringHarness();
+  const { actions } = render();
+  actions.addMonitoringDevice("E", "ULTRASONIC", 2);
+  const [first, second] = render().sensorBindings;
+  const host = { ...equipment, metadata: { coordinateFrame: createEquipmentCoordinateFrame(equipment, [0, 0, 0], 0) } };
+  const validate = (sensor) => getSetupStepValidation("SENSOR", { equipment: host,
+    sensors: [{ ...sensor, serialNumber: "serial", serverSensorId: "7" }] });
+  assert.equal(first.referenceKey, undefined);
+  assert.equal(validate(first).target, "sensor-mount");
+  for (const item of [first, second]) actions.updateMonitoringDevice(item.id, { referenceKey: "EQUIPMENT" });
+  const [a, b] = render().sensorBindings;
+  assert.equal(validate(a).target, "sensor-calibration");
+  const group = (sensor) => ultrasonicPlacement(sensor, equipment).spaceId;
+  assert.equal(group(a), group(b));
+  const pose = getSensorMountPose(b, equipment);
+  actions.updateMonitoringDevice(b.id, freePlacement(pose));
+  const free = render().sensorBindings[1];
+  assert.deepEqual(Object.values(free.position), pose.position.toArray());
+  assert.deepEqual(Object.values(free.rotation), pose.rotation.toArray().slice(0, 3));
+  assert.notEqual(group(a), group(free));
+  actions.updateMonitoringDevice(b.id, { ultrasonicArray: { ...free.ultrasonicArray, groupName: "" } });
+  assert.equal(group(a), group(render().sensorBindings[1]));
+  actions.updateMonitoringDevice(b.id, { surfaceMount: b.surfaceMount, ultrasonicArray: { groupName: "old" } });
+  assert.equal(group(a), group(render().sensorBindings[1]));
 });
 
 test("초음파 그룹에서 여러 센서를 선택하고 저장·복원 후 다른 센서 기준으로 분리한다", () => {

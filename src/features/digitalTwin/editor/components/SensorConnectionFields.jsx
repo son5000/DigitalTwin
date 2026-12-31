@@ -37,9 +37,10 @@ export default function SensorConnectionFields({ sensor, equipment, sensors, ass
   const details = lookup?.id === sensor.serverSensorId && lookup?.serialNumber === sensor.serialNumber ? lookup?.details : null;
   const projectId = readProjects().activeId;
   const payload = calibrationPayload(projectId, equipment, sensor, assets);
-  const configured = sensor.calibration?.signature === JSON.stringify(payload);
+  const hasReference = Boolean(payload.referenceKey && (payload.referencePose || payload.ultrasonicPlacement));
+  const configured = hasReference && sensor.calibration?.signature === JSON.stringify(payload);
   const frameKey = referenceFrameKey(payload.coordinateFrame);
-  const confirmed = sensor.calibrationConfirmed === true && (!payload.coordinateFrame || sensor.calibrationConfirmationFrame === frameKey) && (!(sensor.surfaceMount || sensor.scanSlotMount) || sensor.calibrationConfirmationModel === payload.model.version);
+  const confirmed = hasReference && sensor.calibrationConfirmed === true && (!payload.coordinateFrame || sensor.calibrationConfirmationFrame === frameKey) && (!(sensor.surfaceMount || sensor.scanSlotMount) || sensor.calibrationConfirmationModel === payload.model.version);
   async function connect(demo = false) {
     if (busy || loading || (connected && demoConnection && !testConnected)) return;
     const serialNumber = sensor.serialNumber?.trim();
@@ -132,10 +133,10 @@ export default function SensorConnectionFields({ sensor, equipment, sensors, ass
     <p className={styles.help}>{serverVision ? "카메라 영상은 월드 왼쪽의 미리보기에서 확인하세요." : connected ? "다른 센서를 사용하려면 시리얼 번호를 변경하세요." : "에디터에서는 연결과 배치를 설정합니다. 실시간 값과 통신 상태는 뷰어에서 확인하세요."}</p>
     </>}
     {section !== "connection" && <>
-    <label className={styles.check} data-setup-field="sensor-calibration"><input type="checkbox" required checked={confirmed} onChange={(event) => onChange(sensor.id, { calibrationConfirmed: event.target.checked, calibrationConfirmationModel: payload.model.version, calibrationConfirmationFrame: frameKey })} />위치·화각 수동 보정 확인 · 필수</label>
-    <button type="button" disabled={busy || !sensor.serverSensorId} onClick={save}>보정값 저장{monitoringApiBase && !projectApiBase && sensor.dataSource !== "DEMO" ? "·서버 전송" : "·로컬"}</button>
-    <button type="button" onClick={() => { try { downloadMonitoringJson("sensor-calibration.json", validateCalibration(payload)); setMessage("현재 보정 좌표를 내보냈습니다."); } catch (error) { setMessage(error.message); } }}>보정 좌표 내보내기</button>
-    <p className={styles.help}>{configured ? `보정 저장됨 · ${sensor.calibration.storage === "SERVER" ? "서버" : "브라우저"}` : "위치와 방향을 확인한 뒤 다시 저장하세요."}</p>
+    <label className={styles.check} data-setup-field="sensor-calibration"><input type="checkbox" required disabled={!hasReference} checked={confirmed} onChange={(event) => onChange(sensor.id, { calibrationConfirmed: event.target.checked, calibrationConfirmationModel: payload.model.version, calibrationConfirmationFrame: frameKey })} />위치·화각 수동 보정 확인 · 필수</label>
+    <button type="button" disabled={busy || !sensor.serverSensorId || !hasReference} onClick={save}>보정값 저장{monitoringApiBase && !projectApiBase && sensor.dataSource !== "DEMO" ? "·서버 전송" : "·로컬"}</button>
+    <button type="button" disabled={!hasReference} onClick={() => { try { downloadMonitoringJson("sensor-calibration.json", validateCalibration(payload)); setMessage("현재 보정 좌표를 내보냈습니다."); } catch (error) { setMessage(error.message); } }}>보정 좌표 내보내기</button>
+    <p className={styles.help}>{!hasReference ? "센서 부착 위치에서 기준좌표를 선택하세요." : configured ? `보정 저장됨 · ${sensor.calibration.storage === "SERVER" ? "서버" : "브라우저"}` : "위치와 방향을 확인한 뒤 다시 저장하세요."}</p>
     </>}
     {message && <p role="status" className={styles.help}>{message}</p>}
   </div>;

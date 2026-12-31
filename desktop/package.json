@@ -1,7 +1,7 @@
 {
   "name": "checkd-desktop",
   "productName": "checkD",
-  "version": "1.0.9",
+  "version": "1.0.0",
   "description": "checkD 디지털 트윈",
   "author": "Checklab",
   "private": true,
@@ -22,6 +22,7 @@
     "appId": "kr.co.checklab.checkd.desktop",
     "files": [
       "main.cjs",
+      "alarms.cjs",
       "server.cjs",
       "preload.cjs"
     ],

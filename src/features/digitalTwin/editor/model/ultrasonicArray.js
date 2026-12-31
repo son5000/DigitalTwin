@@ -13,6 +13,17 @@ export function normalizeUltrasonicArray(value) {
   };
 }
 
+// A surface belongs to its selected reference. Old per-device group IDs
+// must not split it into separate groups in the layout or calibration.
+export function placementArray(sensor) {
+  const array = normalizeUltrasonicArray(sensor.ultrasonicArray);
+  if (sensor.referenceKey && sensor.surfaceMount) {
+    array.spaceKey = sensor.referenceKey;
+    array.groupName = "";
+  }
+  return array;
+}
+
 // Looking at the sensor face (-Y), with sensor up (-Z), screen right is -X.
 // Only the array rolls. The sensor's aim and any camera sharing its pose stay fixed.
 export function channelAxis(settings) {

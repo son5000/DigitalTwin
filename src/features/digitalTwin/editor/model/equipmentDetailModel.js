@@ -1,5 +1,5 @@
 import { normalizeHeatmap } from "./sensorHeatmap.js";
-import { normalizeUltrasonicArray } from "./ultrasonicArray.js";
+import { placementArray } from "./ultrasonicArray.js";
 import { normalizeScanAppearance } from "./scanAppearance.js";
 
 export const EQUIPMENT_DETAIL_VERSION = 1;
@@ -172,9 +172,10 @@ export function normalizeSensorBinding(device = {}) {
   };
   // The wire pose is derived from the current mount and space, never edit a saved copy.
   delete binding.ultrasonicPlacement;
+  delete binding.spaceMembership;
   delete binding.referencePose;
   if (!device.referenceKey || binding.placementMode === "IMAGE_ONLY") delete binding.referenceKey;
-  if (capabilities.includes("ULTRASONIC")) binding.ultrasonicArray = normalizeUltrasonicArray(device.ultrasonicArray);
+  if (capabilities.includes("ULTRASONIC")) binding.ultrasonicArray = placementArray(binding);
   else delete binding.ultrasonicArray;
   return binding;
 }

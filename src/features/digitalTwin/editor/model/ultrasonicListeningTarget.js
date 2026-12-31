@@ -1,21 +1,23 @@
 import { getSensorCapabilities } from "./equipmentDetailModel.js";
 import { connectionFor, isSyntheticUltrasonic } from "./sensorConnections.js";
-import { referenceSpaceForModelPosition, referenceSpaces } from "./sensorReference.js";
-import { ultrasonicPlacement } from "./ultrasonicPlacement.js";
+import { referenceSpaces } from "./sensorReference.js";
+import { enclosureSpace } from "./enclosureSpace.js";
+import { sensorHostId, ultrasonicPlacement } from "./ultrasonicPlacement.js";
 
-export function ultrasonicSensorsAtPosition(sensors = [], equipment, equipmentId, position) {
-  const coordinates = Array.isArray(position)
-    ? { x: position[0], y: position[1], z: position[2] }
-    : position;
+// For an ROI, use the entire shape. Its center alone can be in a different
+// compartment from some corners, even when the microphone is online.
+export function ultrasonicSensorsAtPosition(sensors = [], equipment, equipmentId, target) {
   const slots = referenceSpaces(equipment);
-  const targetSpace = coordinates ? referenceSpaceForModelPosition(equipment, coordinates) : null;
-  if (slots.length && !targetSpace) return [];
+  const cabinet = equipment?.enclosure?.enabled;
+  const space = enclosureSpace(equipment, target, slots);
+  if (cabinet && (!space.physicalKey || equipment.id !== equipmentId)) return [];
 
   return sensors.flatMap((sensor) => {
     if (!getSensorCapabilities(sensor).includes("ULTRASONIC")
-      || !(sensor.equipmentIds?.includes(equipmentId) || sensor.equipmentId === equipmentId)) return [];
+      || (cabinet ? sensorHostId(sensor) !== equipmentId
+        : !(sensor.equipmentIds?.includes(equipmentId) || sensor.equipmentId === equipmentId))) return [];
     const placement = ultrasonicPlacement(sensor, equipment, slots);
-    if (!placement || (slots.length && placement.physicalKey !== targetSpace.physicalKey)) return [];
+    if (!placement || (cabinet && placement.physicalKey !== space.physicalKey)) return [];
     const connection = connectionFor(sensor, "ULTRASONIC");
     const serverSensorId = String(connection?.serverSensorId ?? "").trim() || null;
     return [{ id: sensor.id, serverSensorId, synthetic: isSyntheticUltrasonic(connection) || connection?.dataSource === "DEMO",

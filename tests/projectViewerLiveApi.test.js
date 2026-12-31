@@ -89,6 +89,28 @@ test("일반 ROI는 온도·초음파 판독을 구분하고 임계치를 넘어
   assert.deepEqual(normalizeEnclosureRoiMeasurements("eq", [snapshot], [point]).map((item) => item.metric), ["TEMPERATURE", "ultrasound.db"]);
 });
 
+test("센서 전체 레벨로는 경고하지 않고 ROI 초음파 판독을 기준으로 서버 알림과 병합한다", () => {
+  const now = Date.now(), measuredAt = new Date(now).toISOString();
+  const rule = { metric: "ultrasound.db", operator: "gte", threshold: 20, severity: "WARNING", unit: "dB" };
+  const point = { id: "p", name: "좌측 상단", equipmentId: "eq", revision: 2,
+    measurements: [{ id: "m", metric: "GENERAL", rules: [rule] }] };
+  const sensor = { dataSource: "SERVER", sensorId: "7", metric: "ultrasound.db", value: 50, unit: "dB", measuredAt, quality: "GOOD" };
+  const reading = { ...sensor, roiId: "p", measurementId: "m", revision: 2, value: 23 };
+  const candidates = (row) => roiAlarmCandidates(point, observationReadings(point, [],
+    normalizeEnclosureRoiMeasurements("eq", [{ readings: [row] }], [point]), now));
+  assert.deepEqual(candidates(sensor), []);
+  assert.deepEqual(candidates({ ...reading, unit: "dBFS", value: -65 }), []);
+  assert.deepEqual(candidates({ ...reading, quality: "HELD" }), []);
+  const local = candidates(reading);
+  assert.equal(local.length, 1);
+  assert.match(local[0].message, /초음파.*\+3.0dB/);
+  const remote = summarizeEnclosure("eq", [{ slots: [], readings: [{ ...reading, alarmId: "17",
+    configuredLevel: "WARNING", triggeredRules: [{ ...rule, value: 23 }] }] }], [], [], [point]).alarms;
+  const merged = reconcileRoiAlarms(null, local, remote);
+  assert.equal(merged.alarms.length, 1);
+  assert.equal(serverAlarmId(merged.alarms[0]), "17");
+});
+
 test("서버 판독의 alarmId로 온도 경고를 연결하고 뷰어·snapshot·목록 중복은 한 건으로 표시한다", () => {
   const measuredAt = new Date().toISOString();
   const rule = { metric: "TEMPERATURE", statistic: "max", operator: "gte", threshold: 15, severity: "WARNING" };

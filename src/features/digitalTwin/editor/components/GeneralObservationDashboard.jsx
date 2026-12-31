@@ -217,7 +217,7 @@ export default function GeneralObservationDashboard({ roi, point, rows, sensors 
   const temperatureRules = configuredRules.filter((rule) => rule.metric === "TEMPERATURE" && TEMPERATURE_NAMES[rule.statistic]);
   const live = useContext(UltrasonicContext);
   const thermalSectionRef = useRef(null), thermalReadoutRef = useRef(null), audioRowRef = useRef(null);
-  const audioSensorIds = useMemo(() => ultrasonicSensorIdsAtPosition(sensors, equipment, roi?.equipmentId, roi?.surface?.center),
+  const audioSensorIds = useMemo(() => ultrasonicSensorIdsAtPosition(sensors, equipment, roi?.equipmentId, roi),
     [sensors, equipment, roi]);
   const roiReading = rows.find((entry) => entry.metric === "ultrasound.db");
   const selection = useMemo(() => !overview && !demo && roi?.surface ? roiAudioSelection(roi, equipment) : null,

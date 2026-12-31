@@ -1,6 +1,8 @@
 ﻿# 문서 안내
 
-정리 기준일 **2026-12-30**. 문서를 주제별로 분류했다. 이 파일은 각 문서의 용도와 읽는 순서를 안내하는 전체 목록이다.
+정리 기준일 **2026-12-31**. 문서를 주제별로 분류했다. 이 파일은 각 문서의 용도와 읽는 순서를 안내하는 전체 목록이다.
+
+**2026-12-31** [개발일지](integration/development-journal-2026-12-31.md)에 센서 기준좌표와 그룹 설정, 관심 영역별 청취 대상, Windows 앱의 서버 알림 동작을 정리했다.
 
 **2026-12-29** [개발일지와 Windows 1.0.7](integration/development-journal-2026-12-29.md). 센서 선택 강조, 초음파 방향별 히트맵, 실센서 청취 요청과 [서버 409 확인 사항](monitoring/ultrasonic-audio-409.md)을 정리했다.
 
@@ -58,6 +60,7 @@
 
 | 파일 | 정의하는 내용 / 언제 보는가 | 관리 |
 |---|---|---|
+| [development-journal-2026-12-31.md](integration/development-journal-2026-12-31.md) | 센서 부착 방식, 공간별 관심 영역과 초음파 청취, Windows 앱 서버 알림 | 수동 관리 |
 | [development-journal-2026-12-30.md](integration/development-journal-2026-12-30.md) | 관측 시점, GLB 표시, Windows 1.0.1 변경과 검증 결과 | 수동 관리 |
 | [development-journal-2026-12-29.md](integration/development-journal-2026-12-29.md) | 관심 영역 저장, 판독·알람 연동, 센서 선택과 초음파 히트맵, Windows 1.0.5~1.0.7 설치 파일과 SHA-256 | 수동 관리 |
 | [editor-sensor-offline-2026-12-22.md](integration/editor-sensor-offline-2026-12-22.md) | 센서 정렬·빠른 배치, 현장 설치와 오프라인 보관 절차 | 수동 관리 |
